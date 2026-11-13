@@ -148,6 +148,11 @@ equilibrium_add_guard_selftest(NAME core_dependency_guard_selftest
     DIR dep_guard_bad
     VIOLATION [=[bad_include\.hpp:5: forbidden #include <iostream>]=])
 
+# Hard rule 2: an include matched by a forbidden prefix (the JSON library).
+equilibrium_add_guard_selftest(NAME core_dependency_guard_prefix_selftest
+    DIR dep_guard_bad
+    VIOLATION [=[bad_prefix\.hpp:5: forbidden #include <nlohmann/json\.hpp>]=])
+
 # Hard rule 5: a std:: distribution used in code (line 8), and std::shuffle after a
 # closed block comment on the same line (line 15).
 equilibrium_add_guard_selftest(NAME core_dependency_guard_tokens_selftest
@@ -165,7 +170,8 @@ foreach(entry IN ITEMS
         "10|std::sample|sample"
         "11|std::rand|rand"
         "12|std::srand|srand"
-        "13|default_random_engine|default_random_engine")
+        "13|default_random_engine|default_random_engine"
+        "14|random_device|random_device")
     string(REPLACE "|" ";" parts "${entry}")
     list(GET parts 0 line)
     list(GET parts 1 token)
