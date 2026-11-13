@@ -1,23 +1,30 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Design approved — Phase 0 (Skeleton and workflow) is next
-**Last Updated:** 2026-11-11 by advisor (Fable)
+**Current Phase:** Phase 0 — Skeleton and workflow (in progress, branch `phase-0-setup`)
+**Last Updated:** 2026-11-11 by orchestrator (Opus)
 **Health:** On Track
 
 ## Progress
 
 ### Done
 - [x] Project state initialized (commit 51a6428)
-- [x] Brief reviewed; 14 corrections recorded in the spec
-- [x] Scope and process decisions taken with the user (see `decisions.md`)
-- [x] Design spec and delivery plan: `.10x/specs/2026-11-11-equilibrium-design.md` (revision 2), approved by the user 2026-11-11
+- [x] Design spec revision 2 approved by the user 2026-11-11
+- [x] `Equilibrium.md` deleted by the user (never committed)
+- [x] ADR-001..007 drafted (status Proposed), Phase 0 public headers, `CLAUDE.md`, `.claude/agents/{driver,advisor}.md` (commit a88aed2)
 
-### In Progress
-(none — Phase 0 not started)
+### In Progress (Phase 0 tasks)
+- [ ] Advisor review of ADRs and headers (also tests the `fable` model setting)
+- [ ] T1 CMake skeleton, presets, dependency guard, `runner --help` (driver)
+- [ ] T4 Python `uv` project, ruff, pytest (driver)
+- [ ] T2 `Rng` implementation, moment and determinism tests (after T1)
+- [ ] T3 `Config` validation, JSON parsing, `runner --config` (after T1)
+- [ ] T5 GitHub Actions CI (after T1-T3)
+- [ ] Create private repo and push (user approved: after local MSVC + g++ green)
+- [ ] CI green on GCC, Clang+ASan/UBSan, MSVC, Python
+- [ ] Advisor exit review; `.10x/reviews/phase-0-walkthrough.md`; user approval
 
 ### Pending
-- [ ] Phase 0 — Skeleton and workflow (ADR-001 to ADR-007, agent definitions, CMake, CI, private repo)
 - [ ] Phase 1 — Order book
 - [ ] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger
 - [ ] Phase 3 — Informed and institutional traders
@@ -42,4 +49,5 @@
 - A result that looks too good is treated as a bug or leak until the advisor clears it.
 - Many interacting agents make failures hard to localize: one idea per phase, each gated by its sanity check.
 - User must be able to defend agent-written code: walkthrough gate at the end of every phase.
+- No local Clang or Linux GCC: those compilers are checked only in CI.
 - Full list: spec section 8.

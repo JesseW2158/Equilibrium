@@ -106,3 +106,24 @@ Started: 2026-11-11
 - **Alternatives considered:** Given per item in the spec; ADR-001 to ADR-006 will record them formally.
 - **Trade-offs accepted:** Cross-platform bit-identical output is not promised.
 - **Impacts:** Every component.
+
+### 2026-11-11 — User: Original brief removed from the repo
+- **Decision:** `Equilibrium.md` (the original brief) was deleted by the user before any commit. It is not in git history.
+- **Why:** The repo goes public in Phase 7; anything committed now stays in history.
+- **Alternatives considered:** Gitignore it locally; commit it under `docs/`.
+- **Trade-offs accepted:** Spec section 2 must stand on its own: each correction quotes what the brief said.
+- **Impacts:** The spec's references to `Equilibrium.md` now point to a file that no longer exists; section 2 is the record.
+
+### 2026-11-11 — User: Private GitHub repo approved, after local build is green
+- **Decision:** Create the private repo `JesseW2158/Equilibrium` and push `master` and `phase-0-setup` once the skeleton builds and tests pass locally on MSVC and g++.
+- **Why:** Clang and Linux GCC can only be checked in CI (no WSL locally); the first CI run should be meaningful.
+- **Alternatives considered:** Create it immediately; stay local this phase.
+- **Trade-offs accepted:** None significant.
+- **Impacts:** Phase 0 exit (CI green on three compilers).
+
+### 2026-11-11 — Orchestrator: Phase 0 build decisions
+- **Decision:** (1) Code split by target into `core/`, `io/`, `apps/runner/`, each with its own include dir, so the core's dependency boundary is physical. (2) A CTest test (`core_dependency_guard`) scans the core for forbidden includes, with a self-test proving it can fail. (3) MSVC builds use Ninja inside `VsDevCmd` (`scripts/msvc.cmd`) locally and in CI, so there is one MSVC path regardless of the installed Visual Studio version. (4) Config errors are returned as values, never thrown, because Emscripten disables exception catching by default. (5) `-Wconversion -Wshadow` added to the spec's warning set, to catch silent double-to-integer conversions near prices.
+- **Why:** Each enforces a spec rule mechanically instead of by review.
+- **Alternatives considered:** Single `include/` tree (boundary by convention only); Visual Studio generator presets (would differ between local VS 2026 and CI images).
+- **Trade-offs accepted:** Slightly more CMake.
+- **Impacts:** All later phases build on this layout.
