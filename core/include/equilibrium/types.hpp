@@ -18,8 +18,8 @@ using Qty = std::int64_t;    // shares
 using Cash = std::int64_t;   // tick-shares (price x quantity)
 
 // Valid order prices and quantities (ADR-001). With these bounds one trade's
-// notional is at most 10^14, about 10^5 below INT64_MAX, so price x quantity
-// never overflows.
+// notional is at most 10^14, a factor of about 10^5 below INT64_MAX, so
+// price x quantity never overflows.
 inline constexpr Price kMinPriceTicks = 1;
 inline constexpr Price kMaxPriceTicks = 1'000'000'000;
 inline constexpr Qty kMinOrderQty = 1;

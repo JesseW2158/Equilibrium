@@ -162,3 +162,11 @@ Started: 2026-11-11
 - **Alternatives considered:** Starting Phase 1 in the same session (declined: context size).
 - **Trade-offs accepted:** None.
 - **Impacts:** Phase 1 begins from `phase-1-order-book`.
+
+### 2026-11-13 — Orchestrator + Advisor: Phase 1 order book interface
+- **Decision:** `types.hpp` and `order_book.hpp` as reviewed. `submit()` returns status, trades (each with the resting order's remaining quantity), the ids cancelled by self-trade prevention, and the quantity left resting. Invalid orders are rejected with a status, checked in a fixed order (quantity, price, duplicate id). Market orders ignore their price. No post-only flag in the book. The id index holds only the list iterator (ADR-001 amended).
+- **Why:** The engine must keep ledger, ownership and lifetime tables exact from the result alone. A fixed check order lets the reference matcher be written blind from the header. Post-only in the book would be a fourth path to fuzz and would turn a maker pricing bug into a silently missing quote; passivity is enforced in the maker (ADR-007) and, from Phase 2, asserted by the engine.
+- **Alternatives considered:** Preconditions instead of reject statuses; rejecting Market orders with a nonzero price; storing the map iterator (variant or one comparator type).
+- **Trade-offs accepted:** Cancel is O(log L) instead of O(1) for the level erase.
+- **Impacts:** Phase 2 engine and `BookView` (wraps the book, never forwards `orders()`, `find()` or a free-argument `bestExcluding`).
+

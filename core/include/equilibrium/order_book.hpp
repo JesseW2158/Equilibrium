@@ -61,11 +61,15 @@ struct Trade {
     bool operator==(const Trade&) const = default;
 };
 
+// submit() checks an order in the order listed here and reports the first failure:
+// an order with a bad quantity and a bad price is InvalidQuantity.
 enum class SubmitStatus : std::uint8_t {
     Accepted,
     InvalidQuantity,  // qty outside [kMinOrderQty, kMaxOrderQty]
-    InvalidPrice,     // Limit or Ioc price outside [kMinPriceTicks, kMaxPriceTicks]
-    DuplicateId,      // id equals the id of an order resting in the book
+    InvalidPrice,     // Limit or Ioc price outside [kMinPriceTicks, kMaxPriceTicks];
+                      // never for Market, whose price is ignored
+    DuplicateId,      // id equals the id of an order resting in the book; applies to
+                      // every type, including Ioc and Market, which never rest
 };
 
 // Everything the engine needs to keep its own tables (ledger, order ownership,
@@ -119,7 +123,8 @@ public:
     explicit OrderBook(Price opening_price);
 
     // Not copyable: the id index holds iterators into the levels, and a copy would
-    // point into the original. Moving keeps them valid (node-based containers).
+    // point into the original. Moving keeps them valid: std::map and std::list move
+    // their nodes, so no Level and no RestingOrder is relocated (tested).
     OrderBook(const OrderBook&) = delete;
     OrderBook& operator=(const OrderBook&) = delete;
     OrderBook(OrderBook&&) = default;
@@ -128,23 +133,31 @@ public:
 
     // Matching rule. The incoming order walks the opposite side in priority order
     // (best price first, then time of arrival) while it has quantity left and the
-    // resting price is at least as good as its limit (any price for Market). For
-    // each resting order met on that walk:
+    // resting price crosses its limit: a buy meets asks with price <= limit, a sell
+    // meets bids with price >= limit, and a Market order meets any price. For each
+    // resting order met on that walk:
     //   - same agent as the incoming order, and that agent is not kNoiseAgent:
     //     the resting order is cancelled whole, its id is appended to
-    //     self_trade_cancelled, and the walk continues (self-trade prevention,
-    //     spec C12);
-    //   - otherwise: a trade for min(both quantities) at the resting price.
+    //     self_trade_cancelled, and the walk continues. The incoming order's
+    //     quantity is not reduced (self-trade prevention, spec C12);
+    //   - otherwise: a trade for min(both remaining quantities) at the resting
+    //     order's price. A partly filled resting order keeps its place in the queue.
     // Resting orders deeper than where the walk stops are untouched. Afterwards a
-    // Limit order's remainder rests at the back of its price level; an Ioc or
-    // Market remainder is dropped. The book is therefore never crossed.
+    // Limit order's remainder rests at the back of its price level (a Limit order
+    // never drops quantity); an Ioc or Market remainder is dropped. The book is
+    // therefore never crossed.
+    // lastTradePrice() becomes the price of the last trade of the walk; self-trade
+    // cancels do not change it.
     // A rejected order (status != Accepted) changes nothing.
+    // An id may be used again once its order has left the book; keeping ids unique
+    // over a run is the engine's job.
     [[nodiscard]] SubmitResult submit(const NewOrder& order);
 
     // Removes a resting order. Returns its remaining quantity, or nullopt if no order
     // with this id is resting (never existed, already filled, already cancelled);
     // nullopt changes nothing. Ownership is the engine's check, not the book's.
-    std::optional<Qty> cancel(OrderId id);
+    // [[nodiscard]]: a nullopt on a noise expiry means the engine's tables are stale.
+    [[nodiscard]] std::optional<Qty> cancel(OrderId id);
 
     [[nodiscard]] std::optional<Price> bestBid() const;
     [[nodiscard]] std::optional<Price> bestAsk() const;
@@ -173,10 +186,11 @@ public:
     [[nodiscard]] std::size_t orderCount() const;
 
     // Checks ADR-001's invariants: best bid < best ask; no empty level; every resting
-    // order has remaining >= 1, the side and price of the level it sits in; each
-    // level's total equals the sum of its orders; the id index and the levels hold
-    // exactly the same orders. Returns "" if all hold, else a description of the
-    // first violation found. O(n); for tests and debug builds.
+    // order has remaining in [kMinOrderQty, kMaxOrderQty], a price in
+    // [kMinPriceTicks, kMaxPriceTicks], and the side and price of the level it sits
+    // in; each level's total equals the sum of its orders; the id index and the
+    // levels hold exactly the same orders. Returns "" if all hold, else a description
+    // of the first violation found. O(n); for tests and debug builds.
     [[nodiscard]] std::string invariantViolation() const;
 
 private:
@@ -185,18 +199,14 @@ private:
         Qty total = 0;                   // sum of orders[i].remaining
     };
 
-    // Where a resting order lives. The level is found again by price, so a cancel
-    // costs one hash lookup plus O(log L) for L levels on that side.
-    struct Locator {
-        Side side = Side::Buy;
-        Price price = 0;
-        std::list<RestingOrder>::iterator position;
-    };
 
     // begin() is the best price on both sides.
     std::map<Price, Level, std::greater<>> bids_;
     std::map<Price, Level, std::less<>> asks_;
-    std::unordered_map<OrderId, Locator> index_;
+    // Id -> the order's node. Its side and price are read from the order itself; the
+    // level is found again by price, so a cancel costs one expected-O(1) hash lookup
+    // plus O(log L) for L levels on that side (ADR-001 amendment, 2026-11-13).
+    std::unordered_map<OrderId, std::list<RestingOrder>::iterator> index_;
     Price opening_price_;
     std::optional<Price> last_trade_price_;
 };
