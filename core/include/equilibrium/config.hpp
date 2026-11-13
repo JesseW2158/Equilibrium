@@ -19,6 +19,8 @@ namespace equilibrium {
 struct RunConfig {
     std::uint64_t seed = 1;       // master seed (ADR-004); any value allowed
     std::int64_t steps = 10'000;  // [1, 1'000'000]
+
+    bool operator==(const RunConfig&) const = default;
 };
 
 struct MarketConfig {
@@ -30,6 +32,8 @@ struct MarketConfig {
     double p_quiet_to_stressed = 0.001;   // per-step switch probability; [0, 1]
     double p_stressed_to_quiet = 0.01;    // [0, 1]
     // The run starts in the quiet regime.
+
+    bool operator==(const MarketConfig&) const = default;
 };
 
 struct NoiseConfig {
@@ -41,12 +45,17 @@ struct NoiseConfig {
     std::int64_t max_order_qty = 1'000;  // size is clamped to [1, max_order_qty];
                                          // [1, 100'000]
     double lifetime_mean_steps = 20.0; // Exp mean of limit-order lifetime; [1, 1'000'000]
+
+    bool operator==(const NoiseConfig&) const = default;
 };
 
 struct Config {
     RunConfig run;
     MarketConfig market;
     NoiseConfig noise;
+
+    // Exact, member-wise (doubles compared with ==); used for round-trip tests.
+    bool operator==(const Config&) const = default;
 };
 
 // One problem with a configuration. `field` is the dotted JSON path of the
@@ -54,6 +63,8 @@ struct Config {
 struct ConfigError {
     std::string field;
     std::string message;
+
+    bool operator==(const ConfigError&) const = default;
 };
 
 // Checks every value against the ranges documented above, plus cross-field
