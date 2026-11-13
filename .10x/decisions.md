@@ -15,3 +15,150 @@ Started: 2026-11-11
 - **Trade-offs accepted:** What we're giving up
 - **Impacts:** Which roles/components this affects
 -->
+
+### 2026-11-11 — User + Advisor: Noise flow rests and hits
+- **Decision:** Noise posts limit orders near the book's reference price (with a lifetime) and also sends market orders. Fundamental value reaches the book only through the informed trader.
+- **Why:** The brief left the price unanchored: with only market makers resting, mid is the maker's own quotes.
+- **Alternatives considered:** Market orders only (L2 book wasted); noise priced off the fundamental (leaks the secret, weakens adverse selection).
+- **Trade-offs accepted:** More parameters to keep the book stationary.
+- **Impacts:** Generator, order book, naive maker's reference price, Phase 2 sanity checks.
+
+### 2026-11-11 — User + Advisor: Learning informed trader is a stretch goal
+- **Decision:** Phases 4a and 4b as in the brief, described as an "adaptive / no-regret market maker". Phase 4c (informed trader also learns) only after 4b is approved.
+- **Why:** Regret matching against fixed opponents is a bandit, not a game. The claim has to match what is built.
+- **Alternatives considered:** 4c as must-have; no 4c; keep the "game-theoretic" label as is.
+- **Trade-offs accepted:** The project name is only literally true if 4c ships.
+- **Impacts:** Writeup wording, citations, Phase 4 scope.
+
+### 2026-11-11 — User: No deadline
+- **Decision:** Plan by quality, not date.
+- **Why:** User's call.
+- **Alternatives considered:** 2 weeks, 1 month, 2-3 months.
+- **Trade-offs accepted:** No forcing function; phase gates are the only pacing.
+- **Impacts:** Nothing is cut up front. 4c stays a stretch on merit, not on time.
+
+### 2026-11-11 — User: Agents write the code, user gates every phase
+- **Decision:** Sonnet writes all code. Each phase ends with a written walkthrough and stops until the user approves.
+- **Why:** The project must be defended line by line in interviews.
+- **Alternatives considered:** User hand-writes the core; agents run with no gates.
+- **Trade-offs accepted:** Slower than ungated; weaker story than hand-written core.
+- **Impacts:** Orchestrator must produce `.10x/reviews/phase-N-walkthrough.md` every phase.
+
+### 2026-11-11 — User: Lean 10x process
+- **Decision:** Keep the spec, ADRs, this file, status, handoff and phase walkthroughs. DBA, Security and SRE are recorded as not applicable. This flat file is used instead of one folder per role.
+- **Why:** Local C++ simulator: no database, no network input, no service.
+- **Alternatives considered:** All 12 roles every phase; no 10x state at all.
+- **Trade-offs accepted:** Departs from the 10x-Team skill's per-role folder layout.
+- **Impacts:** Orchestrator should not create `.10x/decisions/<role>/` folders.
+
+### 2026-11-11 — User: GitHub private now, public at the end
+- **Decision:** Private repo created in Phase 0 so CI runs from the first commit; made public in Phase 7. Each step needs the user's confirmation at the time.
+- **Why:** CI from day one without exposing half-built work.
+- **Alternatives considered:** Public from the start; local only.
+- **Trade-offs accepted:** No public commit history until the end.
+- **Impacts:** Phase 0 and Phase 7 each have a confirmation step.
+
+### 2026-11-11 — User + Advisor: Playable browser demo, visitor plays the market maker
+- **Decision:** The project ends with a demo at `/play/equilibrium/` on the portfolio site. The visitor quotes as the market maker and is scored against the naive and adaptive bots on the same seed. The C++ core is compiled to WebAssembly and runs in the browser.
+- **Why:** User wants visitors to play against the agents. The portfolio site is static with no backend, so the simulator must run client-side; compiling the real core keeps the claim "you are playing my agents" true.
+- **Alternatives considered:** Visitor as trader; both modes; a TypeScript port of the simulator; a hosted server.
+- **Trade-offs accepted:** A second toolchain (Emscripten) and a second repo to change. The hidden fundamental is readable in developer tools, acceptable only while there is no leaderboard.
+- **Impacts:** Core must stay dependency-free and steppable; portfolio repo needs a route-scoped CSP change and a lazy route.
+
+### 2026-11-11 — User + Advisor: Demo is built after the research, prepared from the start
+- **Decision:** Demo is Phase 8. Browser-readiness rules apply from Phase 0 and a WebAssembly CI job runs from Phase 2.
+- **Why:** Whether the adaptive maker wins is the uncertain part and goes first. The demo is known effort.
+- **Alternatives considered:** A playable slice right after Phase 3; reordering the plan around the demo.
+- **Trade-offs accepted:** Nothing playable on the portfolio until late.
+- **Impacts:** Phase 0 build rules, Phase 2 CI, Phase 8 split across two repos.
+
+### 2026-11-11 — User + Advisor: Several competing makers in one book (supersedes "one maker per run")
+- **Decision:** A run holds a small population: about four maker seats, two or three informed traders, one institutional trader, plus noise. Naive against adaptive is measured by seat swap with the other makers held fixed, paired by seed.
+- **Why:** User wants a more realistic market. Competing makers are also what turns the learning problem into an actual game.
+- **Alternatives considered:** One maker per run with paired runs (the earlier plan); makers competing only in the demo.
+- **Trade-offs accepted:** Results depend on the population chosen; failures are harder to localize. Handled by one idea per phase and reporting two fields.
+- **Impacts:** Engine seats and per-step maker shuffle, evaluation protocol, Phases 4a-4c.
+
+### 2026-11-11 — User + Advisor: Competitive dealer model replaces Avellaneda-Stoikov
+- **Decision:** The adaptive maker quotes from a value estimate with order-flow skew, an inventory skew (Ho & Stoll 1983), a spread floor set by measured adverse selection (Glosten & Milgrom 1985), and placement relative to the best rival quote. The regret learner chooses placement, skew strength and floor multiplier. Avellaneda-Stoikov is cited, not built.
+- **Why:** User asked for the single-dealer model to be changed. A-S prices as if no rival exists, which is wrong once makers compete.
+- **Alternatives considered:** Learning only with no pricing theory; competitive model with A-S kept as a comparison seat.
+- **Trade-offs accepted:** No closed-form optimal spread to point to; the model is assembled from parts rather than taken from one paper.
+- **Impacts:** Phase 4b, the learner's strategy grid, ADR-007, citations.
+
+### 2026-11-11 — User + Advisor: Makers learn against each other; learning informed trader dropped (supersedes "learning foe as stretch")
+- **Decision:** Phase 4c is required and has all maker seats learning at once, with six equilibrium checks. A learning informed trader is future work.
+- **Why:** Competing learners among makers give the equilibrium claim real content and the demo depends on the multi-maker market.
+- **Alternatives considered:** Learning informed trader as the second learner.
+- **Trade-offs accepted:** Several no-regret learners may cycle rather than settle; the claim is limited to coarse correlated equilibrium of average play.
+- **Impacts:** Phase 4c scope, writeup claims.
+
+### 2026-11-11 — User + Advisor: Demo is watch-only (supersedes "visitor plays the market maker")
+- **Decision:** The visitor picks an agent to follow in a live multi-agent market, with the fundamental visible, plus a "run 200 markets" batch view. No visitor input into the market.
+- **Why:** User's call. It also explains the project faster to a non-specialist and removes the input, fairness and "is it winnable" problems.
+- **Alternatives considered:** Visitor quotes as a maker; visitor takes over one seat among competitors.
+- **Trade-offs accepted:** Less of a hook than playing. A seat takeover remains possible later.
+- **Impacts:** Phase 8 scope; `ExternalQuotePolicy` is no longer planned; the portfolio site's "Play it" link text.
+
+### 2026-11-11 — Advisor: Technical corrections to the brief
+- **Decision:** Integer tick prices; `std::list` levels with an id index; engine-owned ledger with exact conservation checks; one market maker per run with paired seeds; own RNG samplers on `mt19937_64`; counterfactual replay for regret; tuned baseline; train/test seed split with confidence intervals; PnL marked to fundamental for headline numbers.
+- **Why:** Each fixes a defect in the brief. Full list with reasons in spec section 2.
+- **Alternatives considered:** Given per item in the spec; ADR-001 to ADR-006 will record them formally.
+- **Trade-offs accepted:** Cross-platform bit-identical output is not promised.
+- **Impacts:** Every component.
+
+### 2026-11-11 — User: Original brief removed from the repo
+- **Decision:** `Equilibrium.md` (the original brief) was deleted by the user before any commit. It is not in git history.
+- **Why:** The repo goes public in Phase 7; anything committed now stays in history.
+- **Alternatives considered:** Gitignore it locally; commit it under `docs/`.
+- **Trade-offs accepted:** Spec section 2 must stand on its own: each correction quotes what the brief said.
+- **Impacts:** The spec's references to `Equilibrium.md` now point to a file that no longer exists; section 2 is the record.
+
+### 2026-11-11 — User: Private GitHub repo approved, after local build is green
+- **Decision:** Create the private repo `JesseW2158/Equilibrium` and push `master` and `phase-0-setup` once the skeleton builds and tests pass locally on MSVC and g++.
+- **Why:** Clang and Linux GCC can only be checked in CI (no WSL locally); the first CI run should be meaningful.
+- **Alternatives considered:** Create it immediately; stay local this phase.
+- **Trade-offs accepted:** None significant.
+- **Impacts:** Phase 0 exit (CI green on three compilers).
+
+### 2026-11-11 — Orchestrator: Phase 0 build decisions
+- **Decision:** (1) Code split by target into `core/`, `io/`, `apps/runner/`, each with its own include dir, so the core's dependency boundary is physical. (2) A CTest test (`core_dependency_guard`) scans the core for forbidden includes, with a self-test proving it can fail. (3) MSVC builds use Ninja inside `VsDevCmd` (`scripts/msvc.cmd`) locally and in CI, so there is one MSVC path regardless of the installed Visual Studio version. (4) Config errors are returned as values, never thrown, because Emscripten disables exception catching by default. (5) `-Wconversion -Wshadow` added to the spec's warning set, to catch silent double-to-integer conversions near prices.
+- **Why:** Each enforces a spec rule mechanically instead of by review.
+- **Alternatives considered:** Single `include/` tree (boundary by convention only); Visual Studio generator presets (would differ between local VS 2026 and CI images).
+- **Trade-offs accepted:** Slightly more CMake.
+- **Impacts:** All later phases build on this layout.
+
+### 2026-11-12 — User + Advisor: Spec 4.3 amended, two regime-switch probabilities
+- **Decision:** The volatility regime has one switch probability per direction (quiet to stressed, stressed to quiet) instead of one symmetric probability. Runs start quiet.
+- **Why:** With one symmetric probability the market is stressed half the time. Two probabilities let stress be rare and short; equal values recover the old form.
+- **Alternatives considered:** Keep the spec's single probability.
+- **Trade-offs accepted:** One more parameter.
+- **Impacts:** ADR-002, `MarketConfig`, spec 4.3 (revision 2.1).
+
+### 2026-11-12 — User + Advisor: Spec 4.9 equilibrium claim reworded
+- **Decision:** Check 1 (average regret falls) is the evidence for an approximate coarse correlated equilibrium of empirical joint play. Check 3 (exploitability of frozen average strategies) is an approximate-Nash diagnostic with no theorem behind it.
+- **Why:** The advisor checked Hart & Mas-Colell (2000): the guarantee concerns the joint distribution of play. Freezing each seat's own average gives a product of marginals, which is not in general a coarse correlated equilibrium. The old wording overclaimed.
+- **Alternatives considered:** Keep the spec wording.
+- **Trade-offs accepted:** A weaker-sounding but defensible claim.
+- **Impacts:** ADR-005, spec 4.9 (revision 2.1), Phase 4c report, writeup.
+
+### 2026-11-12 — Advisor: Phase 0 ADR and header review applied; ADR-001..007 accepted
+- **Decision:** All five blocking items fixed. (1) Two shuffle streams, `MakerOrder` and `ArrivalOrder`, with a fixed arrival slot list per step, so book-dependent arrivals cannot desynchronise paired runs. (2) `deriveSeed` formula pinned (chained SplitMix64). (3) Tighter config ranges, `max_order_qty`, a bounded-path rule on `V`, a valid price range `[1, 10^9]`, and checked ledger arithmetic; the ADR-001 overflow budget was recomputed. (4) ADR-005: citation scope corrected, our own one-line coarse-correlated-equilibrium argument, `eta` in ticks per share. (5) ADR-006: `n` fixed before the first test run, four-cell multiplicity, bootstrap for across-seed statistics, learned field defined, unclipped `u` for tuning, one-learning-run limitation. Non-blocking items applied: clipping as a guard only (`S = 2 x` pilot max); an `eta` rule fixed in advance; episode reset and learner seeding; ADR-007 edge cases (zero-volume OFI, priors, sampling point, half-width of at least 0.5 tick, post-only formulas, inventory room); `Rng` move-only with `categorical` and a range-based `shuffle`; JSON number-type rules; dependency guard to cover hard rule 5.
+- **Why:** The ADRs are accepted only after review (spec 5).
+- **Alternatives considered:** Per item, in the ADRs.
+- **Trade-offs accepted:** ADR-007 placement composition and the minimum rival size are left open for the Phase 4b header review.
+- **Impacts:** All seven ADRs, `rng.hpp`, `config.hpp`, `config_json.hpp`.
+
+### 2026-11-13 — Advisor: Phase 0 exit review approved
+- **Decision:** Phase 0 diff approved by the advisor after one round of changes (3 blocking items: tracked bytecode, a false seed comment, tests pinning provisional defaults; all fixed). Non-blocking forward items are recorded in `handoff.md`.
+- **Why:** Spec section 5, call point 2.
+- **Alternatives considered:** None.
+- **Trade-offs accepted:** The guard stays a blocklist until Phase 2; its comment stripper ignores string literals.
+- **Impacts:** Phase 0 gate; Phase 1 and 2 briefs.
+
+### 2026-11-13 — User: Phase 0 approved
+- **Decision:** Phase 0 approved and merged into `master`. Phase 1 starts in a new session, per the one-phase-per-session rule.
+- **Why:** Gate passed: advisor approval, CI green on all jobs, walkthrough reviewed.
+- **Alternatives considered:** Starting Phase 1 in the same session (declined: context size).
+- **Trade-offs accepted:** None.
+- **Impacts:** Phase 1 begins from `phase-1-order-book`.

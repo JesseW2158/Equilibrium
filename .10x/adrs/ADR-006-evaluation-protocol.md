@@ -1,0 +1,57 @@
+# ADR-006: Evaluation protocol
+
+**Status:** Accepted (Phase 0, advisor review 2026-11-12)
+**Date:** 2026-11-11, revised 2026-11-12 after advisor review
+**Spec:** sections 1, 2 (C2, C3), 6
+
+## Context
+
+The brief's success test was "same random seed, naive versus your market maker, a measurable gap". One seed is a sample of one, the baseline was untuned, and the same seeds would have been used to learn and to evaluate. A result produced that way could not be defended.
+
+## Decision
+
+**Seed sets, fixed now, before any result exists.**
+
+- Training seeds: 1 to 99,999. Used for baseline tuning, the payoff scale pilot (ADR-005), learning, and every exploratory run.
+- Test seeds: from 1,000,000 upward, used only for reported numbers. The count `n` is fixed *before the first test run* and never changed after: `n = max(200, n_power)`. `n_power` is the number of seeds needed for the headline 95% interval half-width to reach a target stated in advance, computed from the standard deviation of paired differences on training seeds. `n`, the target and the training standard deviation are recorded in `decisions.md` first. No extension after looking at test results; no optional stopping.
+- `deriveSeed` (ADR-004) makes neighbouring master seeds statistically independent, so consecutive integers are fine as seeds.
+
+**Seat swap.** The field (the other maker seats, the informed and institutional traders, the noise) is held fixed. One focal seat is switched between the tuned fixed-spread maker and the adaptive maker. Each test seed is run once per focal agent, so results are paired by seed. Makers are reshuffled every step (ADR-003), so the focal seat's index carries no advantage.
+
+**Tuned baseline.** The fixed-spread maker's half-spread is chosen by grid search on training seeds, in the same field and regime it will be tested in, maximising the mean of the learner's *unclipped* objective `u` (ADR-005, not `u_hat`). Grid and winner are recorded.
+
+**Two fields, two regimes.**
+
+- *Fixed field:* the other maker seats are fixed-spread makers at tuned widths. The focal adaptive maker is a competitive dealer frozen at the average strategy it learned against that fixed field.
+- *Learned field:* the other maker seats are the frozen co-trained competitive makers from the all-learners run (Phase 4c). The focal adaptive maker is the focal seat's own co-trained frozen mix. The fixed-spread baseline is tuned against this frozen field.
+- *Regimes:* informed-heavy and informed-light.
+- All field and regime configs are committed, in canonical form, before the test seeds are first run.
+
+**Metrics per field and regime**, as paired differences (adaptive minus fixed) across test seeds:
+
+- Headline: terminal PnL marked to fundamental. Mean difference with a 95% bootstrap confidence interval.
+- Also reported: the learner objective `u`, across-seed Sharpe (mean PnL / standard deviation of PnL over episodes), max drawdown of the per-step PnL path, mean squared inventory, share of volume captured.
+- Bootstrap: percentile method, 10,000 resamples of seed indices, fixed bootstrap seed, resampling *pairs* so the pairing is kept.
+- Sharpe is a statistic across seeds, not a per-seed value, so it has no per-seed pair. Its difference (adaptive Sharpe minus fixed Sharpe) is recomputed inside each bootstrap resample of seed indices. The same goes for any other across-seed statistic.
+- *Multiplicity:* the headline is computed in four cells (2 fields x 2 regimes). All four are always reported, each with its 95% interval and a Bonferroni-adjusted 98.75% interval. No conclusion is drawn from one cell alone. The other metrics are descriptive, and none is claimed as a finding on its own.
+
+**Limitation stated with every result:** the intervals are conditional on one learning run (one learning seed, ADR-005). They capture market randomness, not the variability of learning itself. If time allows, the learning run is repeated on a few learning seeds and the spread is shown separately.
+
+**Rules.**
+
+- Test seeds are run only on a frozen configuration. Every test-set run is recorded in `decisions.md` with its config hash. If a bug fix forces a re-run, both runs are kept and the reason is written down.
+- No parameter changes after looking at test results, except to fix a bug, and then as above.
+- A null or negative headline is reported as it is.
+- Every sanity check in spec section 7 is a statistic over at least 100 seeds with a threshold stated before it is run.
+
+## Consequences
+
+- Reported effects are about a population of markets, not one path.
+- Pairing by seed with common random numbers (ADR-004) removes most of the market's own variance from the difference, so 200 seeds is enough to see a moderate effect.
+- The protocol cannot rescue an unconvincing result, and is not meant to.
+
+## Alternatives considered
+
+- **Unpaired comparison:** valid but needs many more seeds for the same precision.
+- **Tuning the baseline on raw PnL while the learner uses `u`:** compares two agents optimising different things. Both numbers are reported anyway.
+- **t-interval instead of bootstrap:** PnL distributions are heavy-tailed; the bootstrap makes fewer assumptions. The t-interval can be shown alongside as a check.

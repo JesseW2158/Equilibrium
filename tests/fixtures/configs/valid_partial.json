@@ -1,0 +1,5 @@
+{
+  "run": { "seed": 7, "steps": 500 },
+  "market": { "drift_per_step": 0.0, "sigma_quiet": 0.0002, "sigma_stressed": 0.0004 },
+  "noise": { "arrival_rate": 3 }
+}

@@ -1,34 +1,57 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Brainstorming
-**Last Updated:** 2026-11-11 by init-project
+**Current Phase:** Phase 1 — Order book: next, on branch `phase-1-order-book` (Phase 0 approved and merged 2026-11-13)
+**Last Updated:** 2026-11-13 by orchestrator (Opus)
 **Health:** On Track
 
 ## Progress
 
 ### Done
-(none yet)
+- [x] Project state initialized (commit 51a6428)
+- [x] Design spec revision 2 approved by the user 2026-11-11
+- [x] `Equilibrium.md` deleted by the user (never committed)
+- [x] ADR-001..007, Phase 0 public headers, `CLAUDE.md`, `.claude/agents/{driver,advisor}.md` (a88aed2)
+- [x] Advisor review of ADRs and headers: CHANGES REQUIRED (5 blocking), all applied; ADR-001..007 Accepted (d92bbc5)
+- [x] Spec revision 2.1: 4.3 (two regime-switch probabilities) and 4.9 (equilibrium claim) amended with user approval
+- [x] T4 Python `uv` project, verified (d2fa8a4)
+- [x] T1 CMake skeleton, presets, dependency guard, `runner --help`; verified 12/12 on gcc and msvc (29ba897)
+- [x] T2 `Rng` + tests + guard for hard rule 5; T3 `Config`, JSON, `runner --config` (parallel worktrees, merged 65338db, 5077f33)
+- [x] T5 CI workflow (orchestrator, 1c07000); private repo `JesseW2158/Equilibrium` created, `master` and `phase-0-setup` pushed
+- [x] First CI run failed: guard script used `IN_LIST` without `cmake_minimum_required` under CMake 3.31; two WILL_FAIL self-tests passed vacuously. T6 fixed it; every expected-failure test now checks exit code and message (dfbe251). CI green on all jobs.
+- [x] Advisor exit review (`advisor` agent type, ran on claude-fable-5-2): CHANGES REQUIRED, 3 blocking. Items 1, 2, 4, 8 fixed by orchestrator (f574e76).
+- [x] T7: tests no longer pin defaults; golden vectors for portable samplers; guard and harness hardening; `-Wsign-conversion`; CI timeouts (d45cce6). 96/96 locally (g++, MSVC, CMake 3.29); CI green on all 5 jobs (run 43375151859)
+- [x] Walkthrough `.10x/reviews/phase-0-walkthrough.md`
 
-### In Progress
-(none yet)
+### Awaiting
+- [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
+- [x] User approved Phase 0 (2026-11-13); `phase-0-setup` merged into `master`
 
 ### Pending
-- [ ] CTO: Strategic direction and tech decisions
-- [ ] PM: Requirements and scope definition
-- [ ] Architect: System design
-- [ ] Staff Engineer: Coding standards and patterns
-- [ ] EM: Task breakdown and estimation
-- [ ] Senior Engineer: Implementation planning
-- [ ] SDE: Code implementation
-- [ ] DBA: Schema and data modeling
-- [ ] Security: Threat model and security review
-- [ ] QA: Test strategy and verification
-- [ ] DevOps: CI/CD and deployment
-- [ ] SRE: Monitoring and reliability
+- [x] Phase 0 — Skeleton and workflow (approved 2026-11-13)
+- [ ] Phase 1 — Order book (next session, branch `phase-1-order-book`)
+- [ ] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger
+- [ ] Phase 3 — Informed and institutional traders
+- [ ] Phase 4a — Competing fixed-spread makers
+- [ ] Phase 4b — Competitive dealer model
+- [ ] Phase 4c — Learner and equilibrium checks
+- [ ] Phase 5 — Stylized facts
+- [ ] Phase 6 — Analysis
+- [ ] Phase 7 — Packaging
+- [ ] Phase 8 — Watch-only demo (8a bindings in this repo, 8b page in `RevisedPortfolioWebsite`)
+
+### Not applicable (lean process)
+- DBA: no database
+- Security: no network input, no users, no secrets
+- SRE: no running service
 
 ### Blocked
 (none)
 
 ## Risks
-(none identified yet)
+- Adaptive maker may not beat a tuned fixed-spread maker. Accepted: report the result either way.
+- A result that looks too good is treated as a bug or leak until the advisor clears it.
+- Many interacting agents make failures hard to localize: one idea per phase, each gated by its sanity check.
+- User must be able to defend agent-written code: walkthrough gate at the end of every phase.
+- No local Clang or Linux GCC: those compilers are checked only in CI.
+- Full list: spec section 8.
