@@ -13,6 +13,19 @@
 - After local MSVC and g++ builds are green: create the private repo `JesseW2158/Equilibrium` and push `master` and `phase-0-setup` (the user approved this on 2026-11-11, conditional on a green local build). Then make CI green.
 - Exit: advisor diff review, using the `advisor` agent type, which confirms the frontmatter `model: fable` loads. Then `.10x/reviews/phase-0-walkthrough.md`, then stop for user approval.
 
+### Update 2026-11-13
+- Advisor review done; all changes applied; ADRs Accepted; spec rev 2.1 (d92bbc5, d28dfb5).
+- T2 and T3 dispatched in parallel, each in its own git worktree (`isolation: worktree`, `driver` agent type). On return: verify each in its worktree, commit there, merge both branches into `phase-0-setup` (their `tests/CMakeLists.txt` edits are in separate hunks), rebuild and test on gcc and msvc.
+- Then T5 CI, repo creation and push, CI green, advisor exit review (use the `advisor` agent type), walkthrough.
+
+### Carried forward from the advisor's Phase 0 review (for later phases)
+- Phase 1: `submit()` must report STP-cancelled resting ids and the resting remainder (ADR-001). Consider a book-enforced post-only flag; `FixedSpreadMaker` falling back to last trade could otherwise cross a one-sided book.
+- Phase 2: ledger uses checked arithmetic (ADR-001). Engine drops orders priced outside `[1, 10^9]`. Fixed arrival slot list and `ArrivalOrder` stream (ADR-003, ADR-004). `--log summary` needs online max drawdown and mean squared inventory in the core. Extend the dependency guard so only `informed_trader` may include the oracle header (ADR-003).
+- Phase 4b: settle the ADR-007 open items (does the reservation quote override placement; minimum rival size) before any 4b result; check that `a` is about 0 with informed traders off.
+- Phase 4c: fix `lambda` (for `eta`) and the pilot for `S` before any learning run (ADR-005).
+- Phase 6: the test-seed count `n` comes from a power calculation on training seeds, recorded before the first test run (ADR-006).
+- Phase 7: verify Hart & Mas-Colell (2000) sec. 4(c), Hannan (1957) and Moulin & Vial (1978) before citing.
+
 ### Facts learned
 - The `fable` model is accepted by the Agent tool (the request reached the API as `claude-fable-5-2`).
 - `driver` and `advisor` agent types load from `.claude/agents/` in sessions started after they were created.
