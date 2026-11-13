@@ -8,6 +8,16 @@
 #
 # Usage:
 #   cmake -DSCAN_DIRS=<dir;dir> -P cmake/check_core_deps.cmake
+#
+# Self-test mode: with -DEXPECT_VIOLATION=<regex> the script succeeds only if it
+# found at least one violation and the full violation report matches the regex.
+# Anything else (no violation, a different report, any other error) is a failure,
+# so a script that crashes for the wrong reason can never pass as a self-test.
+
+# Script mode (cmake -P) starts with the OLD policies of CMake 3.x unless the script
+# asks for newer ones; without this, CMP0057 is unset and IN_LIST below is not an
+# operator. Keep this in step with the root project's minimum version.
+cmake_minimum_required(VERSION 3.25)
 
 if(NOT DEFINED SCAN_DIRS OR SCAN_DIRS STREQUAL "")
     message(FATAL_ERROR "check_core_deps: SCAN_DIRS is not set")
@@ -114,11 +124,32 @@ foreach(dir IN LISTS SCAN_DIRS)
     endforeach()
 endforeach()
 
+set(report "")
 if(violations)
-    message(FATAL_ERROR
+    string(CONCAT report
         "check_core_deps: equilibrium_core must depend on the standard library only "
         "(no I/O, threads, atomics, clocks or JSON) and use its own samplers "
         "(no std:: distributions, std::shuffle or random_device).${violations}")
+endif()
+
+if(DEFINED EXPECT_VIOLATION)
+    if(NOT violations)
+        message(FATAL_ERROR
+            "check_core_deps self-test: expected a violation matching "
+            "'${EXPECT_VIOLATION}', found none (${scanned} files scanned)")
+    endif()
+    if(NOT report MATCHES "${EXPECT_VIOLATION}")
+        message(FATAL_ERROR
+            "check_core_deps self-test: expected a violation matching "
+            "'${EXPECT_VIOLATION}', but the report was:
+${report}")
+    endif()
+    message(STATUS "check_core_deps self-test: found the expected violation:${violations}")
+    return()
+endif()
+
+if(violations)
+    message(FATAL_ERROR "${report}")
 endif()
 
 message(STATUS "check_core_deps: ${scanned} files scanned, no forbidden includes or tokens")
