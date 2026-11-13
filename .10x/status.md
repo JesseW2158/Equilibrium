@@ -24,7 +24,7 @@
 - [x] Walkthrough `.10x/reviews/phase-0-walkthrough.md`
 
 ### Awaiting
-- [ ] Advisor re-review of the exit fixes (interrupted once by the usage limit)
+- [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
 - [ ] **User approval of Phase 0**, then merge `phase-0-setup` into `master`
 
 ### Pending

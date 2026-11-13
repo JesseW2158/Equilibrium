@@ -152,7 +152,7 @@ TEST_CASE("deriveSeed golden values", "[rng]") {
 }
 
 TEST_CASE("portable samplers: golden vectors from kSeed", "[rng]") {
-    // rng.hpp documents uniform01, uniformInt, categorical and shuffle as portable
+    // ADR-004 lists uniform01, uniformInt, categorical and shuffle as portable
     // and bit-exact. Without a pinned sequence, a different valid algorithm (Lemire's
     // multiply-shift for uniformInt, a reversed Fisher-Yates) would pass every
     // statistical test. Expected values come from an independent Python

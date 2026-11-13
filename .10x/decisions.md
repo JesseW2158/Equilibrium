@@ -148,3 +148,10 @@ Started: 2026-11-11
 - **Alternatives considered:** Per item, in the ADRs.
 - **Trade-offs accepted:** ADR-007 placement composition and the minimum rival size are left open for the Phase 4b header review.
 - **Impacts:** All seven ADRs, `rng.hpp`, `config.hpp`, `config_json.hpp`.
+
+### 2026-11-13 — Advisor: Phase 0 exit review approved
+- **Decision:** Phase 0 diff approved by the advisor after one round of changes (3 blocking items: tracked bytecode, a false seed comment, tests pinning provisional defaults; all fixed). Non-blocking forward items are recorded in `handoff.md`.
+- **Why:** Spec section 5, call point 2.
+- **Alternatives considered:** None.
+- **Trade-offs accepted:** The guard stays a blocklist until Phase 2; its comment stripper ignores string literals.
+- **Impacts:** Phase 0 gate; Phase 1 and 2 briefs.

@@ -1,9 +1,9 @@
 # Phase 0 walkthrough: skeleton and workflow
 
-**Branch:** `phase-0-setup` · **Date:** 2026-11-13 · **Status:** awaiting your approval
+**Branch:** `phase-0-setup` · **Date:** 2026-11-13 · **Status:** advisor APPROVED (exit re-review); awaiting your approval
 **Spec:** `.10x/specs/2026-11-11-equilibrium-design.md` section 7, Phase 0 (revision 2.1)
 
-Phase 0 builds nothing that simulates a market. It builds the things every later result depends on: integer-safe build settings, a core library that mechanically cannot pick up I/O or threads, a random number layer whose streams and consumption are pinned, a validated config, a test harness that cannot pass vacuously, CI on three compilers, and the seven ADRs that fix the design decisions before any code depends on them.
+Phase 0 builds nothing that simulates a market. It builds the things every later result depends on: integer-safe build settings, a core library that mechanically cannot pick up I/O or threads, a random number layer whose streams and consumption are pinned, a validated config, a test harness checked against vacuous passes, CI on three compilers, and the seven ADRs that fix the design decisions before any code depends on them.
 
 ## 1. What was built
 
@@ -54,7 +54,7 @@ Phase 0 builds nothing that simulates a market. It builds the things every later
 
 ### Tests
 96 CTest tests, all passing on MinGW g++ 13.2 and MSVC (VS 2026) locally and on all CI jobs (section 3). They break down into 74 Catch2 test cases with 1,523 assertions, plus 22 process and guard tests.
-- RNG: standard conformance (`tests/core/test_rng.cpp:124`), `deriveSeed` goldens from an independent Python derivation (`:133`), golden vectors for every portable sampler from an independent Python mt19937_64 (`:154`), consumption counts (`:566`, `:591`), moments, chi-square, stream independence (`:632`).
+- RNG: standard conformance (`tests/core/test_rng.cpp:124`), `deriveSeed` goldens from an independent Python derivation (`:133`), golden vectors for `uniform01`, `uniformInt`, `shuffle` and `categorical` from an independent Python mt19937_64 (`bernoulli` is pinned only indirectly, through `uniform01`) (`:154`), consumption counts (`:566`, `:591`), moments, chi-square, stream independence (`:632`).
 - Config: every bound inside and outside, NaN and infinity, cross-field rules with every input set explicitly (`tests/core/test_config.cpp:40`, `:61`). No test pins a provisional default.
 - JSON: type rules, unknown keys and sections, malformed input including `1e999`, round trip, and a golden built from an explicit non-default config (`tests/io/test_config_json.cpp:43`, `:381`).
 - Python: `uv` project with ruff and pytest; one smoke test.
@@ -62,7 +62,7 @@ Phase 0 builds nothing that simulates a market. It builds the things every later
 ## 2. Design choices and why
 
 1. **Code split by target into `core/`, `io/`, `apps/`, each with its own include directory.** The rule "the core uses only the standard library" is enforced by the build layout, not by convention: the core target cannot see nlohmann's headers.
-2. **A dependency guard that runs as a test, with self-tests.** Spec rule: the core must stay buildable for WebAssembly. A guard that has never been seen to fail proves nothing, so every failure mode has a fixture that must produce its own specific message.
+2. **A dependency guard that runs as a test, with self-tests.** Spec rule: the core must stay buildable for WebAssembly. A guard that has never been seen to fail proves nothing, so every kind of failure has a fixture that must produce its own specific message. (Two forbidden patterns, the `nlohmann/` include prefix and the `random_device` token, have no fixture yet.)
 3. **Our own samplers on `mt19937_64` (ADR-004).** `std::normal_distribution` and `std::shuffle` are implementation-defined and give different numbers on MSVC and libstdc++. `mt19937_64` itself is fixed by the standard (its 10,000th output is in the standard, and we test it).
 4. **One stream per component, and two separate shuffle streams.** A paired seat swap only removes market noise if both runs consume the same random numbers. The arrival shuffle gets its own stream and a fixed-length slot list, because the number of informed-trader orders depends on the book. Sharing one stream would make every later maker shuffle diverge after the first difference. (The advisor caught this; it was my design error.)
 5. **Fixed consumption per call.** Box-Muller without caching uses exactly two uniforms; noise draws every variate even when unused. This is what makes "common random numbers" true.

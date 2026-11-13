@@ -18,7 +18,7 @@
 4. Then drivers. The differential fuzz test against a naive O(n^2) reference matcher is the most important test of the phase.
 
 ### Carried forward (from both advisor reviews)
-- Phase 1: as above. `-Wsign-conversion` is now on, and local MinGW g++ catches it, so index arithmetic must use the right types.
+- Phase 1: as above. The Catch2 test-case count (`tests/CMakeLists.txt:25`) is updated by hand: every driver brief must say so, and the orchestrator checks the new number against `grep -c '^TEST_CASE'`. Add fixtures for the `nlohmann/` prefix and `random_device` guard rules. `-Wsign-conversion` is now on, and local MinGW g++ catches it, so index arithmetic must use the right types.
 - Phase 2:
   - One table driving both JSON parse and `toJson`, plus a compile-time trip-wire, as the first task, before adding config sections.
   - A Release/RelWithDebInfo preset and CI job; decide which preconditions stay checked when `assert` is off.
