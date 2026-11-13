@@ -155,3 +155,10 @@ Started: 2026-11-11
 - **Alternatives considered:** None.
 - **Trade-offs accepted:** The guard stays a blocklist until Phase 2; its comment stripper ignores string literals.
 - **Impacts:** Phase 0 gate; Phase 1 and 2 briefs.
+
+### 2026-11-13 — User: Phase 0 approved
+- **Decision:** Phase 0 approved and merged into `master`. Phase 1 starts in a new session, per the one-phase-per-session rule.
+- **Why:** Gate passed: advisor approval, CI green on all jobs, walkthrough reviewed.
+- **Alternatives considered:** Starting Phase 1 in the same session (declined: context size).
+- **Trade-offs accepted:** None.
+- **Impacts:** Phase 1 begins from `phase-1-order-book`.

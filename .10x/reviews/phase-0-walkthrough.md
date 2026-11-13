@@ -1,6 +1,6 @@
 # Phase 0 walkthrough: skeleton and workflow
 
-**Branch:** `phase-0-setup` · **Date:** 2026-11-13 · **Status:** advisor APPROVED (exit re-review); awaiting your approval
+**Branch:** `phase-0-setup` · **Date:** 2026-11-13 · **Status:** advisor APPROVED (exit re-review); approved by the user 2026-11-13
 **Spec:** `.10x/specs/2026-11-11-equilibrium-design.md` section 7, Phase 0 (revision 2.1)
 
 Phase 0 builds nothing that simulates a market. It builds the things every later result depends on: integer-safe build settings, a core library that mechanically cannot pick up I/O or threads, a random number layer whose streams and consumption are pinned, a validated config, a test harness checked against vacuous passes, CI on three compilers, and the seven ADRs that fix the design decisions before any code depends on them.

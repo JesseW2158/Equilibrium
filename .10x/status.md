@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 0 — Skeleton and workflow: complete, awaiting user approval (branch `phase-0-setup`)
+**Current Phase:** Phase 1 — Order book: next, on branch `phase-1-order-book` (Phase 0 approved and merged 2026-11-13)
 **Last Updated:** 2026-11-13 by orchestrator (Opus)
 **Health:** On Track
 
@@ -25,10 +25,11 @@
 
 ### Awaiting
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
-- [ ] **User approval of Phase 0**, then merge `phase-0-setup` into `master`
+- [x] User approved Phase 0 (2026-11-13); `phase-0-setup` merged into `master`
 
 ### Pending
-- [ ] Phase 1 — Order book
+- [x] Phase 0 — Skeleton and workflow (approved 2026-11-13)
+- [ ] Phase 1 — Order book (next session, branch `phase-1-order-book`)
 - [ ] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger
 - [ ] Phase 3 — Informed and institutional traders
 - [ ] Phase 4a — Competing fixed-spread makers

@@ -4,12 +4,12 @@
 
 ## From: Orchestrator (Opus), Phase 0 session → To: Orchestrator, Phase 1 session
 **Date:** 2026-11-13
-**Phase:** 0 complete, at the gate. Phase 1 (order book) starts only after the user approves Phase 0.
+**Phase:** 0 approved by the user 2026-11-13 and merged into `master`. Next session: Phase 1 (order book) on branch `phase-1-order-book`.
 
 ### State
 - Branch `phase-0-setup`, pushed to the private repo `JesseW2158/Equilibrium`. CI green on all 5 jobs at d45cce6 (run 43375151859).
 - Walkthrough: `.10x/reviews/phase-0-walkthrough.md`.
-- **Not yet done, needs the user:** approval of Phase 0, then merge `phase-0-setup` into `master` and push. Create branch `phase-1-order-book` from the merged `master`.
+- Done: Phase 0 approved, merged into `master`, pushed; branch `phase-1-order-book` created from the merged `master` and pushed. Start there.
 
 ### How Phase 1 should start (spec section 7, Phase 1)
 1. Write the headers first: `core/include/equilibrium/types.hpp` (`Price`, `Qty`, `Cash`, strong `OrderId` and `AgentId`, `kMaxPriceTicks = 10^9`, max order quantity 10^5), and `order_book.hpp`.
