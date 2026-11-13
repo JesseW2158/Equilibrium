@@ -1,7 +1,10 @@
-# Core dependency guard (CLAUDE.md hard rule 2). Fails if any header or source
-# under SCAN_DIRS includes something equilibrium_core must never use: file or
-# console I/O, threads, atomics, or the JSON library. The core has to stay
-# buildable for WebAssembly.
+# Core dependency guard (CLAUDE.md hard rules 2 and 5). Fails if any header or
+# source under SCAN_DIRS
+#   - includes something equilibrium_core must never use: file or console I/O,
+#     threads, atomics, clocks, or the JSON library (the core has to stay
+#     buildable for WebAssembly); or
+#   - names a std:: distribution, std::shuffle or random_device (our own samplers
+#     only, ADR-004). Text inside // and /* */ comments is ignored.
 #
 # Usage:
 #   cmake -DSCAN_DIRS=<dir;dir> -P cmake/check_core_deps.cmake
@@ -14,8 +17,16 @@ set(FORBIDDEN_HEADERS
     iostream istream ostream fstream filesystem cstdio stdio.h
     thread mutex shared_mutex condition_variable future atomic
     semaphore latch barrier stop_token
+    chrono ctime time.h
 )
 set(FORBIDDEN_PREFIXES "nlohmann/")
+
+# Matched against each line after comments are removed (hard rule 5).
+set(FORBIDDEN_TOKEN_REGEXES
+    "std::[A-Za-z_]*_distribution"
+    "std::(ranges::)?shuffle"
+    "random_device"
+)
 
 set(violations "")
 set(scanned 0)
@@ -36,9 +47,45 @@ foreach(dir IN LISTS SCAN_DIRS)
         string(REPLACE "\n" ";" lines "${text}")
 
         set(line_no 0)
-        foreach(line IN LISTS lines)
+        set(in_block FALSE)
+        foreach(raw_line IN LISTS lines)
             math(EXPR line_no "${line_no} + 1")
-            if(line MATCHES "^[ \t]*#[ \t]*include[ \t]*[<\"]([^>\"]+)[>\"]")
+
+            # Remove comments into `code`, tracking /* ... */ across lines.
+            set(line "${raw_line}")
+            set(code "")
+            set(scanning TRUE)
+            while(scanning)
+                if(in_block)
+                    string(FIND "${line}" "*/" end_pos)
+                    if(end_pos EQUAL -1)
+                        set(scanning FALSE)
+                    else()
+                        math(EXPR rest "${end_pos} + 2")
+                        string(SUBSTRING "${line}" ${rest} -1 line)
+                        set(in_block FALSE)
+                    endif()
+                else()
+                    string(FIND "${line}" "//" slash_pos)
+                    string(FIND "${line}" "/*" star_pos)
+                    if(star_pos EQUAL -1 OR (NOT slash_pos EQUAL -1 AND slash_pos LESS star_pos))
+                        # No block comment starts before any line comment.
+                        if(NOT slash_pos EQUAL -1)
+                            string(SUBSTRING "${line}" 0 ${slash_pos} line)
+                        endif()
+                        string(APPEND code "${line}")
+                        set(scanning FALSE)
+                    else()
+                        string(SUBSTRING "${line}" 0 ${star_pos} before)
+                        string(APPEND code "${before}")
+                        math(EXPR rest "${star_pos} + 2")
+                        string(SUBSTRING "${line}" ${rest} -1 line)
+                        set(in_block TRUE)
+                    endif()
+                endif()
+            endwhile()
+
+            if(code MATCHES "^[ \t]*#[ \t]*include[ \t]*[<\"]([^>\"]+)[>\"]")
                 set(included "${CMAKE_MATCH_1}")
                 set(bad FALSE)
                 if(included IN_LIST FORBIDDEN_HEADERS)
@@ -55,6 +102,14 @@ foreach(dir IN LISTS SCAN_DIRS)
                         "\n  ${path}:${line_no}: forbidden #include <${included}>")
                 endif()
             endif()
+
+            foreach(regex IN LISTS FORBIDDEN_TOKEN_REGEXES)
+                if(code MATCHES "(${regex})")
+                    string(APPEND violations
+                        "\n  ${path}:${line_no}: forbidden token '${CMAKE_MATCH_1}' "
+                        "(hard rule 5: use the equilibrium::Rng samplers)")
+                endif()
+            endforeach()
         endforeach()
     endforeach()
 endforeach()
@@ -62,7 +117,8 @@ endforeach()
 if(violations)
     message(FATAL_ERROR
         "check_core_deps: equilibrium_core must depend on the standard library only "
-        "(no I/O, threads, atomics or JSON).${violations}")
+        "(no I/O, threads, atomics, clocks or JSON) and use its own samplers "
+        "(no std:: distributions, std::shuffle or random_device).${violations}")
 endif()
 
-message(STATUS "check_core_deps: ${scanned} files scanned, no forbidden includes")
+message(STATUS "check_core_deps: ${scanned} files scanned, no forbidden includes or tokens")

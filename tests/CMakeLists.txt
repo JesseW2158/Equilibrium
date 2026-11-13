@@ -42,3 +42,18 @@ add_test(NAME core_dependency_guard_selftest
         -P "${EQUILIBRIUM_GUARD_SCRIPT}"
 )
 set_tests_properties(core_dependency_guard_selftest PROPERTIES WILL_FAIL TRUE)
+
+# Hard rule 5: the guard rejects a std:: distribution used in code.
+add_test(NAME core_dependency_guard_tokens_selftest
+    COMMAND ${CMAKE_COMMAND}
+        "-DSCAN_DIRS=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/dep_guard_bad_tokens"
+        -P "${EQUILIBRIUM_GUARD_SCRIPT}"
+)
+set_tests_properties(core_dependency_guard_tokens_selftest PROPERTIES WILL_FAIL TRUE)
+
+# ...but not the same names inside comments, nor an #include <random>.
+add_test(NAME core_dependency_guard_comments_ok
+    COMMAND ${CMAKE_COMMAND}
+        "-DSCAN_DIRS=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/dep_guard_good"
+        -P "${EQUILIBRIUM_GUARD_SCRIPT}"
+)
