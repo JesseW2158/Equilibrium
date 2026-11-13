@@ -26,6 +26,20 @@ set_tests_properties(runner_version PROPERTIES PASS_REGULAR_EXPRESSION "0\.1\.0"
 add_test(NAME runner_unknown_flag COMMAND runner --bogus)
 set_tests_properties(runner_unknown_flag PROPERTIES WILL_FAIL TRUE)
 
+set(EQUILIBRIUM_CONFIG_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/configs")
+
+add_test(NAME runner_config_valid
+    COMMAND runner --config "${EQUILIBRIUM_CONFIG_FIXTURES}/valid_partial.json")
+set_tests_properties(runner_config_valid PROPERTIES PASS_REGULAR_EXPRESSION "\"run\"")
+
+add_test(NAME runner_config_invalid
+    COMMAND runner --config "${EQUILIBRIUM_CONFIG_FIXTURES}/invalid_range.json")
+set_tests_properties(runner_config_invalid PROPERTIES WILL_FAIL TRUE)
+
+add_test(NAME runner_config_missing_file
+    COMMAND runner --config "${EQUILIBRIUM_CONFIG_FIXTURES}/does_not_exist.json")
+set_tests_properties(runner_config_missing_file PROPERTIES WILL_FAIL TRUE)
+
 # Core dependency guard: the core must stay buildable for WebAssembly.
 set(EQUILIBRIUM_GUARD_SCRIPT "${PROJECT_SOURCE_DIR}/cmake/check_core_deps.cmake")
 

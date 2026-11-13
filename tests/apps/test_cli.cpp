@@ -63,4 +63,50 @@ TEST_CASE("usageText starts with Usage: runner and lists the working options", "
     CHECK(text.rfind("Usage: runner", 0) == 0);
     CHECK(text.find("--help") != std::string::npos);
     CHECK(text.find("--version") != std::string::npos);
+    CHECK(text.find("--config <path>") != std::string::npos);
+}
+
+TEST_CASE("parseArgs accepts --config with a path", "[cli]") {
+    const auto r = parse(std::array<std::string_view, 2>{"--config", "some/file.json"});
+    CHECK(r.error.empty());
+    REQUIRE(r.options.config_path.has_value());
+    CHECK(*r.options.config_path == "some/file.json");
+    CHECK_FALSE(r.options.help);
+    CHECK_FALSE(r.options.version);
+}
+
+TEST_CASE("parseArgs leaves config_path empty when --config is absent", "[cli]") {
+    const auto r = parse(std::array<std::string_view, 1>{"--version"});
+    CHECK_FALSE(r.options.config_path.has_value());
+}
+
+TEST_CASE("parseArgs rejects --config with no value", "[cli]") {
+    const auto r = parse(std::array<std::string_view, 1>{"--config"});
+    CHECK_FALSE(r.error.empty());
+    CHECK(r.error.find("--config") != std::string::npos);
+    CHECK_FALSE(r.options.config_path.has_value());
+}
+
+TEST_CASE("parseArgs rejects --config given twice", "[cli]") {
+    const auto r =
+        parse(std::array<std::string_view, 4>{"--config", "a.json", "--config", "b.json"});
+    CHECK_FALSE(r.error.empty());
+    CHECK(r.error.find("--config") != std::string::npos);
+    CHECK_FALSE(r.options.config_path.has_value());
+}
+
+TEST_CASE("parseArgs accepts --config together with --help", "[cli]") {
+    const auto r = parse(std::array<std::string_view, 3>{"--config", "x", "--help"});
+    CHECK(r.error.empty());
+    CHECK(r.options.help);
+    REQUIRE(r.options.config_path.has_value());
+    CHECK(*r.options.config_path == "x");
+}
+
+TEST_CASE("parseArgs takes the token after --config as its value, even if flag-like", "[cli]") {
+    const auto r = parse(std::array<std::string_view, 2>{"--config", "--help"});
+    CHECK(r.error.empty());
+    CHECK_FALSE(r.options.help);
+    REQUIRE(r.options.config_path.has_value());
+    CHECK(*r.options.config_path == "--help");
 }
