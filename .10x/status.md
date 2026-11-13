@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 0 — Skeleton and workflow (in progress, branch `phase-0-setup`)
+**Current Phase:** Phase 0 — Skeleton and workflow: complete, awaiting user approval (branch `phase-0-setup`)
 **Last Updated:** 2026-11-13 by orchestrator (Opus)
 **Health:** On Track
 
@@ -16,15 +16,16 @@
 - [x] Spec revision 2.1: 4.3 (two regime-switch probabilities) and 4.9 (equilibrium claim) amended with user approval
 - [x] T4 Python `uv` project, verified (d2fa8a4)
 - [x] T1 CMake skeleton, presets, dependency guard, `runner --help`; verified 12/12 on gcc and msvc (29ba897)
-
 - [x] T2 `Rng` + tests + guard for hard rule 5; T3 `Config`, JSON, `runner --config` (parallel worktrees, merged 65338db, 5077f33)
 - [x] T5 CI workflow (orchestrator, 1c07000); private repo `JesseW2158/Equilibrium` created, `master` and `phase-0-setup` pushed
 - [x] First CI run failed: guard script used `IN_LIST` without `cmake_minimum_required` under CMake 3.31; two WILL_FAIL self-tests passed vacuously. T6 fixed it; every expected-failure test now checks exit code and message (dfbe251). CI green on all jobs.
 - [x] Advisor exit review (`advisor` agent type, ran on claude-fable-5-2): CHANGES REQUIRED, 3 blocking. Items 1, 2, 4, 8 fixed by orchestrator (f574e76).
+- [x] T7: tests no longer pin defaults; golden vectors for portable samplers; guard and harness hardening; `-Wsign-conversion`; CI timeouts (d45cce6). 96/96 locally (g++, MSVC, CMake 3.29); CI green on all 5 jobs (run 43375151859)
+- [x] Walkthrough `.10x/reviews/phase-0-walkthrough.md`
 
-### In Progress (Phase 0 tasks)
-- [ ] T7: un-pin provisional defaults in tests (blocking item 3); golden vectors for portable samplers; guard and harness hardening; `-Wsign-conversion`; CI timeouts
-- [ ] CI green again; walkthrough `.10x/reviews/phase-0-walkthrough.md`; user approval
+### Awaiting
+- [ ] Advisor re-review of the exit fixes (interrupted once by the usage limit)
+- [ ] **User approval of Phase 0**, then merge `phase-0-setup` into `master`
 
 ### Pending
 - [ ] Phase 1 — Order book

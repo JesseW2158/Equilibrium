@@ -2,46 +2,56 @@
 
 > Each session overwrites "Current Handoff". Earlier handoffs are kept in the History section.
 
-## From: Orchestrator (Opus), Phase 0 session → To: Orchestrator (next session or resume)
-**Date:** 2026-11-12
-**Phase:** 0 — Skeleton and workflow, in progress on branch `phase-0-setup`
+## From: Orchestrator (Opus), Phase 0 session → To: Orchestrator, Phase 1 session
+**Date:** 2026-11-13
+**Phase:** 0 complete, at the gate. Phase 1 (order book) starts only after the user approves Phase 0.
 
-### Where Phase 0 stands
-- Done and committed: ADR-001..007 (status *Proposed*, awaiting advisor), public headers `core/include/equilibrium/{rng,config}.hpp` and `io/include/equilibrium_io/config_json.hpp`, `CLAUDE.md`, `.claude/agents/{driver,advisor}.md` (a88aed2); Python `uv` skeleton, verified by the orchestrator (d2fa8a4).
-- Running or partly done: advisor review of ADRs and headers; driver T1 (CMake skeleton, presets, dependency guard, `runner --help`); its files are on disk, uncommitted. Both were interrupted once by the 5-hour usage limit and resumed.
-- Next: apply the advisor's change list to the ADRs and headers, then mark the ADRs Accepted. Verify T1 yourself (gcc and msvc presets), then commit. Then T2 (`Rng` implementation and tests) and T3 (`Config` validation, JSON parsing, `runner --config`) in parallel, each with its own build directory. Then T5 (GitHub Actions CI).
-- After local MSVC and g++ builds are green: create the private repo `JesseW2158/Equilibrium` and push `master` and `phase-0-setup` (the user approved this on 2026-11-11, conditional on a green local build). Then make CI green.
-- Exit: advisor diff review, using the `advisor` agent type, which confirms the frontmatter `model: fable` loads. Then `.10x/reviews/phase-0-walkthrough.md`, then stop for user approval.
+### State
+- Branch `phase-0-setup`, pushed to the private repo `JesseW2158/Equilibrium`. CI green on all 5 jobs at d45cce6 (run 43375151859).
+- Walkthrough: `.10x/reviews/phase-0-walkthrough.md`.
+- **Not yet done, needs the user:** approval of Phase 0, then merge `phase-0-setup` into `master` and push. Create branch `phase-1-order-book` from the merged `master`.
 
-### Update 2026-11-13
-- Advisor review done; all changes applied; ADRs Accepted; spec rev 2.1 (d92bbc5, d28dfb5).
-- T2 and T3 dispatched in parallel, each in its own git worktree (`isolation: worktree`, `driver` agent type). On return: verify each in its worktree, commit there, merge both branches into `phase-0-setup` (their `tests/CMakeLists.txt` edits are in separate hunks), rebuild and test on gcc and msvc.
-- Then T5 CI, repo creation and push, CI green, advisor exit review (use the `advisor` agent type), walkthrough.
+### How Phase 1 should start (spec section 7, Phase 1)
+1. Write the headers first: `core/include/equilibrium/types.hpp` (`Price`, `Qty`, `Cash`, strong `OrderId` and `AgentId`, `kMaxPriceTicks = 10^9`, max order quantity 10^5), and `order_book.hpp`.
+2. The `submit()` result must carry the trades, the ids of resting orders cancelled by self-trade prevention, and the remaining resting quantity (ADR-001, advisor note). Decide whether the book enforces a post-only flag.
+3. Advisor review of the headers (call point 1), using the `advisor` agent type.
+4. Then drivers. The differential fuzz test against a naive O(n^2) reference matcher is the most important test of the phase.
 
-### Carried forward from the advisor's Phase 0 review (for later phases)
-- Phase 1: `submit()` must report STP-cancelled resting ids and the resting remainder (ADR-001). Consider a book-enforced post-only flag; `FixedSpreadMaker` falling back to last trade could otherwise cross a one-sided book.
-- Phase 2: ledger uses checked arithmetic (ADR-001). Engine drops orders priced outside `[1, 10^9]`. Fixed arrival slot list and `ArrivalOrder` stream (ADR-003, ADR-004). `--log summary` needs online max drawdown and mean squared inventory in the core. Extend the dependency guard so only `informed_trader` may include the oracle header (ADR-003).
-- Phase 2 (from the exit review): one table driving both JSON parse and `toJson`, plus a compile-time trip-wire, as the first task before adding config sections. A Release/RelWithDebInfo preset and CI job; decide which preconditions stay checked when `assert` is off. CMake options to build the core alone, with tests off, for the Emscripten job. A non-throwing error path in the core for ledger overflow (Emscripten aborts on `throw`). Replace the guard's blocklist with an allowlist when adding the oracle-header rule. A compile definition for the fixture directory instead of `__FILE__`.
+### Carried forward (from both advisor reviews)
+- Phase 1: as above. `-Wsign-conversion` is now on, and local MinGW g++ catches it, so index arithmetic must use the right types.
+- Phase 2:
+  - One table driving both JSON parse and `toJson`, plus a compile-time trip-wire, as the first task, before adding config sections.
+  - A Release/RelWithDebInfo preset and CI job; decide which preconditions stay checked when `assert` is off.
+  - CMake options to build the core alone, with tests off, for the Emscripten job (avoids `catch_discover_tests` on a cross-compiled binary).
+  - A non-throwing error path in the core for ledger overflow (Emscripten aborts on `throw`).
+  - Replace the dependency guard's blocklist with an allowlist when adding the oracle-header rule (ADR-003).
+  - A compile definition for the fixture directory instead of `__FILE__`.
+  - Online max drawdown and mean squared inventory for `--log summary`.
+  - Checked ledger arithmetic; the engine drops orders priced outside `[1, 10^9]`; fixed arrival slot list and `ArrivalOrder` stream (ADR-001, ADR-003, ADR-004).
 - Phase 4b: settle the ADR-007 open items (does the reservation quote override placement; minimum rival size) before any 4b result; check that `a` is about 0 with informed traders off.
 - Phase 4c: fix `lambda` (for `eta`) and the pilot for `S` before any learning run (ADR-005).
 - Phase 6: the test-seed count `n` comes from a power calculation on training seeds, recorded before the first test run (ADR-006).
-- Phase 7: verify Hart & Mas-Colell (2000) sec. 4(c), Hannan (1957) and Moulin & Vial (1978) before citing.
+- Phase 7: verify Hart & Mas-Colell (2000) section 4(c), Hannan (1957) and Moulin & Vial (1978) before citing.
 
 ### Facts learned
-- The `fable` model is accepted by the Agent tool (the request reached the API as `claude-fable-5-2`).
-- `driver` and `advisor` agent types load from `.claude/agents/` in sessions started after they were created.
-- No WSL. Local compilers: MSVC (VS Build Tools 2026, through `scripts\msvc.cmd`) and MinGW g++ 13.2. Clang and Linux GCC run only in CI.
-- Usage limits can kill agents mid-task. Commit verified work promptly.
+- The `driver` and `advisor` agent types load from `.claude/agents/`; transcripts confirm `claude-sonnet-5-5` and `claude-fable-5-2`.
+- No WSL. Local: MSVC (VS Build Tools 2026 through `scripts\msvc.cmd`), MinGW g++ 13.2, and a real CMake 3.29.2 at `C:\Strawberry\c\bin\cmake.exe`, useful for checking 3.x compatibility. CI runs CMake 3.31; local default is 4.4, which hides old-policy bugs.
+- The 5-hour usage limit has killed agents three times. Resume them with SendMessage; commit verified work promptly.
+- Parallel drivers that touch the same library need `isolation: worktree`. Leftover worktree folders can be locked by the graph-indexer plugin's database files; they are gitignored.
+- Drivers' Python edits on Windows have twice introduced CRLF; `.gitattributes` enforces LF, so check.
 
 ### Confirm with the user before doing
-- Making the repo public (Phase 7). Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
+- Merging to `master`. Making the repo public (Phase 7). Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
 
 ---
 
 ## Handoff History
 
+### Orchestrator, Phase 0 mid-session (2026-11-12/13)
+Advisor pre-phase review applied (5 blocking), ADRs accepted, spec 2.1. T1-T7 done; CI green.
+
 ### Advisor (Fable) → Orchestrator (Opus), 2026-11-11
-Spec revision 2 approved; Phase 0 to start with ADRs, agent definitions, `CLAUDE.md`, then the build skeleton. Open question then: what to do with `Equilibrium.md`; resolved (the user deleted it).
+Spec revision 2 approved; Phase 0 to start with ADRs, agent definitions, `CLAUDE.md`, then the build skeleton.
 
 ### init-project → First active role (2026-11-11)
 Project state initialized.
