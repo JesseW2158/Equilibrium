@@ -1,0 +1,4 @@
+{
+  "run": { "seed": 7, "steps": 500 },
+  "noise": { "arrival_rate": 3 }
+}

@@ -1,7 +1,8 @@
 #pragma once
 // Command-line parsing for the runner. Pure: no I/O, so it is unit-testable.
-// Phase 0 accepts only --help/-h and --version; later phases add the rest.
+// Accepts --help/-h, --version and --config <path>; later phases add the rest.
 
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -11,6 +12,7 @@ namespace equilibrium::runner {
 struct CliOptions {
     bool help = false;
     bool version = false;
+    std::optional<std::string> config_path;  // --config <path>
 };
 
 struct CliParseResult {

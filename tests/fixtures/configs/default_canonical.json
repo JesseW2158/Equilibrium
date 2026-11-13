@@ -1,0 +1,23 @@
+{
+  "run": {
+    "seed": 1,
+    "steps": 10000
+  },
+  "market": {
+    "opening_price_ticks": 10000,
+    "drift_per_step": 0.0,
+    "sigma_quiet": 0.0002,
+    "sigma_stressed": 0.001,
+    "p_quiet_to_stressed": 0.001,
+    "p_stressed_to_quiet": 0.01
+  },
+  "noise": {
+    "arrival_rate": 2.0,
+    "p_market": 0.3,
+    "offset_mean_ticks": 4.0,
+    "size_log_mu": 2.3,
+    "size_log_sigma": 0.5,
+    "max_order_qty": 1000,
+    "lifetime_mean_steps": 20.0
+  }
+}
