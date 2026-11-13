@@ -5,6 +5,10 @@ add_executable(equilibrium_tests
     core/test_rng.cpp
     core/test_config.cpp
     core/test_order_book.cpp
+    core/reference_book.cpp
+    core/book_fuzz.cpp
+    core/test_reference_book.cpp
+    core/test_order_book_differential.cpp
     io/test_config_json.cpp
     apps/test_cli.cpp
 )
@@ -15,7 +19,13 @@ target_link_libraries(equilibrium_tests PRIVATE
     runner_cli
     equilibrium_warnings
 )
-catch_discover_tests(equilibrium_tests)
+# Two registrations that partition the test cases. Cases tagged [slow] run a full fuzz
+# tier (about 3x10^5 operations, each followed by a full comparison of two books); they
+# take about 10 s on gcc Debug and 30 s on MSVC Debug locally, and CI runners are
+# slower, so they get a longer timeout than the preset's 120 s. Hidden cases ([.long])
+# match neither spec and are run by hand.
+catch_discover_tests(equilibrium_tests TEST_SPEC "~[slow]")
+catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600)
 
 # Expected number of Catch2 test cases (TEST_CASE) in equilibrium_tests. Update it
 # whenever a test case is added or removed. The test below fails when the binary
@@ -23,7 +33,9 @@ catch_discover_tests(equilibrium_tests)
 # or a test case lost in a merge, cannot go unnoticed. The count is of the binary's
 # own --list-tests, not of CTest's registrations; both come from the same list
 # (catch_discover_tests asks the binary), so they agree.
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 108)
+# Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
+# 118 TEST_CASEs in the sources, one of them hidden.
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 117)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
