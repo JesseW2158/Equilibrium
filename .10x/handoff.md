@@ -18,7 +18,8 @@
 4. Then drivers. The differential fuzz test against a naive O(n^2) reference matcher is the most important test of the phase.
 
 ### Phase 1 progress (mid-session, 2026-11-13)
-- Headers reviewed and committed (21f87a6). Drivers T1 (book) and T2 (blind reference + fuzz harness) running in parallel worktrees. If the session is lost: check `git worktree list`, inspect each worktree's diff, run the build, merge by hand. T2's `test_order_book_differential.cpp` is deliberately NOT in CMake; the orchestrator wires it after merging T1.
+- Headers reviewed (21f87a6). T1 book (7f6ee62) and T2 reference + fuzz (2b43af2) merged and verified; differential test passes. Remaining: CI result, advisor exit review, walkthrough, user gate.
+- Agent worktrees are created from `master`, not the current branch: drivers had to copy the phase headers in. Next phase, commit headers to `master`? No: instead tell drivers to `git checkout` nothing and copy headers via `git show <branch>:<path>`, or dispatch without worktree isolation when tasks do not overlap.
 - Mismatches between book and reference are settled against the header comments, never by copying one implementation into the other.
 
 ### Phase 2 notes from the Phase 1 header review

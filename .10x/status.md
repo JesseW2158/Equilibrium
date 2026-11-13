@@ -27,10 +27,12 @@
 - [x] Headers `types.hpp`, `order_book.hpp` drafted (3f46211)
 - [x] Advisor header review: CHANGES REQUIRED (2 blocking, documentation only), all applied; ADR-001 amended for the id index (21f87a6)
 - [x] Guard self-tests for the `nlohmann/` prefix and `random_device` (e0d74bd)
-- [ ] T1 driver: `OrderBook` implementation + unit tests (worktree)
-- [ ] T2 driver: blind reference matcher, fuzz harness, mutation self-tests (worktree, parallel with T1)
-- [ ] Orchestrator: merge T1 + T2, wire `test_order_book_differential.cpp`, first differential run, adjudicate mismatches against the header
-- [ ] CI green; advisor exit review; walkthrough
+- [x] T1 driver: `OrderBook` + 34 unit tests (7f6ee62). Verified by orchestrator: 132/132 gcc and MSVC
+- [x] T2 driver: blind reference book, fuzz harness, 13 mutation self-tests, coverage minimums (2b43af2)
+- [x] Differential test wired; first run against the real book: no mismatch, default tier 3x10^5 ops (8.9 s gcc, ~30 s MSVC) and hidden long tier 10^7 ops (5 min 52 s gcc). 141/141 ctest gcc and MSVC. `[slow]` cases get a 600 s timeout
+- [ ] CI run 43528021696 (in progress)
+- [ ] Advisor exit review (in progress)
+- [ ] Walkthrough `.10x/reviews/phase-1-walkthrough.md`
 
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
