@@ -1,0 +1,44 @@
+include(Catch)  # from Catch2's extras dir, see cmake/dependencies.cmake
+
+# One executable for every Catch2 source.
+add_executable(equilibrium_tests
+    core/test_rng.cpp
+    core/test_config.cpp
+    io/test_config_json.cpp
+    apps/test_cli.cpp
+)
+target_link_libraries(equilibrium_tests PRIVATE
+    Catch2::Catch2WithMain
+    equilibrium_core
+    equilibrium_io
+    runner_cli
+    equilibrium_warnings
+)
+catch_discover_tests(equilibrium_tests)
+
+# Process tests on the runner binary.
+add_test(NAME runner_help COMMAND runner --help)
+set_tests_properties(runner_help PROPERTIES PASS_REGULAR_EXPRESSION "Usage: runner")
+
+add_test(NAME runner_version COMMAND runner --version)
+set_tests_properties(runner_version PROPERTIES PASS_REGULAR_EXPRESSION "0\.1\.0")
+
+add_test(NAME runner_unknown_flag COMMAND runner --bogus)
+set_tests_properties(runner_unknown_flag PROPERTIES WILL_FAIL TRUE)
+
+# Core dependency guard: the core must stay buildable for WebAssembly.
+set(EQUILIBRIUM_GUARD_SCRIPT "${PROJECT_SOURCE_DIR}/cmake/check_core_deps.cmake")
+
+add_test(NAME core_dependency_guard
+    COMMAND ${CMAKE_COMMAND}
+        "-DSCAN_DIRS=${PROJECT_SOURCE_DIR}/core/include;${PROJECT_SOURCE_DIR}/core/src"
+        -P "${EQUILIBRIUM_GUARD_SCRIPT}"
+)
+
+# Proves the guard can fail: the fixture includes <iostream>.
+add_test(NAME core_dependency_guard_selftest
+    COMMAND ${CMAKE_COMMAND}
+        "-DSCAN_DIRS=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/dep_guard_bad"
+        -P "${EQUILIBRIUM_GUARD_SCRIPT}"
+)
+set_tests_properties(core_dependency_guard_selftest PROPERTIES WILL_FAIL TRUE)
