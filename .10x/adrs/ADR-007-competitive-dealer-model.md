@@ -1,7 +1,7 @@
 # ADR-007: Competitive dealer model
 
-**Status:** Proposed (Phase 0)
-**Date:** 2026-11-11
+**Status:** Accepted (Phase 0, advisor review 2026-11-12)
+**Date:** 2026-11-11, revised 2026-11-12 after advisor review
 **Spec:** sections 2 (C5), 4.7, 4.8
 
 ## Context
@@ -12,17 +12,25 @@ The brief's adaptive maker used Avellaneda and Stoikov (2008). That model has on
 
 The adaptive maker's quote is assembled from four pieces, each with a source in the literature and each testable on its own. `QuotePolicy` produces `QuoteParams`; `QuoteBuilder` turns params and a `BookView` into at most one bid and one ask. The learner (ADR-005) chooses among params, never among raw orders.
 
-1. **Value estimate.** `m = mid(bestExcluding(self)) + beta * OFI`, where `OFI = (buy volume - sell volume) / total volume` over the last `W` steps of the public tape, in [-1, 1]. `beta` is in ticks. Falls back to last trade, then the previous `m`, when one side is empty.
-2. **Inventory skew** (Ho and Stoll 1983). Reservation price `r = m - kappa * q`, with `q` in lots of the quote size and `kappa = gamma * sigma^2 * h`. `sigma` is the maker's rolling estimate of the per-step standard deviation of reference-price changes, in ticks. `h` is a holding horizon in steps. A long maker quotes lower on both sides, so its ask is more likely to be hit.
-3. **Adverse-selection floor** (Glosten and Milgrom 1985). For each tape trade, the move of the reference price over the next `h` steps *against the passive side*: for a buyer-initiated trade, `ref(t+h) - ref(t)`; for a seller-initiated one, `ref(t) - ref(t+h)`. Measured from the reference price at the trade, not the trade price, so the half-spread earned is not counted as protection. `a = max(0, EWMA of that move)`. Quoting inside `r +/- a` loses money on average, so `bid <= r - a` and `ask >= r + a`.
-4. **Placement against rivals.** On each side, relative to the best rival quote from `bestExcluding(self)`: improve by one tick, join, or sit one tick behind. Then clamp to the floor in (3). With no rival on a side, quote `r -/+ (a + default_markup)`.
+1. **Value estimate.** `m = mid(bestExcluding(self)) + beta * OFI`, where `OFI = (buy volume - sell volume) / total volume` over the last `W` steps of the public tape, in [-1, 1]; `OFI = 0` when the window has no volume. `beta` is in ticks. Falls back to last trade, then the previous `m`, then the opening price, when one side is empty.
+2. **Inventory skew** (Ho and Stoll 1983). Reservation price `r = m - kappa * q`, with `q` in lots of the quote size and `kappa = gamma * sigma^2 * h`. `sigma` is the maker's rolling estimate of the per-step standard deviation of reference-price changes, in ticks, starting from a configured prior. `h` is a holding horizon in steps.
+3. **Adverse-selection floor** (Glosten and Milgrom 1985).
+   - *Sample:* one observation per aggressor order, aggregating all trades that order caused, weighted by its filled quantity. `ref(t)` is the reference price at the start of step `t`'s arrival phase (after makers quote, before any arrival). The move *against the passive side* is `ref(t+h) - ref(t)` for a buyer-initiated order and `ref(t) - ref(t+h)` for a seller-initiated one. An observation enters the volume-weighted EWMA only once `h` steps have passed.
+   - *Why the reference and not the trade price:* the half-spread earned is not counted as protection. This is the standard price-impact measure.
+   - *Floor:* `a = max(0, EWMA)`, starting from a configured prior. Quoting inside `r +/- a` loses money on average.
+   - *Half-width:* `w = max(a, 0.5)` ticks, so the floor is `bid <= floor(r - w)` and `ask >= ceil(r + w)`. With a half-width of at least half a tick, these two can never collide, so no tie-break rule is needed.
+4. **Placement against rivals.** On each side, relative to the best rival quote from `bestExcluding(self)`: improve by one tick, join, or sit one tick behind. Then clamp to the floor in (3). With no rival on a side, quote `floor(r - w - default_markup)` or `ceil(r + w + default_markup)`.
 
 **Rounding and safety.**
 
 - Bid prices are floored and ask prices ceiled (ADR-001).
-- Post-only: a quote that would cross the best rival on the other side is moved to one tick behind it, so the maker never takes liquidity.
-- If the result has `ask <= bid`, the ask is raised to `bid + 1`.
-- If inventory is at the maker's hard limit, it quotes only the side that reduces it.
+- Post-only, as formulas: `bid = min(bid, rival_ask - 1)` and `ask = max(ask, rival_bid + 1)`, using `bestExcluding(self)`. The maker never takes liquidity.
+- Inventory limit: quote size on each side is capped at the room left under the hard limit on that side (`limit - q` for bids, `limit + q` for asks). A side with no room is not quoted.
+
+**Open for the Phase 4b header review.**
+
+- As composed above, inventory and order flow move the quotes *only when the floor clamp binds*. When the placement price sits outside the floor, a long maker's ask is no lower than a flat maker's. That weakens the Ho-Stoll prediction below. One alternative: let the reservation-based quote win whenever it is more aggressive than the placement price, `ask = max(floor_ask, min(placement_ask, ceil(r + w + markup)))`. Decided in Phase 4b, before any Phase 4b result.
+- "Rival" currently includes one-share noise orders. Whether to ignore rival levels below a minimum size is decided at the same review.
 
 **The learner's grid** (12 strategies): placement {improve, join, behind} x skew strength {low, high} (multipliers on `gamma`) x floor multiplier {low, high} (multipliers on `a`). The numeric multipliers are chosen in Phase 4b on training seeds, recorded, and frozen before Phase 4c.
 
@@ -30,6 +38,11 @@ The adaptive maker's quote is assembled from four pieces, each with a source in 
 
 - The maker with the longest inventory tends to hold the best ask; the shortest, the best bid (Ho-Stoll).
 - As the number of makers grows, the quoted spread falls toward `2a` and profit per trade net of the post-trade move falls toward zero, floored by the tick size (Glosten-Milgrom's competitive limit).
+
+**Measurement checks against self-deception.**
+
+- Makers' own inventory skew and the book-anchored noise move the reference price after a trade with no information behind it, so the makers' `a` can be inflated by the market's own mechanics. Phase 4b therefore checks, over many seeds, that the estimated `a` is near 0 with informed traders switched off.
+- The `2a` benchmark used in the Phase 4c checks 5 and 6 is computed in the analysis from the markout against the *fundamental*, not from the makers' own estimate of `a`.
 
 ## Consequences
 

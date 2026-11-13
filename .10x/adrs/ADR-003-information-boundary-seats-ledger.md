@@ -1,7 +1,7 @@
 # ADR-003: Information boundary, seats and engine-owned ledger
 
-**Status:** Proposed (Phase 0)
-**Date:** 2026-11-11
+**Status:** Accepted (Phase 0, advisor review 2026-11-12)
+**Date:** 2026-11-11, revised 2026-11-12 after advisor review
 **Spec:** sections 2 (C7, C8), 4.4, 4.5
 
 ## Context
@@ -25,8 +25,8 @@ A market-making result is only meaningful if the maker could not see the future 
 
 1. `market.step()` advances the fundamental and the regime.
 2. Expired noise limit orders are cancelled.
-3. Makers act in an order shuffled every step from the engine's ordering stream: each cancels its quotes and posts new ones. A maker later in the order sees quotes posted earlier in the same step; this averages out over steps and is listed as a limitation.
-4. Noise, informed and institutional orders arrive in a shuffled order and match.
+3. Makers act in an order shuffled every step from the engine's `MakerOrder` stream: each cancels its quotes and posts new ones. A maker later in the order sees quotes posted earlier in the same step; this averages out over steps and is listed as a limitation.
+4. Arrivals. The engine builds a fixed slot list for the step: one slot per noise order drawn this step, one per informed trader, one per institutional trader. Every trader gets a slot whether or not it will submit. The list is shuffled from the `ArrivalOrder` stream. Each slot then acts in turn, seeing the book as it is at that moment, and its order (if any) matches immediately. The length of the list depends only on the noise stream and the seat configuration, never on the book, so the shuffle consumes the same random numbers in any two runs with the same seed (ADR-004).
 5. Each trade updates the ledger and is delivered to the agents involved through `onFill`.
 6. The `StepSink` receives a snapshot.
 

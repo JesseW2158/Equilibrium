@@ -2,7 +2,9 @@
 
 **Date:** 2026-11-11 (revision 2)
 **Status:** Approved by the user on 2026-11-11
-**Source brief:** `Equilibrium.md` (repo root). Where this spec and the brief disagree, this spec wins. Every disagreement is listed in section 2 with the reason.
+**Source brief:** `Equilibrium.md`, the original brief, deleted by the user on 2026-11-11 and never committed; section 2 quotes every point it corrects. Where this spec and the brief disagree, this spec wins. Every disagreement is listed in section 2 with the reason.
+
+**Revision 2.1 (2026-11-12):** sections 4.3 and 4.9 amended with the user's approval after the Phase 0 advisor review (ADR-002, ADR-005).
 
 **Revision 2 changes:** several competing market makers in one book instead of one maker per run; Avellaneda-Stoikov replaced by a competitive dealer model; the browser demo is watch-only; the learning informed trader moved to future work.
 
@@ -73,7 +75,7 @@ These are defects or gaps in `Equilibrium.md`, ordered by how much damage they w
 ### 4.3 Market generator and noise flow
 
 - Fundamental: GBM, `V_t = V_{t-1} * exp((mu - sigma^2/2) dt + sigma sqrt(dt) Z)`.
-- Volatility: two states (quiet, stressed), fixed per-step switch probability.
+- Volatility: two states (quiet, stressed), with a fixed per-step switch probability for each direction (quiet to stressed, stressed to quiet), so stress can be rare and short. *(Amended 2026-11-12 with the user's approval; ADR-002.)*
 - Noise flow each step: Poisson number of orders. Each is a market order with probability `p_market`, otherwise a limit order at `referencePrice -/+ ceil(offset)`, `offset ~ Exp(mean 3-5 ticks)`. Size lognormal. Each limit order gets a random lifetime and is cancelled when it expires, so depth stays stationary.
 - Noise is priced off the book's reference price, never off the fundamental.
 - All noise orders belong to ledger account 0: exact conservation, and a free "dumb money" PnL line.
@@ -143,9 +145,9 @@ What the model predicts, and section 4.9 tests:
 
 All maker seats run the competitive dealer model and learn at once. Checks, each a multi-seed statistic:
 
-1. **Regret:** every learner's average regret falls.
+1. **Regret:** every learner's average regret falls. This is the evidence for equilibrium: when every player's average regret is at most epsilon, the empirical *joint* distribution of play is an epsilon-coarse correlated equilibrium. The claim is that, not Nash.
 2. **Stability:** each learner's average strategy stops moving.
-3. **Exploitability:** how much one seat could gain by best-responding to the others' frozen average strategies. Small and shrinking is the evidence for equilibrium. The honest claim for several no-regret learners is convergence of empirical play to a *coarse correlated equilibrium*, not Nash.
+3. **Exploitability:** how much one seat could gain by best-responding to the others' frozen average strategies. Freezing each seat at its own average gives a product of marginals, which is not in general a coarse correlated equilibrium, so this is an approximate-Nash *diagnostic* with no convergence theorem behind it. It is reported as such. *(Checks 1 and 3 reworded 2026-11-12 with the user's approval; ADR-005.)*
 4. **Ho-Stoll:** inventory rank against who holds the inside quote.
 5. **Competitive limit:** quoted spread and net profit per trade as the number of makers goes 1, 2, 4.
 6. **Collusion check:** does the learned spread sit above the competitive benchmark (`2a` plus one tick)? Learning agents settling on wide spreads without communicating is a known finding in the literature on algorithmic pricing; either answer here is worth reporting.

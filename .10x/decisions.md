@@ -127,3 +127,24 @@ Started: 2026-11-11
 - **Alternatives considered:** Single `include/` tree (boundary by convention only); Visual Studio generator presets (would differ between local VS 2026 and CI images).
 - **Trade-offs accepted:** Slightly more CMake.
 - **Impacts:** All later phases build on this layout.
+
+### 2026-11-12 — User + Advisor: Spec 4.3 amended, two regime-switch probabilities
+- **Decision:** The volatility regime has one switch probability per direction (quiet to stressed, stressed to quiet) instead of one symmetric probability. Runs start quiet.
+- **Why:** With one symmetric probability the market is stressed half the time. Two probabilities let stress be rare and short; equal values recover the old form.
+- **Alternatives considered:** Keep the spec's single probability.
+- **Trade-offs accepted:** One more parameter.
+- **Impacts:** ADR-002, `MarketConfig`, spec 4.3 (revision 2.1).
+
+### 2026-11-12 — User + Advisor: Spec 4.9 equilibrium claim reworded
+- **Decision:** Check 1 (average regret falls) is the evidence for an approximate coarse correlated equilibrium of empirical joint play. Check 3 (exploitability of frozen average strategies) is an approximate-Nash diagnostic with no theorem behind it.
+- **Why:** The advisor checked Hart & Mas-Colell (2000): the guarantee concerns the joint distribution of play. Freezing each seat's own average gives a product of marginals, which is not in general a coarse correlated equilibrium. The old wording overclaimed.
+- **Alternatives considered:** Keep the spec wording.
+- **Trade-offs accepted:** A weaker-sounding but defensible claim.
+- **Impacts:** ADR-005, spec 4.9 (revision 2.1), Phase 4c report, writeup.
+
+### 2026-11-12 — Advisor: Phase 0 ADR and header review applied; ADR-001..007 accepted
+- **Decision:** All five blocking items fixed. (1) Two shuffle streams, `MakerOrder` and `ArrivalOrder`, with a fixed arrival slot list per step, so book-dependent arrivals cannot desynchronise paired runs. (2) `deriveSeed` formula pinned (chained SplitMix64). (3) Tighter config ranges, `max_order_qty`, a bounded-path rule on `V`, a valid price range `[1, 10^9]`, and checked ledger arithmetic; the ADR-001 overflow budget was recomputed. (4) ADR-005: citation scope corrected, our own one-line coarse-correlated-equilibrium argument, `eta` in ticks per share. (5) ADR-006: `n` fixed before the first test run, four-cell multiplicity, bootstrap for across-seed statistics, learned field defined, unclipped `u` for tuning, one-learning-run limitation. Non-blocking items applied: clipping as a guard only (`S = 2 x` pilot max); an `eta` rule fixed in advance; episode reset and learner seeding; ADR-007 edge cases (zero-volume OFI, priors, sampling point, half-width of at least 0.5 tick, post-only formulas, inventory room); `Rng` move-only with `categorical` and a range-based `shuffle`; JSON number-type rules; dependency guard to cover hard rule 5.
+- **Why:** The ADRs are accepted only after review (spec 5).
+- **Alternatives considered:** Per item, in the ADRs.
+- **Trade-offs accepted:** ADR-007 placement composition and the minimum rival size are left open for the Phase 4b header review.
+- **Impacts:** All seven ADRs, `rng.hpp`, `config.hpp`, `config_json.hpp`.

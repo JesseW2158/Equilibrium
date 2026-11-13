@@ -4,11 +4,13 @@
 // Every sampler here is implemented by hand on top of std::mt19937_64, because
 // the std:: distributions (and std::shuffle) are implementation-defined and give
 // different numbers on MSVC and libstdc++. Determinism is guaranteed per platform;
-// bit-identity across platforms is not (libm differs in the last bit).
+// bit-identity across platforms is not (libm's exp, log and cos differ in the
+// last bit between C libraries).
 
 #include <cstddef>
 #include <cstdint>
 #include <random>
+#include <ranges>
 #include <span>
 #include <utility>
 
@@ -22,19 +24,40 @@ enum class Stream : std::uint64_t {
     Noise = 2,          // noise-flow orders
     Informed = 3,       // one per informed trader; index = trader instance
     Institutional = 4,  // institutional trader
-    Ordering = 5,       // engine's per-step shuffles
-    Learner = 6,        // one per learning seat; index = seat
+    MakerOrder = 5,     // engine: per-step shuffle of maker seats
+    Learner = 6,        // one per learning seat; index = seat; seeded from the
+                        // learning run's seed, not an episode seed (ADR-005)
+    ArrivalOrder = 7,   // engine: per-step shuffle of the fixed arrival slot list
 };
 
-// Seed for (master, stream, index), mixed with SplitMix64. Pure and portable:
-// the same inputs give the same output on every platform. Distinct
-// (stream, index) pairs under one master give distinct, decorrelated seeds.
+// Seed for (master, stream, index). Pure and portable. Exactly:
+//
+//   G      = 0x9E3779B97F4A7C15
+//   mix(z) = SplitMix64 finaliser:
+//              z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
+//              z = (z ^ (z >> 27)) * 0x94D049BB133111EB
+//              return z ^ (z >> 31)
+//   h = mix(master + G)
+//   h = mix(h + G + stream)
+//   h = mix(h + G + index)          (all arithmetic modulo 2^64)
+//
+// mix is a bijection, so for a fixed master, seeds differ whenever only the
+// stream or only the index differs, and for fixed (stream, index) they differ
+// whenever the master differs. Other collisions have probability about 2^-64.
 [[nodiscard]] std::uint64_t deriveSeed(std::uint64_t master, Stream stream,
                                        std::uint64_t index = 0) noexcept;
 
 class Rng {
 public:
     explicit Rng(std::uint64_t seed) noexcept;
+
+    // Move-only: copying a generator silently duplicates a stream, so two
+    // components would draw identical numbers.
+    Rng(const Rng&) = delete;
+    Rng& operator=(const Rng&) = delete;
+    Rng(Rng&&) noexcept = default;
+    Rng& operator=(Rng&&) noexcept = default;
+    ~Rng() = default;
 
     // Generator for one stream of one run: Rng(deriveSeed(master, stream, index)).
     [[nodiscard]] static Rng forStream(std::uint64_t master, Stream stream,
@@ -43,7 +66,7 @@ public:
     // Raw 64-bit engine output.
     [[nodiscard]] std::uint64_t nextU64() noexcept;
 
-    // Uniform on [0, 1): top 53 bits of one engine output times 2^-53.
+    // Uniform on [0, 1): (nextU64() >> 11) * 2^-53.
     // Portable (no libm). Consumes exactly one engine output.
     [[nodiscard]] double uniform01() noexcept;
 
@@ -51,18 +74,21 @@ public:
     // Portable (no libm). Consumes one or more engine outputs.
     [[nodiscard]] std::uint64_t uniformInt(std::uint64_t n) noexcept;
 
-    // True with probability p. Precondition: 0 <= p <= 1. Consumes one output.
+    // True with probability p: uniform01() < p. Precondition: 0 <= p <= 1.
+    // Consumes exactly one engine output.
     [[nodiscard]] bool bernoulli(double p) noexcept;
 
-    // Standard normal, Box-Muller. Consumes exactly two engine outputs and caches
+    // Standard normal, Box-Muller with u1 = 1 - uniform01() in (0, 1], so the
+    // result is always finite. Consumes exactly two engine outputs and caches
     // nothing, so stream consumption per call is fixed.
     [[nodiscard]] double normal() noexcept;
 
-    // Exponential with the given mean, by inversion. Precondition: mean > 0.
-    // Consumes exactly one engine output. Result is finite and >= 0.
+    // Exponential with the given mean: -mean * log(1 - uniform01()).
+    // Precondition: mean > 0. Consumes exactly one engine output. Finite, >= 0.
     [[nodiscard]] double exponential(double mean) noexcept;
 
-    // exp(mu + sigma * Z). Precondition: sigma >= 0. Consumes exactly two outputs.
+    // exp(mu + sigma * normal()). Precondition: sigma >= 0. Consumes exactly two
+    // engine outputs.
     [[nodiscard]] double lognormal(double mu, double sigma) noexcept;
 
     // Poisson(lambda), Knuth's multiplication method: O(lambda) uniforms per call.
@@ -71,14 +97,24 @@ public:
     static constexpr double kMaxPoissonLambda = 100.0;
     [[nodiscard]] std::int64_t poisson(double lambda) noexcept;
 
+    // Index i with probability weights[i] / sum(weights), by one uniform01() and
+    // a linear scan of the cumulative sum. Preconditions: weights non-empty,
+    // every weight finite and >= 0, sum > 0. Never returns an index whose weight
+    // is 0. Consumes exactly one engine output.
+    [[nodiscard]] std::size_t categorical(std::span<const double> weights) noexcept;
+
     // Fisher-Yates shuffle (Durstenfeld), drawing with uniformInt. Portable: the
-    // same seed gives the same permutation on every platform.
-    template <class T>
-    void shuffle(std::span<T> items) {
-        for (std::size_t i = items.size(); i > 1; --i) {
-            const auto j = static_cast<std::size_t>(uniformInt(static_cast<std::uint64_t>(i)));
+    // same seed gives the same permutation on every platform. Accepts any
+    // random-access range, e.g. a std::vector or std::array, by reference.
+    template <std::ranges::random_access_range R>
+    void shuffle(R&& items) {
+        using Diff = std::ranges::range_difference_t<R>;
+        const auto first = std::ranges::begin(items);
+        const auto n = static_cast<std::uint64_t>(std::ranges::distance(items));
+        for (std::uint64_t i = n; i > 1; --i) {
+            const std::uint64_t j = uniformInt(i);
             using std::swap;
-            swap(items[i - 1], items[j]);
+            swap(first[static_cast<Diff>(i - 1)], first[static_cast<Diff>(j)]);
         }
     }
 

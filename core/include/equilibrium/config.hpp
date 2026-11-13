@@ -1,13 +1,14 @@
 #pragma once
-// Run configuration and its validation. See ADR-002 (market and noise
-// parameters) and spec section 4.11.
+// Run configuration and its validation. See ADR-001 (overflow budget), ADR-002
+// (market and noise parameters) and spec section 4.11.
 //
 // Plain structs with defaults. The core never parses text: JSON parsing lives
 // in the separate equilibrium_io library. Later phases add sections (seats,
 // agents, learner) through a reviewed header change.
 //
 // All values are per simulation step unless stated otherwise. Prices are in
-// ticks (integers, ADR-001).
+// ticks (integers, ADR-001). Default values are provisional placeholders, to be
+// settled at the Phase 2 and Phase 3 sanity gates; tests must not pin them.
 
 #include <cstdint>
 #include <string>
@@ -16,26 +17,29 @@
 namespace equilibrium {
 
 struct RunConfig {
-    std::uint64_t seed = 1;     // master seed (ADR-004); any value allowed
-    std::int64_t steps = 10'000;  // 1 .. 10'000'000
+    std::uint64_t seed = 1;       // master seed (ADR-004); any value allowed
+    std::int64_t steps = 10'000;  // [1, 1'000'000]
 };
 
 struct MarketConfig {
-    std::int64_t opening_price_ticks = 10'000;  // 1 .. 1'000'000; reference price before any
-                                                // trade, and V_0 = this value
+    std::int64_t opening_price_ticks = 10'000;  // [100, 1'000'000]; reference price before
+                                                // any trade, and V_0 = this value
     double drift_per_step = 0.0;          // mu; |mu| <= 0.01
     double sigma_quiet = 0.0002;          // log-return sd per step, quiet regime; (0, 0.1]
     double sigma_stressed = 0.0010;       // stressed regime; (0, 0.1], >= sigma_quiet
     double p_quiet_to_stressed = 0.001;   // per-step switch probability; [0, 1]
     double p_stressed_to_quiet = 0.01;    // [0, 1]
+    // The run starts in the quiet regime.
 };
 
 struct NoiseConfig {
     double arrival_rate = 2.0;         // Poisson mean orders per step; [0, Rng::kMaxPoissonLambda]
     double p_market = 0.3;             // probability an order is a market order; [0, 1]
     double offset_mean_ticks = 4.0;    // Exp mean of limit offset from reference; (0, 1000]
-    double size_log_mu = 2.3;          // log-size location; [-10, 10] (exp(2.3) ~ 10 shares)
-    double size_log_sigma = 0.5;       // log-size scale; [0, 3]
+    double size_log_mu = 2.3;          // log-size location; [-10, 7] (exp(2.3) ~ 10 shares)
+    double size_log_sigma = 0.5;       // log-size scale; [0, 2]
+    std::int64_t max_order_qty = 1'000;  // size is clamped to [1, max_order_qty];
+                                         // [1, 100'000]
     double lifetime_mean_steps = 20.0; // Exp mean of limit-order lifetime; [1, 1'000'000]
 };
 
@@ -53,9 +57,15 @@ struct ConfigError {
 };
 
 // Checks every value against the ranges documented above, plus cross-field
-// rules (sigma_stressed >= sigma_quiet). Rejects NaN and infinity for every
-// double. Returns all problems found, in field declaration order; an empty
-// vector means the config is valid. Never throws.
+// rules:
+//  - market.sigma_stressed >= market.sigma_quiet
+//  - 4 * sigma_stressed * sqrt(run.steps) + |drift_per_step| * run.steps <= ln(10)
+//    (a four-sigma path cannot move V by more than a factor of ten over the run,
+//    so V stays far from 0 and from the integer price range; reported against
+//    field "market.sigma_stressed").
+// Rejects NaN and infinity for every double. Returns all problems found, in
+// field declaration order, cross-field rules last; an empty vector means the
+// config is valid. Never throws.
 [[nodiscard]] std::vector<ConfigError> validate(const Config& config);
 
 }  // namespace equilibrium
