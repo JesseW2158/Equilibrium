@@ -16,6 +16,8 @@ if not defined VSINSTALL (
     exit /b 1
 )
 
+rem VsDevCmd.bat calls vswhere.exe by bare name; put it on PATH to avoid a spurious error.
+set "PATH=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer;%PATH%"
 call "%VSINSTALL%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 -no_logo >nul
 if errorlevel 1 (
     echo msvc.cmd: VsDevCmd.bat failed 1>&2

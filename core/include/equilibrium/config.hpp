@@ -74,6 +74,8 @@ struct ConfigError {
 //    (a four-sigma path cannot move V by more than a factor of ten over the run,
 //    so V stays far from 0 and from the integer price range; reported against
 //    field "market.sigma_stressed").
+// A cross-field rule is checked only when every value it uses passed its own
+// range check, so one bad value is reported once.
 // Rejects NaN and infinity for every double. Returns all problems found, in
 // field declaration order, cross-field rules last; an empty vector means the
 // config is valid. Never throws.
