@@ -23,7 +23,16 @@
 - [x] T7: tests no longer pin defaults; golden vectors for portable samplers; guard and harness hardening; `-Wsign-conversion`; CI timeouts (d45cce6). 96/96 locally (g++, MSVC, CMake 3.29); CI green on all 5 jobs (run 43375151859)
 - [x] Walkthrough `.10x/reviews/phase-0-walkthrough.md`
 
-### Awaiting
+### Phase 1 (in progress, 2026-11-13)
+- [x] Headers `types.hpp`, `order_book.hpp` drafted (3f46211)
+- [x] Advisor header review: CHANGES REQUIRED (2 blocking, documentation only), all applied; ADR-001 amended for the id index (21f87a6)
+- [x] Guard self-tests for the `nlohmann/` prefix and `random_device` (e0d74bd)
+- [ ] T1 driver: `OrderBook` implementation + unit tests (worktree)
+- [ ] T2 driver: blind reference matcher, fuzz harness, mutation self-tests (worktree, parallel with T1)
+- [ ] Orchestrator: merge T1 + T2, wire `test_order_book_differential.cpp`, first differential run, adjudicate mismatches against the header
+- [ ] CI green; advisor exit review; walkthrough
+
+### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
 - [x] User approved Phase 0 (2026-11-13); `phase-0-setup` merged into `master`
 

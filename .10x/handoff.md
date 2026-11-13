@@ -17,6 +17,17 @@
 3. Advisor review of the headers (call point 1), using the `advisor` agent type.
 4. Then drivers. The differential fuzz test against a naive O(n^2) reference matcher is the most important test of the phase.
 
+### Phase 1 progress (mid-session, 2026-11-13)
+- Headers reviewed and committed (21f87a6). Drivers T1 (book) and T2 (blind reference + fuzz harness) running in parallel worktrees. If the session is lost: check `git worktree list`, inspect each worktree's diff, run the build, merge by hand. T2's `test_order_book_differential.cpp` is deliberately NOT in CMake; the orchestrator wires it after merging T1.
+- Mismatches between book and reference are settled against the header comments, never by copying one implementation into the other.
+
+### Phase 2 notes from the Phase 1 header review
+- Engine: a maker's submit must return empty `trades` and empty `self_trade_cancelled`; assert in debug and count in the run summary (expected 0).
+- `FixedSpreadMaker` needs the post-only clamp `bid = min(bid, rival_ask - 1)`, `ask = max(ask, rival_bid + 1)`: its last-trade fallback centre can cross a one-sided book.
+- Ledger: a noise self-trade has buyer == seller (account 0); must net to zero without aliasing bugs.
+- `BookView` holds a private `const OrderBook&` and its own `AgentId`; forwards `best`, `bestExcluding(self)`, `depth`, `referencePrice`, `lastTradePrice`; never `orders()`, `find()` or a free-argument `bestExcluding`. Public tape is its own struct (no agent ids).
+- Spec 4.3 writes noise price as `ref -/+ ceil(offset)`; ADR-002's `floor(ref - offset)` / `ceil(ref + offset)` is right (ref can be a half). `Rng::exponential` can return 0, so ADR-002's "never at or above ref" should read "never above". Fix both wording points in the Phase 2 header review.
+
 ### Carried forward (from both advisor reviews)
 - Phase 1: as above. The Catch2 test-case count (`tests/CMakeLists.txt:25`) is updated by hand: every driver brief must say so, and the orchestrator checks the new number against `grep -c '^TEST_CASE'`. Add fixtures for the `nlohmann/` prefix and `random_device` guard rules. `-Wsign-conversion` is now on, and local MinGW g++ catches it, so index arithmetic must use the right types.
 - Phase 2:
