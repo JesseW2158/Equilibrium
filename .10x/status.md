@@ -30,8 +30,8 @@
 - [x] T1 driver: `OrderBook` + 34 unit tests (7f6ee62). Verified by orchestrator: 132/132 gcc and MSVC
 - [x] T2 driver: blind reference book, fuzz harness, 13 mutation self-tests, coverage minimums (2b43af2)
 - [x] Differential test wired; first run against the real book: no mismatch, default tier 3x10^5 ops (8.9 s gcc, ~30 s MSVC) and hidden long tier 10^7 ops (5 min 52 s gcc). 141/141 ctest gcc and MSVC. `[slow]` cases get a 600 s timeout
-- [ ] CI run 43528021696 (in progress)
-- [ ] Advisor exit review (in progress)
+- [x] CI run 43528021696 green on all 5 jobs (GCC, Clang ASan+UBSan, MSVC, Python 3.12, 3.14)
+- [ ] Advisor exit review: dispatched at 2b43af2; session hit the usage limit before its verdict arrived. If no verdict is recorded here, re-dispatch it (same question: full diff vs spec 4.2, Phase 1, ADR-001; differential strength; [slow] timeout; book_fuzz.cpp size)
 - [ ] Walkthrough `.10x/reviews/phase-1-walkthrough.md`
 
 ### Awaiting (Phase 0)

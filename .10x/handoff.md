@@ -18,8 +18,8 @@
 4. Then drivers. The differential fuzz test against a naive O(n^2) reference matcher is the most important test of the phase.
 
 ### Phase 1 progress (mid-session, 2026-11-13)
-- Headers reviewed (21f87a6). T1 book (7f6ee62) and T2 reference + fuzz (2b43af2) merged and verified; differential test passes. Remaining: CI result, advisor exit review, walkthrough, user gate.
-- Agent worktrees are created from `master`, not the current branch: drivers had to copy the phase headers in. Next phase, commit headers to `master`? No: instead tell drivers to `git checkout` nothing and copy headers via `git show <branch>:<path>`, or dispatch without worktree isolation when tasks do not overlap.
+- Headers reviewed (21f87a6). T1 book (7f6ee62) and T2 reference + fuzz (2b43af2) merged and verified; differential test passes. CI green on all 5 jobs (run 43528021696). Remaining: advisor exit review (re-dispatch if its verdict is not recorded in status.md), act on its change list, walkthrough, user gate.
+- Agent worktrees are created from `master`, not the current branch: drivers had to copy the phase headers in. Next time, tell drivers in the brief to fetch phase headers with `git show <branch>:<path>`, or dispatch without worktree isolation when file sets do not overlap.
 - Mismatches between book and reference are settled against the header comments, never by copying one implementation into the other.
 
 ### Phase 2 notes from the Phase 1 header review
