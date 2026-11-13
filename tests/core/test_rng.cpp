@@ -23,8 +23,10 @@ using equilibrium::Stream;
 
 namespace {
 
-// Unit-test seed. Arbitrary, and deliberately outside the ADR-006 evaluation
-// range (>= 1,000,000), which is reserved for reported simulation results.
+// Unit-test seed: an arbitrary raw engine seed (a date), passed to Rng directly.
+// It is not a simulation master seed, so ADR-006's training and test seed sets
+// do not apply to it. Fixed before any test was run against it; never re-picked
+// to make a test pass.
 constexpr std::uint64_t kSeed = 20'261'112;
 
 // Chi-square critical values at the 99.99% level (p = 1e-4 upper tail).

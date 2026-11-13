@@ -15,7 +15,7 @@ In the brief, the naive maker quotes around mid while noise flow is described on
 
 **Volatility regime.** Two states, quiet and stressed, each with its own `sigma`. A run starts quiet. Each step the regime switches with a fixed probability that depends on the current state (`p_quiet_to_stressed`, `p_stressed_to_quiet`). Two probabilities rather than one, so that stressed periods can be rare and short; with one symmetric probability the market would be stressed half the time. This amends the spec's "fixed per-step switch probability"; the user approved the change on 2026-11-12, and the spec was updated to match.
 
-**Bounded path.** `validate()` requires `4 * sigma_stressed * sqrt(steps) + |mu| * steps <= ln 10`, so a four-sigma path of `V` stays within a factor of ten of the opening price. This keeps `V` away from 0 and from the integer price range (ADR-001).
+**Bounded path.** `validate()` requires `4 * sigma_stressed * sqrt(steps) + |mu| * steps <= ln 10`, so a four-sigma path of `V` stays within about a factor of ten of the opening price (the GBM `-sigma^2/2` term widens the downside bound to `ln 10 + 0.17`, a factor of about 11.8). This keeps `V` away from 0 and from the integer price range (ADR-001).
 
 **Noise flow, each step.**
 

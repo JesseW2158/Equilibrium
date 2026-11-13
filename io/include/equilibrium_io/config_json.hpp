@@ -36,8 +36,10 @@ struct ConfigParseResult {
 //    "steps": -5 is a range error. A floating-point literal for an integer field
 //    is a type error, even 2.0. The unsigned seed rejects negative numbers as a
 //    type error.
-//  - If the document parses with no type errors, validate() runs and its errors
-//    are appended.
+//  - If the document has no structural errors (malformed JSON, non-object,
+//    unknown section or key, wrong type), validate() runs and its errors are
+//    appended. Range errors are therefore reported only once the structure is
+//    right; a misspelt key plus an out-of-range value reports the key first.
 //  - Duplicate keys: the last one wins (nlohmann/json behaviour). Accepted
 //    limitation, not detected.
 // Reports every problem it can find, not just the first. Never throws, and is

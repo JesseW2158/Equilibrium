@@ -51,8 +51,9 @@ class Rng {
 public:
     explicit Rng(std::uint64_t seed) noexcept;
 
-    // Move-only: copying a generator silently duplicates a stream, so two
-    // components would draw identical numbers.
+    // Move-only, to prevent accidental copies: a copied generator would make
+    // two components draw identical numbers. A moved-from Rng still holds the
+    // old state, so using it after a move is a bug the type cannot catch.
     Rng(const Rng&) = delete;
     Rng& operator=(const Rng&) = delete;
     Rng(Rng&&) noexcept = default;

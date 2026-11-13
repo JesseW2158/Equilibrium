@@ -71,8 +71,10 @@ struct ConfigError {
 // rules:
 //  - market.sigma_stressed >= market.sigma_quiet
 //  - 4 * sigma_stressed * sqrt(run.steps) + |drift_per_step| * run.steps <= ln(10)
-//    (a four-sigma path cannot move V by more than a factor of ten over the run,
-//    so V stays far from 0 and from the integer price range; reported against
+//    (a four-sigma path moves V by about a factor of ten at most over the run;
+//    with GBM's -sigma^2/2 drift term the downside bound is ln(10) + 0.17, a
+//    factor of about 11.8. V stays far from 0 and from the integer price
+//    range; reported against
 //    field "market.sigma_stressed").
 // A cross-field rule is checked only when every value it uses passed its own
 // range check, so one bad value is reported once.
