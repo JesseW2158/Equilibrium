@@ -11,3 +11,8 @@
 inline unsigned long long draw(std::mt19937_64& engine) {
     return engine();  // not a std::exponential_distribution
 }
+
+// Longer std:: names that merely start like a forbidden one must pass.
+using Tag = std::random_access_iterator_tag;
+template <typename R>
+concept Indexable = std::ranges::random_access_range<R>;

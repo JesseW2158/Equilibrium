@@ -151,6 +151,108 @@ TEST_CASE("deriveSeed golden values", "[rng]") {
           11540759009340234058ULL);
 }
 
+TEST_CASE("portable samplers: golden vectors from kSeed", "[rng]") {
+    // rng.hpp documents uniform01, uniformInt, categorical and shuffle as portable
+    // and bit-exact. Without a pinned sequence, a different valid algorithm (Lemire's
+    // multiply-shift for uniformInt, a reversed Fisher-Yates) would pass every
+    // statistical test. Expected values come from an independent Python
+    // implementation of mt19937_64 and of the documented algorithms (the engine is
+    // checked against the standard's 10000th output, 9981545732273789042 for seed
+    // 5489):
+    //
+    //   M = (1 << 64) - 1
+    //   class MT64:  # w=64 n=312 m=156 r=31 a=0xB5026F5AA96619E9 u=29
+    //                # d=0x5555555555555555 s=17 b=0x71D67FFFEDA60000 t=37
+    //                # c=0xFFF7EEE000000000 l=43 f=6364136223846793005
+    //       def __init__(self, seed):
+    //           self.mt = [seed & M] + [0] * 311
+    //           for i in range(1, 312):
+    //               p = self.mt[i - 1]
+    //               self.mt[i] = (6364136223846793005 * (p ^ (p >> 62)) + i) & M
+    //           self.i = 312
+    //       def next(self):
+    //           if self.i >= 312:
+    //               for k in range(312):
+    //                   x = (self.mt[k] & 0xFFFFFFFF80000000) | (self.mt[(k + 1) % 312] & 0x7FFFFFFF)
+    //                   xa = (x >> 1) ^ (0xB5026F5AA96619E9 if x & 1 else 0)
+    //                   self.mt[k] = self.mt[(k + 156) % 312] ^ xa
+    //               self.i = 0
+    //           y = self.mt[self.i]; self.i += 1
+    //           y ^= (y >> 29) & 0x5555555555555555
+    //           y ^= (y << 17) & 0x71D67FFFEDA60000
+    //           y ^= (y << 37) & 0xFFF7EEE000000000
+    //           y ^= y >> 43
+    //           return y & M
+    //   def uniform01_int(g): return g.next() >> 11            # u * 2^53
+    //   def uniform_int(g, n):
+    //       threshold = ((1 << 64) - n) % n                    # 2^64 mod n
+    //       r = g.next()
+    //       while r < threshold: r = g.next()
+    //       return r % n
+    //   def categorical(g, w):
+    //       total = 0.0
+    //       for x in w: total += x
+    //       target = (g.next() >> 11) * 2.0 ** -53 * total
+    //       cum = 0.0; last = 0
+    //       for i, x in enumerate(w):
+    //           if x > 0.0:
+    //               cum += x; last = i
+    //               if target < cum: return i
+    //       return last
+    //   def shuffle(g, items):                                  # Durstenfeld
+    //       items = list(items)
+    //       for i in range(len(items), 1, -1):
+    //           j = uniform_int(g, i)
+    //           items[i - 1], items[j] = items[j], items[i - 1]
+    //       return items
+    //   SEED = 20261112
+    //   g = MT64(5489); [g.next() for _ in range(10000)][-1]  # 9981545732273789042
+    //   g = MT64(SEED); print([uniform01_int(g) for _ in range(5)])
+    //   g = MT64(SEED); print([uniform_int(g, 10) for _ in range(10)])
+    //   g = MT64(SEED); print([uniform_int(g, 2**63 + 1) for _ in range(5)])  # rejects ~half
+    //   g = MT64(SEED); print(shuffle(g, range(10)))
+    //   g = MT64(SEED); print([categorical(g, [1.0, 0.0, 3.0, 6.0]) for _ in range(10)])
+    SECTION("uniform01 as integers u * 2^53") {
+        const std::uint64_t expected[] = {979657201973900ULL, 2445259280265482ULL,
+                                          4269894333638192ULL, 3313103261752313ULL,
+                                          2442417675344791ULL};
+        Rng r(kSeed);
+        for (const std::uint64_t e : expected) {
+            CHECK(static_cast<std::uint64_t>(r.uniform01() * 0x1.0p53) == e);
+        }
+    }
+
+    SECTION("uniformInt(10)") {
+        const std::uint64_t expected[] = {8, 1, 7, 5, 9, 9, 8, 3, 3, 4};
+        Rng r(kSeed);
+        for (const std::uint64_t e : expected) CHECK(r.uniformInt(10) == e);
+    }
+
+    SECTION("uniformInt(2^63 + 1) exercises the rejection loop") {
+        const std::uint64_t expected[] = {4356846958811800770ULL, 4009959737522885330ULL,
+                                          775495017818919381ULL, 370650530881638212ULL,
+                                          4430958786063643253ULL};
+        Rng r(kSeed);
+        for (const std::uint64_t e : expected) CHECK(r.uniformInt((1ULL << 63) + 1) == e);
+    }
+
+    SECTION("shuffle of 0..9") {
+        const std::array<int, 10> expected{6, 7, 0, 2, 4, 9, 3, 1, 5, 8};
+        std::array<int, 10> items{};
+        for (int i = 0; i < 10; ++i) items[static_cast<std::size_t>(i)] = i;
+        Rng r(kSeed);
+        r.shuffle(items);
+        CHECK(items == expected);
+    }
+
+    SECTION("categorical({1, 0, 3, 6})") {
+        const std::size_t expected[] = {2, 2, 3, 2, 2, 3, 3, 2, 2, 2};
+        const std::array<double, 4> weights{1.0, 0.0, 3.0, 6.0};
+        Rng r(kSeed);
+        for (const std::size_t e : expected) CHECK(r.categorical(weights) == e);
+    }
+}
+
 TEST_CASE("deriveSeed: each input matters", "[rng]") {
     const std::uint64_t base = deriveSeed(7, Stream::Informed, 3);
     CHECK(deriveSeed(7, Stream::Informed, 3) == base);  // pure
@@ -212,7 +314,9 @@ TEST_CASE("uniformInt", "[rng]") {
         const std::uint64_t n = 3ULL << 62;
         Rng r(kSeed);
         std::size_t low = 0;
-        for (std::size_t i = 0; i < m; ++i) low += (r.uniformInt(n) < (1ULL << 62)) ? 1 : 0;
+        for (std::size_t i = 0; i < m; ++i) {
+            if (r.uniformInt(n) < (1ULL << 62)) ++low;
+        }
         const double md = static_cast<double>(m);
         const double p = 1.0 / 3.0;
         CHECK(std::abs(static_cast<double>(low) / md - p) <
@@ -249,7 +353,9 @@ TEST_CASE("bernoulli", "[rng]") {
         constexpr std::size_t n = 1'000'000;
         Rng r(kSeed);
         std::size_t hits = 0;
-        for (std::size_t i = 0; i < n; ++i) hits += r.bernoulli(0.3) ? 1 : 0;
+        for (std::size_t i = 0; i < n; ++i) {
+            if (r.bernoulli(0.3)) ++hits;
+        }
         const double nd = static_cast<double>(n);
         CHECK(std::abs(static_cast<double>(hits) / nd - 0.3) <
               kSigmas * std::sqrt(0.3 * 0.7 / nd));
@@ -480,6 +586,22 @@ TEST_CASE("fixed consumption counts", "[rng]") {
         (void)r.categorical(w);
     }));
     CHECK(check(1, [](Rng& r) { (void)r.poisson(0.0); }));  // lambda == 0 consumes one
+}
+
+TEST_CASE("poisson consumes k + 1 raw outputs when it returns k", "[rng]") {
+    // Knuth's method draws Poisson(lambda) + 1 uniforms, one engine output each.
+    for (const double lambda : {0.5, 2.0, 30.0, 100.0}) {
+        INFO("lambda " << lambda);
+        Rng r(kSeed);
+        Rng ref(kSeed);
+        bool in_step = true;
+        for (int i = 0; i < 1000; ++i) {
+            const std::int64_t k = r.poisson(lambda);
+            advance(ref, static_cast<std::uint64_t>(k) + 1);
+            in_step = in_step && r.nextU64() == ref.nextU64();  // both move one further
+        }
+        CHECK(in_step);
+    }
 }
 
 TEST_CASE("determinism", "[rng]") {

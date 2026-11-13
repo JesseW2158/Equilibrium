@@ -21,6 +21,15 @@ if(NOT DEFINED EXPECT_EXIT OR NOT EXPECT_EXIT MATCHES "^-?[0-9]+$")
     message(FATAL_ERROR "run_expect: EXPECT_EXIT must be an integer, got '${EXPECT_EXIT}'")
 endif()
 
+# An expectation that is present but empty would match everything: refuse it. Tests
+# are written with DEFINED, never with truthiness, so a regex such as 0, N or one
+# ending in -NOTFOUND is still an expectation.
+foreach(name EXPECT_STDOUT EXPECT_STDERR)
+    if(DEFINED ${name} AND "${${name}}" STREQUAL "")
+        message(FATAL_ERROR "run_expect: ${name} is defined but empty (it would match anything)")
+    endif()
+endforeach()
+
 set(extra_args "")
 if(DEFINED WORKING_DIRECTORY AND NOT WORKING_DIRECTORY STREQUAL "")
     list(APPEND extra_args WORKING_DIRECTORY "${WORKING_DIRECTORY}")

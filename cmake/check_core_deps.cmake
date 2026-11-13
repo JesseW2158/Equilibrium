@@ -3,8 +3,15 @@
 #   - includes something equilibrium_core must never use: file or console I/O,
 #     threads, atomics, clocks, or the JSON library (the core has to stay
 #     buildable for WebAssembly); or
-#   - names a std:: distribution, std::shuffle or random_device (our own samplers
-#     only, ADR-004). Text inside // and /* */ comments is ignored.
+#   - names a std:: distribution or sampler (std::shuffle, std::sample,
+#     std::generate_canonical, std::rand, std::srand, random_device,
+#     default_random_engine; our own samplers only, ADR-004). Text inside // and
+#     /* */ comments is ignored, but code after a closed block comment on the same
+#     line is scanned; or
+#   - is a file whose extension is not .hpp or .cpp (so a .h, .inl or .cc cannot
+#     slip past the scan unseen).
+# The guard also fails if it scanned no file at all, so a wrong SCAN_DIRS can never
+# pass. It is a blocklist; an allowlist is planned for Phase 2.
 #
 # Usage:
 #   cmake -DSCAN_DIRS=<dir;dir> -P cmake/check_core_deps.cmake
@@ -31,11 +38,18 @@ set(FORBIDDEN_HEADERS
 )
 set(FORBIDDEN_PREFIXES "nlohmann/")
 
-# Matched against each line after comments are removed (hard rule 5).
+# Matched against each line after comments are removed (hard rule 5). CMake regexes
+# have no \b, so "not followed by an identifier character" is spelt out where a
+# longer std:: name (std::random_access_iterator_tag) must not match.
 set(FORBIDDEN_TOKEN_REGEXES
     "std::[A-Za-z_]*_distribution"
     "std::(ranges::)?shuffle"
+    "std::generate_canonical"
+    "std::(ranges::)?sample([^A-Za-z0-9_]|$)"
+    "std::rand([^A-Za-z0-9_]|$)"
+    "std::srand"
     "random_device"
+    "default_random_engine"
 )
 
 set(violations "")
@@ -45,8 +59,15 @@ foreach(dir IN LISTS SCAN_DIRS)
     if(NOT IS_DIRECTORY "${dir}")
         message(FATAL_ERROR "check_core_deps: not a directory: ${dir}")
     endif()
-    file(GLOB_RECURSE sources "${dir}/*.hpp" "${dir}/*.cpp")
-    foreach(path IN LISTS sources)
+    file(GLOB_RECURSE all_files LIST_DIRECTORIES false "${dir}/*")
+    foreach(path IN LISTS all_files)
+        get_filename_component(extension "${path}" LAST_EXT)
+        if(NOT extension STREQUAL ".hpp" AND NOT extension STREQUAL ".cpp")
+            string(APPEND violations
+                "\n  ${path}: unexpected file extension '${extension}' (only .hpp and "
+                ".cpp files are scanned; rename it or extend the guard)")
+            continue()
+        endif()
         math(EXPR scanned "${scanned} + 1")
         file(READ "${path}" text)
         # Make the text safe to treat as a CMake list of lines.
@@ -54,6 +75,7 @@ foreach(dir IN LISTS SCAN_DIRS)
         string(REPLACE ";" "<semi>" text "${text}")
         string(REPLACE "[" "<lbracket>" text "${text}")
         string(REPLACE "]" "<rbracket>" text "${text}")
+        # foreach(IN LISTS) keeps empty elements, so blank lines still count.
         string(REPLACE "\n" ";" lines "${text}")
 
         set(line_no 0)
@@ -115,8 +137,10 @@ foreach(dir IN LISTS SCAN_DIRS)
 
             foreach(regex IN LISTS FORBIDDEN_TOKEN_REGEXES)
                 if(code MATCHES "(${regex})")
+                    # Drop the character a "not followed by" pattern consumed.
+                    string(REGEX REPLACE "[^A-Za-z0-9_:]+$" "" token "${CMAKE_MATCH_1}")
                     string(APPEND violations
-                        "\n  ${path}:${line_no}: forbidden token '${CMAKE_MATCH_1}' "
+                        "\n  ${path}:${line_no}: forbidden token '${token}' "
                         "(hard rule 5: use the equilibrium::Rng samplers)")
                 endif()
             endforeach()
@@ -124,12 +148,20 @@ foreach(dir IN LISTS SCAN_DIRS)
     endforeach()
 endforeach()
 
+# A scan that saw no source file proves nothing (wrong or empty SCAN_DIRS).
+if(scanned EQUAL 0)
+    message(FATAL_ERROR
+        "check_core_deps: 0 files scanned under '${SCAN_DIRS}'; the scan directories "
+        "are wrong or empty, so a pass would prove nothing.${violations}")
+endif()
+
 set(report "")
 if(violations)
     string(CONCAT report
         "check_core_deps: equilibrium_core must depend on the standard library only "
         "(no I/O, threads, atomics, clocks or JSON) and use its own samplers "
-        "(no std:: distributions, std::shuffle or random_device).${violations}")
+        "(no std:: distributions or samplers, std::shuffle or random_device), and "
+        "contain only .hpp and .cpp files.${violations}")
 endif()
 
 if(DEFINED EXPECT_VIOLATION)

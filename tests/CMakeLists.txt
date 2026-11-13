@@ -16,32 +16,76 @@ target_link_libraries(equilibrium_tests PRIVATE
 )
 catch_discover_tests(equilibrium_tests)
 
-# Process tests on the runner binary. Each one goes through cmake/run_expect.cmake,
-# which checks the exact exit code AND the output, so a crash (segfault, sanitizer
-# abort) can never pass as an expected failure. Regexes are written as bracket
-# arguments so that backslashes reach the script untouched.
+# Expected number of Catch2 test cases (TEST_CASE) in equilibrium_tests. Update it
+# whenever a test case is added or removed. The test below fails when the binary
+# reports a different count, so a test file that silently stops being compiled in,
+# or a test case lost in a merge, cannot go unnoticed. The count is of the binary's
+# own --list-tests, not of CTest's registrations; both come from the same list
+# (catch_discover_tests asks the binary), so they agree.
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 74)
+
+# Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
+# exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
+# an expected failure. Regexes are written as bracket arguments so that backslashes
+# reach the script untouched.
 set(EQUILIBRIUM_RUN_EXPECT_SCRIPT "${PROJECT_SOURCE_DIR}/cmake/run_expect.cmake")
 
-# equilibrium_add_runner_test(NAME <name> EXIT <int> [ARGS <arg>...]
+# equilibrium_add_expect_test(NAME <name> COMMAND <exe> EXIT <int> [ARGS <arg>...]
 #                             [STDOUT <regex>] [STDERR <regex>])
-function(equilibrium_add_runner_test)
-    cmake_parse_arguments(PARSE_ARGV 0 T "" "NAME;EXIT;STDOUT;STDERR" "ARGS")
-    set(define_args "-DCMD=$<TARGET_FILE:runner>" "-DEXPECT_EXIT=${T_EXIT}")
-    if(T_ARGS)
+# Optional values are tested with DEFINED, never with truthiness: a regex such as
+# 0, N or one ending in -NOTFOUND is false to if(), yet is a real expectation.
+function(equilibrium_add_expect_test)
+    cmake_parse_arguments(PARSE_ARGV 0 T "" "NAME;COMMAND;EXIT;STDOUT;STDERR" "ARGS")
+    if(DEFINED T_UNPARSED_ARGUMENTS OR DEFINED T_KEYWORDS_MISSING_VALUES)
+        message(FATAL_ERROR
+            "equilibrium_add_expect_test: unparsed arguments '${T_UNPARSED_ARGUMENTS}', "
+            "keywords without a value '${T_KEYWORDS_MISSING_VALUES}'")
+    endif()
+    if(NOT DEFINED T_NAME OR NOT DEFINED T_COMMAND OR NOT DEFINED T_EXIT)
+        message(FATAL_ERROR "equilibrium_add_expect_test: NAME, COMMAND and EXIT are required")
+    endif()
+    set(define_args "-DCMD=${T_COMMAND}" "-DEXPECT_EXIT=${T_EXIT}")
+    if(DEFINED T_ARGS)
         # The script takes ARGS as a ;-list; escape the separator so that add_test
         # keeps it inside a single -D argument.
         list(JOIN T_ARGS "\;" joined_args)
         list(APPEND define_args "-DARGS=${joined_args}")
     endif()
-    if(T_STDOUT)
+    if(DEFINED T_STDOUT)
         list(APPEND define_args "-DEXPECT_STDOUT=${T_STDOUT}")
     endif()
-    if(T_STDERR)
+    if(DEFINED T_STDERR)
         list(APPEND define_args "-DEXPECT_STDERR=${T_STDERR}")
     endif()
     add_test(NAME ${T_NAME}
         COMMAND ${CMAKE_COMMAND} ${define_args} -P "${EQUILIBRIUM_RUN_EXPECT_SCRIPT}")
 endfunction()
+
+# equilibrium_add_runner_test(NAME <name> EXIT <int> [ARGS <arg>...]
+#                             [STDOUT <regex>] [STDERR <regex>])
+function(equilibrium_add_runner_test)
+    cmake_parse_arguments(PARSE_ARGV 0 T "" "NAME;EXIT;STDOUT;STDERR" "ARGS")
+    if(DEFINED T_UNPARSED_ARGUMENTS OR DEFINED T_KEYWORDS_MISSING_VALUES)
+        message(FATAL_ERROR
+            "equilibrium_add_runner_test: unparsed arguments '${T_UNPARSED_ARGUMENTS}', "
+            "keywords without a value '${T_KEYWORDS_MISSING_VALUES}'")
+    endif()
+    set(forwarded "")
+    foreach(keyword IN ITEMS NAME EXIT STDOUT STDERR)
+        if(DEFINED T_${keyword})
+            list(APPEND forwarded ${keyword} "${T_${keyword}}")
+        endif()
+    endforeach()
+    if(DEFINED T_ARGS)
+        list(APPEND forwarded ARGS ${T_ARGS})
+    endif()
+    equilibrium_add_expect_test(COMMAND "$<TARGET_FILE:runner>" ${forwarded})
+endfunction()
+
+equilibrium_add_expect_test(NAME equilibrium_tests_case_count
+    COMMAND "$<TARGET_FILE:equilibrium_tests>" EXIT 0
+    ARGS --list-tests
+    STDOUT "[^0-9]${EQUILIBRIUM_EXPECTED_TEST_CASES} test cases")
 
 set(EQUILIBRIUM_CONFIG_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/configs")
 
@@ -57,9 +101,12 @@ equilibrium_add_runner_test(NAME runner_unknown_flag EXIT 2
     ARGS --bogus
     STDERR [=[unknown argument: --bogus]=])
 
+# The fixture sets run.seed (7) and run.steps, not noise.p_market: the output must
+# show the seed from the file AND a key the file does not set (so the resolved
+# config is printed), without pinning that key's default value.
 equilibrium_add_runner_test(NAME runner_config_valid EXIT 0
     ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/valid_partial.json"
-    STDOUT [=["run"]=])
+    STDOUT [=["seed": 7,.*"p_market":]=])
 
 equilibrium_add_runner_test(NAME runner_config_invalid EXIT 2
     ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/invalid_range.json"
@@ -71,6 +118,7 @@ equilibrium_add_runner_test(NAME runner_config_missing_file EXIT 2
 
 # Core dependency guard: the core must stay buildable for WebAssembly.
 set(EQUILIBRIUM_GUARD_SCRIPT "${PROJECT_SOURCE_DIR}/cmake/check_core_deps.cmake")
+set(EQUILIBRIUM_GUARD_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 
 add_test(NAME core_dependency_guard
     COMMAND ${CMAKE_COMMAND}
@@ -78,26 +126,83 @@ add_test(NAME core_dependency_guard
         -P "${EQUILIBRIUM_GUARD_SCRIPT}"
 )
 
-# Proves the guard can fail, and for the right reason: the fixture includes
-# <iostream>, and the guard must report exactly that (EXPECT_VIOLATION).
-add_test(NAME core_dependency_guard_selftest
-    COMMAND ${CMAKE_COMMAND}
-        "-DSCAN_DIRS=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/dep_guard_bad"
-        [=[-DEXPECT_VIOLATION=bad_include\.hpp:[0-9]+: forbidden #include <iostream>]=]
-        -P "${EQUILIBRIUM_GUARD_SCRIPT}"
-)
+# equilibrium_add_guard_selftest(NAME <name> DIR <fixture dir> VIOLATION <regex>)
+# Proves the guard can fail, and for the right reason: it runs on a fixture that
+# breaks one rule and succeeds only if its report matches the regex (EXPECT_VIOLATION
+# mode). The regexes pin the file AND the line number, so line counting is tested.
+function(equilibrium_add_guard_selftest)
+    cmake_parse_arguments(PARSE_ARGV 0 T "" "NAME;DIR;VIOLATION" "")
+    if(DEFINED T_UNPARSED_ARGUMENTS OR DEFINED T_KEYWORDS_MISSING_VALUES
+            OR NOT DEFINED T_NAME OR NOT DEFINED T_DIR OR NOT DEFINED T_VIOLATION)
+        message(FATAL_ERROR "equilibrium_add_guard_selftest: NAME, DIR and VIOLATION are required")
+    endif()
+    add_test(NAME ${T_NAME}
+        COMMAND ${CMAKE_COMMAND}
+            "-DSCAN_DIRS=${EQUILIBRIUM_GUARD_FIXTURES}/${T_DIR}"
+            "-DEXPECT_VIOLATION=${T_VIOLATION}"
+            -P "${EQUILIBRIUM_GUARD_SCRIPT}")
+endfunction()
 
-# Hard rule 5: the guard rejects a std:: distribution used in code.
-add_test(NAME core_dependency_guard_tokens_selftest
-    COMMAND ${CMAKE_COMMAND}
-        "-DSCAN_DIRS=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/dep_guard_bad_tokens"
-        [=[-DEXPECT_VIOLATION=bad_distribution\.hpp:[0-9]+: forbidden token 'std::normal_distribution']=]
-        -P "${EQUILIBRIUM_GUARD_SCRIPT}"
-)
+# Hard rule 2: a forbidden #include, reported at its line.
+equilibrium_add_guard_selftest(NAME core_dependency_guard_selftest
+    DIR dep_guard_bad
+    VIOLATION [=[bad_include\.hpp:5: forbidden #include <iostream>]=])
 
-# ...but not the same names inside comments, nor an #include <random>.
+# Hard rule 5: a std:: distribution used in code (line 8), and std::shuffle after a
+# closed block comment on the same line (line 15).
+equilibrium_add_guard_selftest(NAME core_dependency_guard_tokens_selftest
+    DIR dep_guard_bad_tokens
+    VIOLATION [=[bad_distribution\.hpp:8: forbidden token 'std::normal_distribution']=])
+
+equilibrium_add_guard_selftest(NAME core_dependency_guard_after_block_comment_selftest
+    DIR dep_guard_bad_tokens
+    VIOLATION [=[bad_distribution\.hpp:15: forbidden token 'std::shuffle']=])
+
+# One test per further token, each pinned to its line in bad_more_tokens.hpp (after a
+# blank line and a multi-line block comment, so line counting through both is tested).
+foreach(entry IN ITEMS
+        "9|std::generate_canonical|generate_canonical"
+        "10|std::sample|sample"
+        "11|std::rand|rand"
+        "12|std::srand|srand"
+        "13|default_random_engine|default_random_engine")
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 line)
+    list(GET parts 1 token)
+    list(GET parts 2 label)
+    equilibrium_add_guard_selftest(NAME core_dependency_guard_token_${label}_selftest
+        DIR dep_guard_bad_tokens
+        VIOLATION "bad_more_tokens\\.hpp:${line}: forbidden token '${token}'")
+endforeach()
+
+# A file that is not .hpp or .cpp is reported by name, not skipped.
+foreach(extension IN ITEMS h inl cc)
+    equilibrium_add_guard_selftest(NAME core_dependency_guard_extension_${extension}_selftest
+        DIR dep_guard_bad_ext
+        VIOLATION "bad_ext\\.${extension}: unexpected file extension '\\.${extension}'")
+endforeach()
+
+# A scan that saw no file must fail, with its own message and exit code 1 (a crash
+# for another reason cannot pass). The directory is created empty in the build tree
+# (git does not track empty directories).
+set(EQUILIBRIUM_EMPTY_SCAN_DIR "${CMAKE_CURRENT_BINARY_DIR}/dep_guard_empty")
+file(REMOVE_RECURSE "${EQUILIBRIUM_EMPTY_SCAN_DIR}")
+file(MAKE_DIRECTORY "${EQUILIBRIUM_EMPTY_SCAN_DIR}")
+equilibrium_add_expect_test(NAME core_dependency_guard_zero_files_selftest
+    COMMAND "${CMAKE_COMMAND}" EXIT 1
+    ARGS "-DSCAN_DIRS=${EQUILIBRIUM_EMPTY_SCAN_DIR}" -P "${EQUILIBRIUM_GUARD_SCRIPT}"
+    STDERR [=[check_core_deps: 0 files scanned]=])
+
+# ...and the same for a SCAN_DIRS that does not exist.
+equilibrium_add_expect_test(NAME core_dependency_guard_missing_dir_selftest
+    COMMAND "${CMAKE_COMMAND}" EXIT 1
+    ARGS "-DSCAN_DIRS=${EQUILIBRIUM_EMPTY_SCAN_DIR}/does_not_exist" -P "${EQUILIBRIUM_GUARD_SCRIPT}"
+    STDERR [=[check_core_deps: not a directory]=])
+
+# ...but not the same names inside comments, an #include <random>, nor longer names
+# such as std::random_access_iterator_tag.
 add_test(NAME core_dependency_guard_comments_ok
     COMMAND ${CMAKE_COMMAND}
-        "-DSCAN_DIRS=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/dep_guard_good"
+        "-DSCAN_DIRS=${EQUILIBRIUM_GUARD_FIXTURES}/dep_guard_good"
         -P "${EQUILIBRIUM_GUARD_SCRIPT}"
 )

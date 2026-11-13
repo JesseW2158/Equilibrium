@@ -17,13 +17,14 @@
 - [x] T4 Python `uv` project, verified (d2fa8a4)
 - [x] T1 CMake skeleton, presets, dependency guard, `runner --help`; verified 12/12 on gcc and msvc (29ba897)
 
+- [x] T2 `Rng` + tests + guard for hard rule 5; T3 `Config`, JSON, `runner --config` (parallel worktrees, merged 65338db, 5077f33)
+- [x] T5 CI workflow (orchestrator, 1c07000); private repo `JesseW2158/Equilibrium` created, `master` and `phase-0-setup` pushed
+- [x] First CI run failed: guard script used `IN_LIST` without `cmake_minimum_required` under CMake 3.31; two WILL_FAIL self-tests passed vacuously. T6 fixed it; every expected-failure test now checks exit code and message (dfbe251). CI green on all jobs.
+- [x] Advisor exit review (`advisor` agent type, ran on claude-fable-5-2): CHANGES REQUIRED, 3 blocking. Items 1, 2, 4, 8 fixed by orchestrator (f574e76).
+
 ### In Progress (Phase 0 tasks)
-- [ ] T2 `Rng` implementation, moment and determinism tests, guard extended to hard rule 5 (driver, own worktree)
-- [ ] T3 `Config` validation, JSON parsing, `runner --config` (driver, own worktree)
-- [ ] T5 GitHub Actions CI (after T1-T3)
-- [ ] Create private repo and push (user approved: after local MSVC + g++ green)
-- [ ] CI green on GCC, Clang+ASan/UBSan, MSVC, Python
-- [ ] Advisor exit review; `.10x/reviews/phase-0-walkthrough.md`; user approval
+- [ ] T7: un-pin provisional defaults in tests (blocking item 3); golden vectors for portable samplers; guard and harness hardening; `-Wsign-conversion`; CI timeouts
+- [ ] CI green again; walkthrough `.10x/reviews/phase-0-walkthrough.md`; user approval
 
 ### Pending
 - [ ] Phase 1 — Order book
