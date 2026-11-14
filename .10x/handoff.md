@@ -2,36 +2,37 @@
 
 > Each session overwrites "Current Handoff". Earlier handoffs are kept in the History section.
 
-## From: Orchestrator (Opus), Phase 0 session → To: Orchestrator, Phase 1 session
+## From: Orchestrator (Opus), Phase 1 session → To: Orchestrator, Phase 2 session
 **Date:** 2026-11-13
-**Phase:** 0 approved by the user 2026-11-13 and merged into `master`. Next session: Phase 1 (order book) on branch `phase-1-order-book`.
+**Phase:** 1 (order book) at the gate. Advisor exit review APPROVE; CI green; walkthrough written. Waiting for the user's approval.
 
 ### State
-- Branch `phase-0-setup`, pushed to the private repo `JesseW2158/Equilibrium`. CI green on all 5 jobs at d45cce6 (run 43375151859).
-- Walkthrough: `.10x/reviews/phase-0-walkthrough.md`.
-- Done: Phase 0 approved, merged into `master`, pushed; branch `phase-1-order-book` created from the merged `master` and pushed. Start there.
+- Branch `phase-1-order-book`, pushed. Walkthrough: `.10x/reviews/phase-1-walkthrough.md`. Advisor review record: `.10x/reviews/phase-1-advisor-reviews.md`.
+- If the user approves: merge `phase-1-order-book` into `master` (no fast-forward, as Phase 0), push, create `phase-2-engine` from `master`, push, record the approval in `decisions.md` and `status.md`. Phase 2 then starts in a new session.
+- If the user has not answered: do nothing beyond answering questions about Phase 1.
+- Open question for the user: spec section 7 lists "the four cases in the brief" as Phase 1 tests, but the brief is deleted and the spec never names them. Either the user names them or the spec line is amended (needs approval).
 
-### How Phase 1 should start (spec section 7, Phase 1)
-1. Write the headers first: `core/include/equilibrium/types.hpp` (`Price`, `Qty`, `Cash`, strong `OrderId` and `AgentId`, `kMaxPriceTicks = 10^9`, max order quantity 10^5), and `order_book.hpp`.
-2. The `submit()` result must carry the trades, the ids of resting orders cancelled by self-trade prevention, and the remaining resting quantity (ADR-001, advisor note). Decide whether the book enforces a post-only flag.
-3. Advisor review of the headers (call point 1), using the `advisor` agent type.
-4. Then drivers. The differential fuzz test against a naive O(n^2) reference matcher is the most important test of the phase.
+### How Phase 2 should start (spec section 7, Phase 2)
+1. Headers first (`MarketGenerator`, `FundamentalOracle`, noise flow, `Ledger`, `Agent`, `BookView`, `FixedSpreadMaker`, `SimulationEngine`, `StepSink`), plus the ADR-002 wording fixes below. Advisor header review (call point 1).
+2. The first driver task is the config table refactor (one table for JSON parse and `toJson`), before any config section is added.
+3. Phase 2 is large; split it into several driver tasks, serial where they share `core/`.
 
-### Phase 1 progress (mid-session, 2026-11-13)
-- Headers reviewed (21f87a6). T1 book (7f6ee62) and T2 reference + fuzz (2b43af2) merged and verified; differential test passes. CI green on all 5 jobs (run 43528021696). Remaining: advisor exit review (re-dispatch if its verdict is not recorded in status.md), act on its change list, walkthrough, user gate.
-- Agent worktrees are created from `master`, not the current branch: drivers had to copy the phase headers in. Next time, tell drivers in the brief to fetch phase headers with `git show <branch>:<path>`, or dispatch without worktree isolation when file sets do not overlap.
-- Mismatches between book and reference are settled against the header comments, never by copying one implementation into the other.
-
-### Phase 2 notes from the Phase 1 header review
-- Engine: a maker's submit must return empty `trades` and empty `self_trade_cancelled`; assert in debug and count in the run summary (expected 0).
-- `FixedSpreadMaker` needs the post-only clamp `bid = min(bid, rival_ask - 1)`, `ask = max(ask, rival_bid + 1)`: its last-trade fallback centre can cross a one-sided book.
-- Ledger: a noise self-trade has buyer == seller (account 0); must net to zero without aliasing bugs.
-- `BookView` holds a private `const OrderBook&` and its own `AgentId`; forwards `best`, `bestExcluding(self)`, `depth`, `referencePrice`, `lastTradePrice`; never `orders()`, `find()` or a free-argument `bestExcluding`. Public tape is its own struct (no agent ids).
-- Spec 4.3 writes noise price as `ref -/+ ceil(offset)`; ADR-002's `floor(ref - offset)` / `ceil(ref + offset)` is right (ref can be a half). `Rng::exponential` can return 0, so ADR-002's "never at or above ref" should read "never above". Fix both wording points in the Phase 2 header review.
+### Lessons from Phase 1 (process)
+- Agent worktrees (`isolation: worktree`) are created from `master`, not from the current branch, so new headers on the phase branch are missing there. Either dispatch without isolation when file sets do not overlap, or tell the driver to fetch the headers with `git show <branch>:<path>` into the worktree and not to commit them.
+- Writing a differential oracle blind from the header worked: the reference and the real book matched on the first run, and mutation testing showed the comparison has teeth. Repeat the pattern for the ledger if it is not trivially correct.
+- Python edit scripts must use `encoding="utf-8"` (and `PYTHONUTF8=1` for heredoc scripts containing non-ASCII); the default cp1252 wrote an invalid byte into `decisions.md` once and silently skipped a replace once.
+- Store each advisor review in `.10x/reviews/` when it arrives.
+- Leftover worktree folders under `.claude/worktrees/` are locked by the graph-indexer plugin; they are gitignored. `git worktree prune` removes the registrations.
 
 ### Carried forward (from both advisor reviews)
-- Phase 1: as above. The Catch2 test-case count (`tests/CMakeLists.txt:25`) is updated by hand: every driver brief must say so, and the orchestrator checks the new number against `grep -c '^TEST_CASE'`. Add fixtures for the `nlohmann/` prefix and `random_device` guard rules. `-Wsign-conversion` is now on, and local MinGW g++ catches it, so index arithmetic must use the right types.
+- Every phase: the Catch2 test-case count (`EQUILIBRIUM_EXPECTED_TEST_CASES` in `tests/CMakeLists.txt`) is updated by hand and counts `--list-tests`, which excludes hidden (`[.xxx]`) cases. Every driver brief must say so. `-Wsign-conversion` is on and local MinGW g++ catches it.
 - Phase 2:
+  - From the Phase 1 reviews: the engine asserts that a maker's submit returns empty `trades` and `self_trade_cancelled` (debug assert, and a run-summary counter expected to be 0), and asserts `book.invariantViolation().empty()` every step in debug builds.
+  - `FixedSpreadMaker` needs the post-only clamp `bid = min(bid, rival_ask - 1)`, `ask = max(ask, rival_bid + 1)`: its last-trade fallback centre can cross a one-sided book.
+  - Ledger: a noise self-trade has buyer == seller (account 0); it must net to zero without aliasing bugs.
+  - `BookView` holds a private `const OrderBook&` and its own `AgentId`; forwards `best`, `bestExcluding(self)`, `depth`, `referencePrice`, `lastTradePrice`; never `orders()`, `find()` or a free-argument `bestExcluding`. The public tape is its own struct (price, qty, aggressor, step; no agent ids).
+  - Wording fixes for the Phase 2 header review: spec 4.3 writes the noise price as `ref -/+ ceil(offset)`; ADR-002's `floor(ref - offset)` / `ceil(ref + offset)` is right (ref can be a half tick). `Rng::exponential` can return 0, so ADR-002's "never at or above ref" should read "never above".
+  - Every sanity threshold (hard rule 6) is committed on its own, before the run that tests it, so history shows it was fixed in advance. Say so in every driver brief.
   - One table driving both JSON parse and `toJson`, plus a compile-time trip-wire, as the first task, before adding config sections.
   - A Release/RelWithDebInfo preset and CI job; decide which preconditions stay checked when `assert` is off.
   - CMake options to build the core alone, with tests off, for the Emscripten job (avoids `catch_discover_tests` on a cross-compiled binary).
@@ -58,6 +59,9 @@
 ---
 
 ## Handoff History
+
+### Orchestrator, Phase 0 session → Phase 1 session (2026-11-13)
+Phase 0 approved and merged. Phase 1 to start with headers, advisor review, then drivers; differential fuzz test the key test.
 
 ### Orchestrator, Phase 0 mid-session (2026-11-12/13)
 Advisor pre-phase review applied (5 blocking), ADRs accepted, spec 2.1. T1-T7 done; CI green.

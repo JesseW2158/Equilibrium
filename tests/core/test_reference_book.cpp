@@ -77,7 +77,7 @@ TEST_CASE("reference book: self-trade prevention hand cases", "[reference_book]"
         CHECK(book.lastTradePrice() == std::optional<Price>(100));
     }
 
-    SECTION("STP2: an own order beyond the incoming limit is never met") {
+    SECTION("STP2: a rival fills the order before the own order is reached") {
         REQUIRE(book.submit(limit(1, kB, Side::Sell, 100, 10)).status == SubmitStatus::Accepted);
         REQUIRE(book.submit(limit(2, kA, Side::Sell, 101, 10)).status == SubmitStatus::Accepted);
         const SubmitResult r = book.submit(limit(3, kA, Side::Buy, 101, 10));
@@ -88,7 +88,7 @@ TEST_CASE("reference book: self-trade prevention hand cases", "[reference_book]"
         CHECK(book.orders(Side::Buy).empty());
     }
 
-    SECTION("STP3: an own order beyond where the walk stops is untouched") {
+    SECTION("STP3: an own order beyond the limit is untouched") {
         REQUIRE(book.submit(limit(1, kA, Side::Sell, 102, 10)).status == SubmitStatus::Accepted);
         REQUIRE(book.submit(limit(2, kB, Side::Sell, 100, 5)).status == SubmitStatus::Accepted);
         const SubmitResult r = book.submit(limit(3, kA, Side::Buy, 101, 10));

@@ -23,9 +23,9 @@ target_link_libraries(equilibrium_tests PRIVATE
 # tier (about 3x10^5 operations, each followed by a full comparison of two books); they
 # take about 10 s on gcc Debug and 30 s on MSVC Debug locally, and CI runners are
 # slower, so they get a longer timeout than the preset's 120 s. Hidden cases ([.long])
-# match neither spec and are run by hand.
+# match neither spec and are run by hand. `ctest -LE slow` skips the slow cases.
 catch_discover_tests(equilibrium_tests TEST_SPEC "~[slow]")
-catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600)
+catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600 LABELS slow)
 
 # Expected number of Catch2 test cases (TEST_CASE) in equilibrium_tests. Update it
 # whenever a test case is added or removed. The test below fails when the binary

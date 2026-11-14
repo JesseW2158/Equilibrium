@@ -387,7 +387,11 @@ void FuzzStream::leaveBook(std::uint64_t id, State new_state) {
 }
 
 // A random id currently in `state`. Buckets are not cleaned when an id changes state, so
-// a drawn id is checked and, if stale, dropped from the bucket.
+// a drawn id is checked and, if stale, dropped from the bucket. An id can sit in a bucket
+// more than once (it is pushed again on every partial fill and on reuse), so the draw is
+// not uniform over ids; that is harmless for a fuzz test. Buckets are vectors rather
+// than a scan of records_ because unordered_map iteration order is implementation-
+// defined: a scan would make the streams differ between compilers.
 std::optional<std::uint64_t> FuzzStream::pick(State state) {
     std::vector<std::uint64_t>& bucket = buckets_[static_cast<std::size_t>(state)];
     while (!bucket.empty()) {
@@ -492,6 +496,9 @@ Operation FuzzStream::makeSubmit() {
 
     if (chance(profile_.p_invalid)) {
         // Edge values: two valid (1 and the maximum) and two invalid (0 and maximum + 1).
+        // Only one field is made invalid at a time, and quantities are never negative,
+        // so the check order (quantity before price) and negative quantities are covered
+        // by the hand tests only (test_order_book.cpp, test_reference_book.cpp).
         if (o.type == OrderType::Market || chance(0.5)) {
             constexpr std::array<Qty, 4> kQtys{0, kMinOrderQty, kMaxOrderQty, kMaxOrderQty + 1};
             o.qty = kQtys[static_cast<std::size_t>(rng_.uniformInt(kQtys.size()))];
@@ -904,6 +911,9 @@ std::string FuzzStream::checkSnapshot(const BookSnapshot& s) {
 // Each trade removes its quantity from two orders, the incoming one and the resting one,
 // so the totals read:
 //   submitted = 2 * traded + dropped + (removed by STP) + (removed by cancel) + (still resting)
+// This follows from the per-operation checks (each order's accounting, each cancel's
+// result against the log, the book against the log). It cross-checks the harness's own
+// bookkeeping; it is not a new property of the book.
 std::string FuzzStream::finish(const BookSnapshot& s) const {
     Qty still_resting = 0;
     for (const RestingOrder& o : s.bids) still_resting += o.remaining;
