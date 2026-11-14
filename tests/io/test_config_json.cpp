@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -13,6 +14,7 @@
 
 using equilibrium::Config;
 using equilibrium::ConfigError;
+using equilibrium::FixedSpreadMakerConfig;
 using equilibrium::io::ConfigParseResult;
 using equilibrium::io::parseConfig;
 using equilibrium::io::toJson;
@@ -26,7 +28,7 @@ bool hasError(const ConfigParseResult& r, const std::string& field) {
 
 std::string readFixture(const std::string& name) {
     const std::filesystem::path path =
-        std::filesystem::path(__FILE__).parent_path().parent_path() / "fixtures" / "configs" / name;
+        std::filesystem::path(EQUILIBRIUM_TEST_FIXTURES_DIR) / "configs" / name;
     std::ifstream in(path, std::ios::binary);
     REQUIRE(in.good());
     std::stringstream buffer;
@@ -57,7 +59,16 @@ Config exampleConfig() {
     c.noise.size_log_sigma = 0.75;
     c.noise.max_order_qty = 500;
     c.noise.lifetime_mean_steps = 40.0;
+    c.seats = {FixedSpreadMakerConfig{7, 33}, FixedSpreadMakerConfig{13, 47}};
     return c;
+}
+
+std::vector<std::string> fieldsOf(const ConfigParseResult& r) {
+    std::vector<std::string> fields;
+    for (const auto& e : r.errors) {
+        fields.push_back(e.field);
+    }
+    return fields;
 }
 
 std::string trimEnd(std::string s) {
@@ -378,6 +389,26 @@ TEST_CASE("round trip: awkward but valid doubles", "[config_json]") {
     CHECK(*r.config == c);
 }
 
+TEST_CASE("round trip: zero, one and three seats", "[config_json]") {
+    const std::vector<std::vector<equilibrium::SeatConfig>> cases = {
+        {},
+        {FixedSpreadMakerConfig{3, 12}},
+        {FixedSpreadMakerConfig{1, 1}, FixedSpreadMakerConfig{10'000, 100'000},
+         FixedSpreadMakerConfig{6, 77}},
+    };
+    for (const auto& seats : cases) {
+        INFO("seats: " << seats.size());
+        Config c = exampleConfig();
+        c.seats = seats;
+        REQUIRE(equilibrium::validate(c).empty());
+        const auto r = parseConfig(toJson(c));
+        CHECK(r.errors.empty());
+        REQUIRE(r.config.has_value());
+        CHECK(*r.config == c);
+        CHECK(r.config->seats.size() == seats.size());
+    }
+}
+
 TEST_CASE("toJson of an explicit config matches the golden fixture", "[config_json]") {
     // Every field is set to a non-default value, so this shows the section and key
     // order and the number formatting without pinning any default.
@@ -414,4 +445,214 @@ TEST_CASE("fixture files parse as expected", "[config_json]") {
     CHECK_FALSE(invalid.config.has_value());
     REQUIRE(invalid.errors.size() == 1);
     CHECK(invalid.errors[0].field == "run.steps");
+}
+
+TEST_CASE("seats: one seat parses", "[config_json]") {
+    const auto r = parseConfig(
+        R"({"seats": [{"type": "fixed_spread_maker", "half_spread_ticks": 3, "quote_qty": 20}]})");
+    CHECK(r.errors.empty());
+    REQUIRE(r.config.has_value());
+    Config expected;
+    expected.seats = {FixedSpreadMakerConfig{3, 20}};
+    CHECK(*r.config == expected);
+}
+
+TEST_CASE("seats: several seats parse in document order", "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [
+        {"type": "fixed_spread_maker", "half_spread_ticks": 3, "quote_qty": 20},
+        {"quote_qty": 5, "half_spread_ticks": 8, "type": "fixed_spread_maker"},
+        {"type": "fixed_spread_maker", "half_spread_ticks": 4, "quote_qty": 9}
+    ]})");
+    CHECK(r.errors.empty());
+    REQUIRE(r.config.has_value());
+    Config expected;
+    expected.seats = {FixedSpreadMakerConfig{3, 20}, FixedSpreadMakerConfig{8, 5},
+                      FixedSpreadMakerConfig{4, 9}};
+    CHECK(*r.config == expected);
+}
+
+TEST_CASE("seats: a missing key in a seat keeps its default", "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [
+        {"type": "fixed_spread_maker", "half_spread_ticks": 11},
+        {"type": "fixed_spread_maker", "quote_qty": 12},
+        {"type": "fixed_spread_maker"}
+    ]})");
+    CHECK(r.errors.empty());
+    REQUIRE(r.config.has_value());
+    const FixedSpreadMakerConfig defaults;
+    Config expected;
+    expected.seats = {FixedSpreadMakerConfig{11, defaults.quote_qty},
+                      FixedSpreadMakerConfig{defaults.half_spread_ticks, 12}, defaults};
+    CHECK(*r.config == expected);
+}
+
+TEST_CASE("seats: an empty array, and a missing key, give no seats", "[config_json]") {
+    const auto r = parseConfig(R"({"seats": []})");
+    CHECK(r.errors.empty());
+    REQUIRE(r.config.has_value());
+    CHECK(r.config->seats.empty());
+
+    const auto q = parseConfig("{}");
+    REQUIRE(q.config.has_value());
+    CHECK(q.config->seats.empty());
+}
+
+TEST_CASE("seats is a known top-level name", "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [], "agents": {}})");
+    CHECK_FALSE(r.config.has_value());
+    REQUIRE(r.errors.size() == 1);
+    CHECK(r.errors[0].field == "agents");
+    CHECK(r.errors[0].message == "unknown section");
+}
+
+TEST_CASE("seats: a value that is not an array is an error at seats", "[config_json]") {
+    for (const char* text : {R"({"seats": {}})", R"({"seats": 5})", R"({"seats": "x"})",
+                             R"({"seats": null})", R"({"seats": true})"}) {
+        INFO(text);
+        const auto r = parseConfig(text);
+        CHECK_FALSE(r.config.has_value());
+        REQUIRE(r.errors.size() == 1);
+        CHECK(r.errors[0].field == "seats");
+        CHECK(r.errors[0].message.rfind("expected an array, got ", 0) == 0);
+    }
+    const auto r = parseConfig(R"({"seats": {}})");
+    REQUIRE(r.errors.size() == 1);
+    CHECK(r.errors[0].message == "expected an array, got an object");
+}
+
+TEST_CASE("seats: an element that is not an object is an error at seats[i]", "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [
+        {"type": "fixed_spread_maker"}, 5, "x", [], null
+    ]})");
+    CHECK_FALSE(r.config.has_value());
+    const std::vector<std::string> expected = {"seats[1]", "seats[2]", "seats[3]", "seats[4]"};
+    CHECK(fieldsOf(r) == expected);
+    CHECK(r.errors[0].message == "expected an object, got an integer");
+}
+
+TEST_CASE("seats: a missing type is an error at seats[i].type", "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [
+        {"type": "fixed_spread_maker"}, {"half_spread_ticks": 3}, {}
+    ]})");
+    CHECK_FALSE(r.config.has_value());
+    const std::vector<std::string> expected = {"seats[1].type", "seats[2].type"};
+    CHECK(fieldsOf(r) == expected);
+}
+
+TEST_CASE("seats: an unknown type is an error that names the known types", "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [{"type": "market_maker_9000"}]})");
+    CHECK_FALSE(r.config.has_value());
+    REQUIRE(r.errors.size() == 1);
+    CHECK(r.errors[0].field == "seats[0].type");
+    CHECK(r.errors[0].message.find("market_maker_9000") != std::string::npos);
+    CHECK(r.errors[0].message.find("fixed_spread_maker") != std::string::npos);
+
+    // Names are exact: no case folding, no whitespace trimming.
+    for (const char* text : {R"({"seats": [{"type": "Fixed_Spread_Maker"}]})",
+                             R"({"seats": [{"type": " fixed_spread_maker"}]})",
+                             R"({"seats": [{"type": ""}]})"}) {
+        INFO(text);
+        const auto q = parseConfig(text);
+        REQUIRE(q.errors.size() == 1);
+        CHECK(q.errors[0].field == "seats[0].type");
+    }
+}
+
+TEST_CASE("seats: a type that is not a string is an error at seats[i].type", "[config_json]") {
+    for (const char* text : {R"({"seats": [{"type": 5}]})", R"({"seats": [{"type": null}]})",
+                             R"({"seats": [{"type": ["fixed_spread_maker"]}]})",
+                             R"({"seats": [{"type": true}]})"}) {
+        INFO(text);
+        const auto r = parseConfig(text);
+        CHECK_FALSE(r.config.has_value());
+        REQUIRE(r.errors.size() == 1);
+        CHECK(r.errors[0].field == "seats[0].type");
+        CHECK(r.errors[0].message.rfind("expected a string, got ", 0) == 0);
+    }
+}
+
+TEST_CASE("seats: an unknown key in a seat is an error at seats[i].<key>", "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [
+        {"type": "fixed_spread_maker"},
+        {"type": "fixed_spread_maker", "half_spread": 3}
+    ]})");
+    CHECK_FALSE(r.config.has_value());
+    REQUIRE(r.errors.size() == 1);
+    CHECK(r.errors[0].field == "seats[1].half_spread");
+    CHECK(r.errors[0].message == "unknown key");
+}
+
+TEST_CASE("seats: a wrong value type in a seat is an error at seats[i].<key>", "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [
+        {"type": "fixed_spread_maker", "half_spread_ticks": 2.5},
+        {"type": "fixed_spread_maker", "quote_qty": "10", "half_spread_ticks": 2},
+        {"type": "fixed_spread_maker", "half_spread_ticks": 2.0, "quote_qty": null}
+    ]})");
+    CHECK_FALSE(r.config.has_value());
+    const std::vector<std::string> expected = {"seats[0].half_spread_ticks", "seats[1].quote_qty",
+                                               "seats[2].half_spread_ticks", "seats[2].quote_qty"};
+    CHECK(fieldsOf(r) == expected);
+    CHECK(r.errors[0].message == "expected an integer, got a floating-point number");
+}
+
+TEST_CASE("seats: errors of all seats are reported, after the sections", "[config_json]") {
+    const auto r = parseConfig(R"({
+        "seats": [{"type": "x"}, {"type": "fixed_spread_maker", "quote_qty": "a"}, 7],
+        "bogus": 1,
+        "noise": {"p_market": "x"}
+    })");
+    CHECK_FALSE(r.config.has_value());
+    const std::vector<std::string> expected = {"noise.p_market", "seats[0].type",
+                                               "seats[1].quote_qty", "seats[2]", "bogus"};
+    CHECK(fieldsOf(r) == expected);
+}
+
+TEST_CASE("seats: range errors come from validate with the seat's path", "[config_json]") {
+    const auto r = parseConfig(R"({
+        "run": {"steps": 0},
+        "seats": [
+            {"type": "fixed_spread_maker", "half_spread_ticks": 0, "quote_qty": 100001},
+            {"type": "fixed_spread_maker"}
+        ]
+    })");
+    CHECK_FALSE(r.config.has_value());
+    const std::vector<std::string> expected = {"run.steps", "seats[0].half_spread_ticks",
+                                               "seats[0].quote_qty"};
+    CHECK(fieldsOf(r) == expected);
+}
+
+TEST_CASE("seats: a structural error in a seat stops validate from running", "[config_json]") {
+    const auto r = parseConfig(R"({
+        "run": {"steps": 0},
+        "seats": [{"type": "fixed_spread_maker", "half_spread_ticks": 0}, {"colour": 1}]
+    })");
+    CHECK_FALSE(r.config.has_value());
+    const std::vector<std::string> expected = {"seats[1].type"};
+    CHECK(fieldsOf(r) == expected);
+}
+
+TEST_CASE("seats: more than kMaxSeats seats is a validate error at seats", "[config_json]") {
+    std::string text = R"({"seats": [)";
+    for (std::size_t i = 0; i <= equilibrium::kMaxSeats; ++i) {
+        text += (i == 0 ? "" : ",");
+        text += R"({"type": "fixed_spread_maker"})";
+    }
+    text += "]}";
+    const auto r = parseConfig(text);
+    CHECK_FALSE(r.config.has_value());
+    REQUIRE(r.errors.size() == 1);
+    CHECK(r.errors[0].field == "seats");
+}
+
+TEST_CASE("toJson always writes seats, after noise", "[config_json]") {
+    const std::string empty = toJson(Config{});
+    CHECK(empty.find("\"seats\": []") != std::string::npos);
+    CHECK(empty.find("\"noise\"") < empty.find("\"seats\""));
+
+    const std::string full = toJson(exampleConfig());
+    CHECK(full.find("\"noise\"") < full.find("\"seats\""));
+    // Each seat names its type first.
+    const auto type_pos = full.find("\"type\": \"fixed_spread_maker\"");
+    REQUIRE(type_pos != std::string::npos);
+    CHECK(type_pos < full.find("\"half_spread_ticks\""));
 }

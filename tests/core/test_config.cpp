@@ -10,9 +10,15 @@
 
 #include "equilibrium/config.hpp"
 #include "equilibrium/rng.hpp"
+#include "equilibrium/types.hpp"
 
 using equilibrium::Config;
 using equilibrium::ConfigError;
+using equilibrium::FixedSpreadMakerConfig;
+using equilibrium::kMaxOrderQty;
+using equilibrium::kMaxSeats;
+using equilibrium::kMinOrderQty;
+using equilibrium::SeatConfig;
 using equilibrium::validate;
 
 namespace {
@@ -54,6 +60,7 @@ Config baseConfig() {
     c.noise.size_log_sigma = 0.75;
     c.noise.max_order_qty = 500;
     c.noise.lifetime_mean_steps = 40.0;
+    c.seats = {FixedSpreadMakerConfig{5, 25}, FixedSpreadMakerConfig{9, 60}};
     return c;
 }
 
@@ -153,6 +160,29 @@ std::vector<IntField> intFields() {
          [](Config& c, std::int64_t v) { c.noise.max_order_qty = v; },
          [](Config&, std::int64_t) {}},
     };
+}
+
+struct SeatField {
+    std::string key;
+    std::int64_t lo;
+    std::int64_t hi;
+    std::function<void(FixedSpreadMakerConfig&, std::int64_t)> set;
+};
+
+std::vector<SeatField> seatFields() {
+    return {
+        {"half_spread_ticks", 1, 10'000,
+         [](FixedSpreadMakerConfig& s, std::int64_t v) { s.half_spread_ticks = v; }},
+        {"quote_qty", kMinOrderQty, kMaxOrderQty,
+         [](FixedSpreadMakerConfig& s, std::int64_t v) { s.quote_qty = v; }},
+    };
+}
+
+// Sets one field of the seat at `index` (which must hold a FixedSpreadMakerConfig).
+void setSeatField(Config& c, std::size_t index, const SeatField& f, std::int64_t v) {
+    auto* seat = std::get_if<FixedSpreadMakerConfig>(&c.seats.at(index));
+    REQUIRE(seat != nullptr);
+    f.set(*seat, v);
 }
 
 }  // namespace
@@ -345,4 +375,90 @@ TEST_CASE("cross-field rules are skipped when an input they use is itself invali
     const auto errors = validate(e);
     REQUIRE(errors.size() == 1);
     CHECK(errors[0].field == "market.sigma_quiet");
+}
+
+TEST_CASE("seats: no seats, and a valid seat, are accepted", "[config]") {
+    Config c = baseConfig();
+    c.seats.clear();
+    CHECK(validate(c).empty());
+    c.seats.push_back(FixedSpreadMakerConfig{1, kMinOrderQty});
+    CHECK(validate(c).empty());
+}
+
+TEST_CASE("seat fields: bounds are inclusive and errors carry the seat's path", "[config]") {
+    for (const auto& f : seatFields()) {
+        for (const std::size_t index : {std::size_t{0}, std::size_t{1}}) {
+            const std::string path = "seats[" + std::to_string(index) + "]." + f.key;
+            for (const std::int64_t v : {f.lo, f.hi}) {
+                INFO("field " << path << " value " << v);
+                Config c = baseConfig();
+                setSeatField(c, index, f, v);
+                CHECK(validate(c).empty());
+            }
+            for (const std::int64_t v : {f.lo - 1, f.hi + 1, std::int64_t{-5}, std::int64_t{0},
+                                         std::numeric_limits<std::int64_t>::min(),
+                                         std::numeric_limits<std::int64_t>::max()}) {
+                if (v >= f.lo && v <= f.hi) {
+                    continue;
+                }
+                INFO("field " << path << " value " << v);
+                Config c = baseConfig();
+                setSeatField(c, index, f, v);
+                const auto errors = validate(c);
+                REQUIRE(errors.size() == 1);
+                CHECK(errors[0].field == path);
+                CHECK(errors[0].message.find(std::to_string(v)) != std::string::npos);
+            }
+        }
+    }
+}
+
+TEST_CASE("seat errors use the seat's own index", "[config]") {
+    Config c = baseConfig();
+    c.seats.assign(4, FixedSpreadMakerConfig{3, 30});
+    std::get<FixedSpreadMakerConfig>(c.seats[2]).quote_qty = kMaxOrderQty + 1;
+    const std::vector<std::string> expected = {"seats[2].quote_qty"};
+    CHECK(fieldsOf(validate(c)) == expected);
+}
+
+TEST_CASE("seats: kMaxSeats is allowed, one more is an error at \"seats\"", "[config]") {
+    Config c = baseConfig();
+    c.seats.assign(kMaxSeats, FixedSpreadMakerConfig{3, 30});
+    CHECK(validate(c).empty());
+
+    c.seats.push_back(FixedSpreadMakerConfig{3, 30});
+    const auto errors = validate(c);
+    REQUIRE(errors.size() == 1);
+    CHECK(errors[0].field == "seats");
+    CHECK(errors[0].message.find(std::to_string(kMaxSeats)) != std::string::npos);
+    CHECK(errors[0].message.find(std::to_string(kMaxSeats + 1)) != std::string::npos);
+}
+
+TEST_CASE("seats: the count error comes before the errors of the seats themselves", "[config]") {
+    Config c = baseConfig();
+    c.seats.assign(kMaxSeats + 1, FixedSpreadMakerConfig{3, 30});
+    std::get<FixedSpreadMakerConfig>(c.seats[kMaxSeats]).half_spread_ticks = 0;
+    const std::vector<std::string> expected = {
+        "seats",
+        "seats[" + std::to_string(kMaxSeats) + "].half_spread_ticks",
+    };
+    CHECK(fieldsOf(validate(c)) == expected);
+}
+
+TEST_CASE("seat errors come after noise errors and before cross-field errors", "[config]") {
+    // sigma_stressed below sigma_quiet, and 4 * 0.01 * sqrt(10'000) = 4 > ln 10:
+    // two cross-field errors, both last.
+    Config c = crossFieldConfig(10'000, 0.0, 0.05, 0.01);
+    c.noise.size_log_sigma = 3.0;
+    c.seats = {FixedSpreadMakerConfig{3, 30}, FixedSpreadMakerConfig{0, 0},
+               FixedSpreadMakerConfig{3, -1}};
+    const std::vector<std::string> expected = {
+        "noise.size_log_sigma",
+        "seats[1].half_spread_ticks",
+        "seats[1].quote_qty",
+        "seats[2].quote_qty",
+        "market.sigma_stressed",
+        "market.sigma_stressed",
+    };
+    CHECK(fieldsOf(validate(c)) == expected);
 }

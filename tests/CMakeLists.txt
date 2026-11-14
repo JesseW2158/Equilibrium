@@ -19,6 +19,9 @@ target_link_libraries(equilibrium_tests PRIVATE
     runner_cli
     equilibrium_warnings
 )
+# Where the config fixtures live, so the tests do not depend on __FILE__.
+target_compile_definitions(equilibrium_tests PRIVATE
+    EQUILIBRIUM_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # Two registrations that partition the test cases. Cases tagged [slow] run a full fuzz
 # tier (about 3x10^5 operations, each followed by a full comparison of two books); they
 # take about 10 s on gcc Debug and 30 s on MSVC Debug locally, and CI runners are
@@ -34,8 +37,8 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # own --list-tests, not of CTest's registrations; both come from the same list
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
-# 121 TEST_CASEs in the sources, one of them hidden.
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 120)
+# 145 TEST_CASEs in the sources, one of them hidden.
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 144)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
