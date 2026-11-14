@@ -10,8 +10,10 @@
 // ticks (integers, ADR-001). Default values are provisional placeholders, to be
 // settled at the Phase 2 and Phase 3 sanity gates; tests must not pin them.
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace equilibrium {
@@ -49,17 +51,37 @@ struct NoiseConfig {
     bool operator==(const NoiseConfig&) const = default;
 };
 
+// Spec 4.6: quotes a fixed half-spread around the best rival mid. Phase 2.
+struct FixedSpreadMakerConfig {
+    std::int64_t half_spread_ticks = 2;  // [1, 10'000]
+    std::int64_t quote_qty = 10;         // shares per side; [1, kMaxOrderQty]
+
+    bool operator==(const FixedSpreadMakerConfig&) const = default;
+};
+
+// One seat of the run (ADR-003): the agent type that sits in it and its
+// parameters. The alternative held is the type. Later phases add alternatives
+// (informed, institutional, competitive maker) through a reviewed header change.
+// JSON: an object with a "type" key ("fixed_spread_maker") plus that type's keys.
+using SeatConfig = std::variant<FixedSpreadMakerConfig>;
+
+inline constexpr std::size_t kMaxSeats = 64;
+
 struct Config {
     RunConfig run;
     MarketConfig market;
     NoiseConfig noise;
+    // Seat i gets AgentId{i + 1}; AgentId 0 is the noise account. [0, kMaxSeats]
+    // entries; empty means a noise-only market.
+    std::vector<SeatConfig> seats;
 
     // Exact, member-wise (doubles compared with ==); used for round-trip tests.
     bool operator==(const Config&) const = default;
 };
 
 // One problem with a configuration. `field` is the dotted JSON path of the
-// offending value, e.g. "noise.p_market" ("" for whole-document problems).
+// offending value, e.g. "noise.p_market" or "seats[2].quote_qty" ("" for
+// whole-document problems).
 struct ConfigError {
     std::string field;
     std::string message;
