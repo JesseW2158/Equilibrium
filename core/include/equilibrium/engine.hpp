@@ -8,12 +8,14 @@
 // when each noise order expires.
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "equilibrium/agent.hpp"
 #include "equilibrium/config.hpp"
+#include "equilibrium/fundamental_oracle.hpp"
 #include "equilibrium/ledger.hpp"
 #include "equilibrium/market.hpp"
 #include "equilibrium/order_book.hpp"
@@ -33,7 +35,15 @@ struct Seat {
 
 // One Seat per entry of config.seats, in order: a FixedSpreadMakerConfig becomes a
 // Maker seat holding a FixedSpreadMaker. Precondition: config passed validate().
-[[nodiscard]] std::vector<Seat> makeSeats(const Config& config);
+// `oracle` is handed only to informed traders (Phase 3); Phase 2 does not use it.
+// This is the only place a seed becomes an agent's random stream: an agent is
+// built from its own *Config and, if it draws randomness, an Rng moved in, keyed by
+// its seat index (ADR-004). No agent ever receives a seed, a RunConfig or a Config.
+[[nodiscard]] std::vector<Seat> makeSeats(const Config& config, const FundamentalOracle& oracle);
+
+// Builds the seats once, inside the engine's constructor, given the oracle over the
+// engine's own market. makeSeats is the standard factory; tests pass their own.
+using SeatFactory = std::function<std::vector<Seat>(const FundamentalOracle& oracle)>;
 
 // Counters over the run. The ones marked "expected 0" are checked by the tests and
 // reported in run_meta.json; a non-zero value is a bug somewhere.
@@ -58,12 +68,19 @@ enum class EngineStatus : std::uint8_t {
 
 class SimulationEngine {
 public:
-    // Preconditions: validate(config) is empty; every seat's agent is non-null.
+    // Seats from makeSeats(config, oracle). Preconditions: validate(config) is empty.
     // Seat i gets AgentId{i + 1}. All random streams derive from config.run.seed
     // (ADR-004). `sink` may be null; it is not owned and must outlive the engine.
     // The engine does not stop at config.run.steps; the caller decides how many
-    // steps to run.
-    SimulationEngine(const Config& config, std::vector<Seat> seats, StepSink* sink = nullptr);
+    // steps to run, and must not run more than config.run.steps, the value the
+    // bounded-path rule in validate() was checked against (a runner --steps flag
+    // overwrites run.steps before validate()).
+    explicit SimulationEngine(const Config& config, StepSink* sink = nullptr);
+
+    // As above, but the seats come from `make_seats`, called once here; config.seats
+    // is ignored. For test doubles. Precondition: every returned agent is non-null.
+    SimulationEngine(const Config& config, const SeatFactory& make_seats,
+                     StepSink* sink = nullptr);
     ~SimulationEngine();
 
     // Not copyable or movable: agents and views hold references into the engine.
@@ -95,7 +112,11 @@ public:
     // In debug builds, asserts invariantViolation().empty() at the end of the step
     // and that no maker order trades or causes a self-trade cancel.
     // If the ledger reports an overflow, the engine stops at once (no snapshot for
-    // that step), and step() returns LedgerOverflow from then on and does nothing.
+    // that step, no further trade of that submit booked), and step() returns
+    // LedgerOverflow from then on and does nothing. After the halt only status(),
+    // stepsCompleted(), stats() and ledger() are meaningful (the ledger still
+    // conserves, because Ledger::apply is atomic); the book may be ahead of the
+    // ledger and invariantViolation() is not meaningful.
     [[nodiscard]] EngineStatus step();
 
     // Calls step() `steps` times, or until it stops returning Running.

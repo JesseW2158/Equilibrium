@@ -27,6 +27,18 @@ struct AgentState {
     bool operator==(const AgentState&) const = default;
 };
 
+// One trade, with both agents. For sinks only; agents see PublicTrade.
+struct TradeRecord {
+    std::uint64_t seq = 0;  // as on the public tape
+    Price price = 0;
+    Qty qty = 0;
+    Side aggressor = Side::Buy;
+    AgentId resting_agent;
+    AgentId incoming_agent;
+
+    bool operator==(const TradeRecord&) const = default;
+};
+
 // The state at the end of one step, after all arrivals.
 struct StepSnapshot {
     std::int64_t step = 0;  // 1 for the first step
@@ -42,6 +54,8 @@ struct StepSnapshot {
     // Every account in id order, the noise account (AgentId 0) first. Valid only
     // during the onStep call.
     std::span<const AgentState> agents;
+    // This step's trades in execution order. Valid only during the onStep call.
+    std::span<const TradeRecord> trade_records;
 };
 
 class StepSink {

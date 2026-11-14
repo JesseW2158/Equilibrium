@@ -30,6 +30,7 @@ struct PublicTrade {
 
 // One fill of one of the agent's own orders.
 struct Fill {
+    std::uint64_t seq = 0;   // the trade's PublicTrade::seq on the tape
     std::int64_t step = 0;
     OrderId order;
     Side side = Side::Buy;   // the agent's side: Buy means it bought
@@ -71,6 +72,14 @@ public:
              std::span<const PublicTrade> tape,
              std::span<const RestingOrder> own_orders) noexcept;
 
+    // Not copyable or movable: an agent must not keep a view and read the book
+    // outside its own turn.
+    BookView(const BookView&) = delete;
+    BookView& operator=(const BookView&) = delete;
+    BookView(BookView&&) = delete;
+    BookView& operator=(BookView&&) = delete;
+    ~BookView() = default;
+
     [[nodiscard]] AgentId self() const noexcept;
     [[nodiscard]] std::int64_t step() const noexcept;  // the step being played, from 1
 
@@ -87,7 +96,7 @@ public:
     // it read sees every trade exactly once.
     [[nodiscard]] std::span<const PublicTrade> tape() const noexcept;
 
-    // This agent's resting orders, in no particular order. Nobody else's.
+    // This agent's resting orders, in ascending OrderId. Nobody else's.
     [[nodiscard]] std::span<const RestingOrder> ownOrders() const noexcept;
 
 private:
