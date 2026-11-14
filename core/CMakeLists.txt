@@ -7,6 +7,8 @@ add_library(equilibrium_core STATIC
     src/config.cpp
     src/order_book.cpp
     src/ledger.cpp
+    src/agent.cpp
+    src/agents/fixed_spread_maker.cpp
 )
 target_include_directories(equilibrium_core PUBLIC include)
 target_link_libraries(equilibrium_core PRIVATE equilibrium_warnings)
