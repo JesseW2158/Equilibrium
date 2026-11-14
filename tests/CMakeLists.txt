@@ -3,6 +3,8 @@ include(Catch)  # from Catch2's extras dir, see cmake/dependencies.cmake
 # One executable for every Catch2 source.
 add_executable(equilibrium_tests
     core/test_rng.cpp
+    core/test_market.cpp
+    core/test_noise_flow.cpp
     core/test_config.cpp
     core/test_order_book.cpp
     core/reference_book.cpp
@@ -37,8 +39,8 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # own --list-tests, not of CTest's registrations; both come from the same list
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
-# 145 TEST_CASEs in the sources, one of them hidden.
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 144)
+# 169 TEST_CASEs in the sources, one of them hidden.
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 168)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as

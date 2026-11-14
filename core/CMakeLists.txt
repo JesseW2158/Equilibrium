@@ -1,6 +1,9 @@
 # Standard library only. Guarded by the core_dependency_guard CTest test.
 add_library(equilibrium_core STATIC
     src/rng.cpp
+    src/market.cpp
+    src/fundamental_oracle.cpp
+    src/noise_flow.cpp
     src/config.cpp
     src/order_book.cpp
 )
