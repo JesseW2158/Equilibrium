@@ -42,10 +42,10 @@
 - [x] ADR-002 wording amendment, spec revision 2.2 (4.3 wording); ADR-006 note reserving sanity seeds 50,000-50,999 (6d7cccd)
 - [x] Sanity thresholds fixed and committed alone before any run (a58238d): `.10x/sanity/phase-2-thresholds.md`
 - [x] T7 Python `metrics.py`, 55 tests (b3182de); verified 56 passed, ruff clean
-- [ ] T1 config table refactor + `seats` (driver dispatched)
-- [ ] T2 MarketGenerator, FundamentalOracle, NoiseFlow
-- [ ] T3 Ledger (checked arithmetic)
-- [ ] T4 BookView, FixedSpreadMaker
+- [x] T1 config table refactor + `seats` (94d9d59); gcc 168/168, MSVC fast green; CI green on all 5 jobs
+- [x] T2 MarketGenerator, FundamentalOracle, NoiseFlow (f1bf6d2); bit-exact draw replay; gcc and MSVC 190/190 fast
+- [x] T3 Ledger, checked arithmetic, exact invariant sum (c151f2e); private header `core/src/ledger_detail.hpp` for tests; 207/207 fast
+- [ ] T4 BookView, FixedSpreadMaker (driver dispatched)
 - [ ] T5 SimulationEngine, makeSeats, SummaryAccumulator (incl. ledger-overflow halt test)
 - [ ] T6 Dependency guard allowlist + agents/ oracle and seed-token rules (advisor item 4)
 - [ ] T8 Runner: --seed/--seeds/--steps/--out/--log; market/agents/trades CSV; run_meta.json
