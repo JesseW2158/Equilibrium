@@ -835,3 +835,70 @@ TEST_CASE("OrderBook STP6: a market order that meets only own orders", "[order_b
     REQUIRE(book.orders(Side::Buy).empty());
     REQUIRE(book.invariantViolation() == "");
 }
+
+// ---------------------------------------------------------------------------------
+// The four cases from the original brief (spec section 7, Phase 1), named by the user
+// on 2026-11-13. Case 3 is "a sweep takes the best price first, then the next level"
+// above; the other three are here.
+// ---------------------------------------------------------------------------------
+
+TEST_CASE("OrderBook brief case 1: a buy below the best ask rests without matching",
+          "[order_book]") {
+    OrderBook book(kOpening);
+    submitOk(book, limit(1, kA, Side::Sell, 101, 10));
+
+    const SubmitResult r = book.submit(limit(2, kB, Side::Buy, 100, 10));
+
+    REQUIRE(r == result({}, {}, 10));
+    REQUIRE(book.best() == BestPrices{100, 101});
+    REQUIRE(book.orders(Side::Sell) == std::vector<RestingOrder>{rest(1, kA, Side::Sell, 101, 10)});
+    REQUIRE(book.orders(Side::Buy) == std::vector<RestingOrder>{rest(2, kB, Side::Buy, 100, 10)});
+    REQUIRE_FALSE(book.lastTradePrice().has_value());
+    REQUIRE(book.invariantViolation() == "");
+}
+
+TEST_CASE("OrderBook brief case 2: a buy at or above the best ask matches and decrements "
+          "the resting order",
+          "[order_book]") {
+    // The buy is smaller than the resting ask, so the ask stays with 6 left, at the
+    // front of its level, and the trade is at the ask's price either way.
+    for (const Price buy_price : {Price{100}, Price{103}}) {
+        CAPTURE(buy_price);
+        OrderBook book(kOpening);
+        submitOk(book, limit(1, kA, Side::Sell, 100, 10));
+        submitOk(book, limit(2, kC, Side::Sell, 100, 5));
+
+        const SubmitResult r = book.submit(limit(3, kB, Side::Buy, buy_price, 4));
+
+        REQUIRE(r == result({trade(1, kA, 3, kB, Side::Buy, 100, 4, 6)}, {}, 0));
+        REQUIRE(book.orders(Side::Sell) ==
+                std::vector<RestingOrder>{rest(1, kA, Side::Sell, 100, 6),
+                                          rest(2, kC, Side::Sell, 100, 5)});
+        REQUIRE(book.depth(Side::Sell, 1) == std::vector<LevelSummary>{{100, 11, 2}});
+        REQUIRE(book.orders(Side::Buy).empty());
+        REQUIRE(book.invariantViolation() == "");
+    }
+}
+
+TEST_CASE("OrderBook brief case 4: cancel removes the right order and leaves the others at "
+          "the same price in place",
+          "[order_book]") {
+    OrderBook book(kOpening);
+    submitOk(book, limit(1, kA, Side::Sell, 100, 5));
+    submitOk(book, limit(2, kB, Side::Sell, 100, 7));
+    submitOk(book, limit(3, kC, Side::Sell, 100, 9));
+
+    REQUIRE(book.cancel(oid(2)) == std::optional<Qty>(7));
+    REQUIRE(book.orders(Side::Sell) ==
+            std::vector<RestingOrder>{rest(1, kA, Side::Sell, 100, 5),
+                                      rest(3, kC, Side::Sell, 100, 9)});
+    REQUIRE(book.depth(Side::Sell, 1) == std::vector<LevelSummary>{{100, 14, 2}});
+    REQUIRE(book.invariantViolation() == "");
+
+    // The survivors keep their time priority: a buy for 6 meets order 1, then order 3.
+    const SubmitResult r = book.submit(limit(4, kB, Side::Buy, 100, 6));
+    REQUIRE(r == result({trade(1, kA, 4, kB, Side::Buy, 100, 5, 0),
+                         trade(3, kC, 4, kB, Side::Buy, 100, 1, 8)},
+                        {}, 0));
+    REQUIRE(book.invariantViolation() == "");
+}

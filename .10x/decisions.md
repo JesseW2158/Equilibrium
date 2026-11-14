@@ -177,3 +177,10 @@ Started: 2026-11-11
 - **Trade-offs accepted:** The slow cases take 30 to 64 s on MSVC Debug locally. "The four cases in the brief" (spec 7) cannot be traced; raised with the user.
 - **Impacts:** Phase 1 gate; Phase 2 engine asserts (in `handoff.md`).
 
+### 2026-11-13 — User: the four order-book cases from the brief
+- **Decision:** Spec section 7 (Phase 1) now names the brief's four cases: a buy below the best ask rests without matching; a buy at or above the best ask matches and decrements the resting order; an order larger than the best level walks to the next level; cancel removes the right order without disturbing others at the same price. Each has a named unit test.
+- **Why:** The brief was deleted, so the spec line could not be traced (Phase 1 exit review, note 6).
+- **Alternatives considered:** Dropping the line from the spec.
+- **Trade-offs accepted:** Three of the tests were written after the code; mutants (a) and (b) show they can fail.
+- **Impacts:** Spec section 7, `tests/core/test_order_book.cpp`.
+

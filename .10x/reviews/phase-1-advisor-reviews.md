@@ -55,7 +55,7 @@ Non-blocking notes and what was done:
 | 3 | `decisions.md` had a cp1252 dash (invalid UTF-8) | Fixed; cause was a Python edit without `encoding=` |
 | 4 | STP2 and STP3 section titles in `test_reference_book.cpp` were wrong | Renamed |
 | 5 | "Minimums written before the first run" cannot be shown from history | From Phase 2, commit each threshold before the run that tests it (handoff) |
-| 6 | "The four cases in the brief" untraceable | Stated in the walkthrough |
+| 6 | "The four cases in the brief" untraceable | Named by the user at the gate; spec line amended; three named unit tests added |
 | 7 | Comments for `pick()` (non-uniform draw, why buckets) and `finish()` (cross-check, not a new property) | Added |
 | 8 | Generator never makes two fields invalid at once, nor a negative quantity | Comment: covered by hand tests only |
 | 9 | CTest label for the slow cases | `LABELS slow` added |

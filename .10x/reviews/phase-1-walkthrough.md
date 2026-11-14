@@ -1,6 +1,6 @@
 # Phase 1 walkthrough — Order book
 
-**Branch:** `phase-1-order-book` · **Status:** advisor approved (exit review), CI green, awaiting the user's approval
+**Branch:** `phase-1-order-book` · **Status:** advisor approved (exit review), CI green, approved by the user 2026-11-13
 **Spec:** sections 4.1, 4.2 and 7 (Phase 1) · **ADR:** ADR-001 (amended 2026-11-13)
 **Advisor reviews:** `.10x/reviews/phase-1-advisor-reviews.md`
 
@@ -22,7 +22,7 @@ against an independently written naive book.
 | `bestExcluding` | `order_book.cpp:93-103` |
 | `referencePrice` | `order_book.cpp:269-281` |
 | Invariant check | `order_book.cpp:303-327`, per side `:132-178` |
-| Unit tests (34) | `tests/core/test_order_book.cpp`; STP cases `:744-837` |
+| Unit tests (37) | `tests/core/test_order_book.cpp`; STP cases `:744-837`; the brief's four cases `:159` and the end of the file |
 | Naive reference book | `tests/core/reference_book.{hpp,cpp}` — one flat vector, linear scans |
 | Fuzz harness | `tests/core/book_fuzz.{hpp,cpp}` — generator, comparison `compareSnapshots` `:248`, property checks `checkSnapshot` `:780`, coverage minimums `defaultTierMinimums` `:185` |
 | Harness self-tests | `tests/core/test_reference_book.cpp:351-421` |
@@ -67,7 +67,7 @@ against an independently written naive book.
 
 All numbers were run by the orchestrator, not taken from a driver's report.
 
-**Build and tests.** 141/141 CTest tests on MinGW g++ 13.2 (Debug) and MSVC (Debug).
+**Build and tests.** 144/144 CTest tests (141 before the three brief-case tests were added at the gate) on MinGW g++ 13.2 (Debug) and MSVC (Debug).
 CI run 43528021696 is green on all five jobs: Linux GCC, Linux Clang with ASan and
 UBSan, Windows MSVC, Python 3.12 and 3.14. The Clang job is the only run that can see
 iterator misuse.
@@ -138,11 +138,13 @@ step in debug builds.
   loop) instead of shrinking the tier. The advisor agreed.
 - **Encoding slip.** One of my edit scripts wrote a cp1252 dash into `decisions.md`.
   The advisor spotted it and it is fixed. Edit scripts now pass `encoding="utf-8"`.
-- **"The four cases in the brief."** Spec section 7 lists them as Phase 1 tests, but the
-  brief was deleted and the spec never names them. I cannot trace them. Every behaviour
-  listed in spec 4.2 and in section 7 itself is covered (advisor's table, exit review
-  Q5). If you remember the four, I will check them; otherwise the spec line should be
-  amended.
+- **"The four cases in the brief."** Spec section 7 listed them, but the brief was
+  deleted and the spec never named them. At the gate the user named them, and the spec
+  line now lists them. Case 3 (walk to the next level) was already a unit test
+  (`test_order_book.cpp:159`). Cases 1, 2 and 4 were covered only in pieces or by the
+  fuzz test, so each now has its own named unit test at the end of `test_order_book.cpp`.
+  These were written after the code. Instead of being seen to fail first, they were
+  checked against mutants (a) and (b), which break cases 2 and 4.
 - **"Blind" is not fully independent.** Both drivers are the same model reading the
   same header, so a shared misreading is possible. Mitigations: six self-trade
   expectations fixed by me from the header before either book existed, two advisor
