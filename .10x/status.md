@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 2 — Generator, ledger, engine: next, on branch `phase-2-engine` (Phase 1 approved and merged 2026-11-13)
+**Current Phase:** Phase 2 — Generator, ledger, engine: in progress on branch `phase-2-engine` (Phase 1 approved and merged 2026-11-13)
 **Last Updated:** 2026-11-13 by orchestrator (Opus)
 **Health:** On Track
 
@@ -37,6 +37,22 @@
 - [x] User named the brief's four cases; spec 7 amended, three named unit tests added (144/144 gcc and MSVC)
 - [x] User approved Phase 1 (2026-11-13); merged into `master`
 
+### Phase 2 (in progress)
+- [x] Headers drafted (2d9944d); advisor header review (Fable): CHANGES REQUIRED, 4 blocking; header items applied (4dca242); record `.10x/reviews/phase-2-advisor-reviews.md`
+- [x] ADR-002 wording amendment, spec revision 2.2 (4.3 wording); ADR-006 note reserving sanity seeds 50,000-50,999 (6d7cccd)
+- [x] Sanity thresholds fixed and committed alone before any run (a58238d): `.10x/sanity/phase-2-thresholds.md`
+- [x] T7 Python `metrics.py`, 55 tests (b3182de); verified 56 passed, ruff clean
+- [ ] T1 config table refactor + `seats` (driver dispatched)
+- [ ] T2 MarketGenerator, FundamentalOracle, NoiseFlow
+- [ ] T3 Ledger (checked arithmetic)
+- [ ] T4 BookView, FixedSpreadMaker
+- [ ] T5 SimulationEngine, makeSeats, SummaryAccumulator (incl. ledger-overflow halt test)
+- [ ] T6 Dependency guard allowlist + agents/ oracle and seed-token rules (advisor item 4)
+- [ ] T8 Runner: --seed/--seeds/--steps/--out/--log; market/agents/trades CSV; run_meta.json
+- [ ] T9 Release preset + CI job; core-only build option; Emscripten smoke job under Node
+- [ ] T10 Sanity: configs committed, exploration on seeds 1-999, attempt 1 on 50,000-50,099
+- [ ] Advisor exit review, walkthrough, user gate
+
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
 - [x] User approved Phase 0 (2026-11-13); `phase-0-setup` merged into `master`
@@ -44,7 +60,7 @@
 ### Pending
 - [x] Phase 0 — Skeleton and workflow (approved 2026-11-13)
 - [x] Phase 1 — Order book (approved 2026-11-13)
-- [ ] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger (next session, branch `phase-2-engine`)
+- [ ] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger (in progress, branch `phase-2-engine`)
 - [ ] Phase 3 — Informed and institutional traders
 - [ ] Phase 4a — Competing fixed-spread makers
 - [ ] Phase 4b — Competitive dealer model
