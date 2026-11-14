@@ -191,3 +191,24 @@ Started: 2026-11-11
 - **Trade-offs accepted:** None.
 - **Impacts:** Phase 2 begins from `phase-2-engine`.
 
+### 2026-11-13 — Orchestrator + Advisor: Phase 2 interfaces
+- **Decision:** Phase 2 headers as reviewed (record: `.10x/reviews/phase-2-advisor-reviews.md`). `Config::seats` is a vector of `SeatConfig = std::variant<...>`; the vector index is the seat's identity (AgentId = index + 1), so a seat swap keeps ids, maker count and both shuffles in step. The engine builds its seats itself from `makeSeats(config, oracle)`, or from a test factory given the oracle, so Phase 3's informed traders need no constructor change. Agents see a non-copyable `BookView` (own orders in ascending id; tape since the start of the previous step, with `seq`); `Fill` carries the tape `seq`. Sinks get `TradeRecord`s with both agent ids. The engine's tables sit behind a pimpl. After a ledger overflow only status, step count, stats and the ledger are meaningful.
+- **Why:** Advisor items 5-10, 13. The pimpl lets drivers change engine tables without a header change.
+- **Alternatives considered:** One list per agent type in the config (seat identity shifts on a swap); seats passed in already built (the oracle would not exist yet).
+- **Trade-offs accepted:** `std::function` factory; one indirection for engine state.
+- **Impacts:** Phase 3 (oracle construction; per-seat streams keyed by seat index), Phase 4 (seat swap, markouts).
+
+### 2026-11-13 — Orchestrator + Advisor: no agent ever receives a seed
+- **Decision:** An agent is built from its own `*Config` and, if it draws randomness, an `Rng` moved in. Only `makeSeats` (outside `agents/`) turns a seed into a stream. The dependency guard fails on `forStream`, `deriveSeed`, `Stream::`, `RunConfig` and `run.seed` in any file under `agents/`.
+- **Why:** Advisor blocking item 4: with the master seed, `Rng::forStream(seed, Stream::Fundamental)` replays the whole fundamental path, bypassing `FundamentalOracle`. An include-only guard would not see it.
+- **Alternatives considered:** Review only.
+- **Trade-offs accepted:** A token blocklist inside an include allowlist.
+- **Impacts:** Dependency guard, every agent constructor.
+
+### 2026-11-13 — Orchestrator + Advisor: sanity seeds reserved; Phase 2 thresholds fixed
+- **Decision:** Seeds 50,000-50,999 reserved for sanity confirmations, one fresh block of 100 per attempt (ADR-006 note). Phase 2 thresholds fixed in `.10x/sanity/phase-2-thresholds.md` before any run: stationarity of spread and depth (CI of the log ratio inside ±0.05) in a noise-only and a one-maker config; the maker's PnL split into spread and inventory components; MK1 (total PnL > 0) reported but not gating, MK1b (spread component > 0), MK2 and MK3 (inventory drift at most a quarter of spread income) gating, decided in advance.
+- **Why:** Advisor blocking items 1-3. A re-tune after a failure must not turn the confirmation seeds into tuning seeds; MK1 can fail on the variance of an uncontrolled inventory alone, and pointing at the spread component afterwards would be a post-hoc rescue.
+- **Alternatives considered:** Correlation of inventory with the next price change as MK3 (kept as a reported statistic: no PnL meaning, undefined for constant inventory); ±0.10 bands.
+- **Trade-offs accepted:** The spec's "mean PnL positive" is reported, not gated.
+- **Impacts:** Phase 2 gate; later phases' sanity checks take the next free block.
+
