@@ -184,3 +184,10 @@ Started: 2026-11-11
 - **Trade-offs accepted:** Three of the tests were written after the code; mutants (a) and (b) show they can fail.
 - **Impacts:** Spec section 7, `tests/core/test_order_book.cpp`.
 
+### 2026-11-13 — User: Phase 1 approved
+- **Decision:** Phase 1 approved ("Looks good") and merged into `master`. Phase 2 starts in a new session, per the one-phase-per-session rule.
+- **Why:** Gate passed: advisor approval, CI green on all jobs, walkthrough reviewed; the four brief cases named and tested.
+- **Alternatives considered:** None.
+- **Trade-offs accepted:** None.
+- **Impacts:** Phase 2 begins from `phase-2-engine`.
+

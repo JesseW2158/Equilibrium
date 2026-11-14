@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 1 — Order book: at the gate, awaiting the user's approval (branch `phase-1-order-book`)
+**Current Phase:** Phase 2 — Generator, ledger, engine: next, on branch `phase-2-engine` (Phase 1 approved and merged 2026-11-13)
 **Last Updated:** 2026-11-13 by orchestrator (Opus)
 **Health:** On Track
 
@@ -23,7 +23,7 @@
 - [x] T7: tests no longer pin defaults; golden vectors for portable samplers; guard and harness hardening; `-Wsign-conversion`; CI timeouts (d45cce6). 96/96 locally (g++, MSVC, CMake 3.29); CI green on all 5 jobs (run 43375151859)
 - [x] Walkthrough `.10x/reviews/phase-0-walkthrough.md`
 
-### Phase 1 (at the gate, 2026-11-13)
+### Phase 1 (approved 2026-11-13)
 - [x] Headers `types.hpp`, `order_book.hpp` drafted (3f46211)
 - [x] Advisor header review: CHANGES REQUIRED (2 blocking, documentation only), all applied; ADR-001 amended for the id index (21f87a6)
 - [x] Guard self-tests for the `nlohmann/` prefix and `random_device` (e0d74bd)
@@ -34,7 +34,8 @@
 - [x] Advisor exit review: APPROVE, no blocking items; non-blocking notes applied (record: `.10x/reviews/phase-1-advisor-reviews.md`)
 - [x] Five mutants of the real book run locally and reverted: four caught at seed 1 within 15 ops; one (empty level left behind) hangs and is caught only by the timeout
 - [x] Walkthrough `.10x/reviews/phase-1-walkthrough.md`
-- [ ] User approval, then merge into `master`
+- [x] User named the brief's four cases; spec 7 amended, three named unit tests added (144/144 gcc and MSVC)
+- [x] User approved Phase 1 (2026-11-13); merged into `master`
 
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
@@ -42,8 +43,8 @@
 
 ### Pending
 - [x] Phase 0 — Skeleton and workflow (approved 2026-11-13)
-- [ ] Phase 1 — Order book (at the gate)
-- [ ] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger
+- [x] Phase 1 — Order book (approved 2026-11-13)
+- [ ] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger (next session, branch `phase-2-engine`)
 - [ ] Phase 3 — Informed and institutional traders
 - [ ] Phase 4a — Competing fixed-spread makers
 - [ ] Phase 4b — Competitive dealer model

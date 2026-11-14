@@ -4,13 +4,12 @@
 
 ## From: Orchestrator (Opus), Phase 1 session → To: Orchestrator, Phase 2 session
 **Date:** 2026-11-13
-**Phase:** 1 (order book) at the gate. Advisor exit review APPROVE; CI green; walkthrough written. Waiting for the user's approval.
+**Phase:** 1 (order book) approved by the user 2026-11-13 and merged into `master`. Next session: Phase 2 on branch `phase-2-engine`.
 
 ### State
 - Branch `phase-1-order-book`, pushed. Walkthrough: `.10x/reviews/phase-1-walkthrough.md`. Advisor review record: `.10x/reviews/phase-1-advisor-reviews.md`.
-- If the user approves: merge `phase-1-order-book` into `master` (no fast-forward, as Phase 0), push, create `phase-2-engine` from `master`, push, record the approval in `decisions.md` and `status.md`. Phase 2 then starts in a new session.
-- If the user has not answered: do nothing beyond answering questions about Phase 1.
-- Open question for the user: spec section 7 lists "the four cases in the brief" as Phase 1 tests, but the brief is deleted and the spec never names them. Either the user names them or the spec line is amended (needs approval).
+- Done: Phase 1 merged into `master` and pushed; branch `phase-2-engine` created from the merged `master` and pushed. Start there.
+- The brief's four order-book cases were named by the user and are now in spec section 7 and in `test_order_book.cpp`.
 
 ### How Phase 2 should start (spec section 7, Phase 2)
 1. Headers first (`MarketGenerator`, `FundamentalOracle`, noise flow, `Ledger`, `Agent`, `BookView`, `FixedSpreadMaker`, `SimulationEngine`, `StepSink`), plus the ADR-002 wording fixes below. Advisor header review (call point 1).
