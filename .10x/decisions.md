@@ -162,3 +162,32 @@ Started: 2026-11-11
 - **Alternatives considered:** Starting Phase 1 in the same session (declined: context size).
 - **Trade-offs accepted:** None.
 - **Impacts:** Phase 1 begins from `phase-1-order-book`.
+
+### 2026-11-13 — Orchestrator + Advisor: Phase 1 order book interface
+- **Decision:** `types.hpp` and `order_book.hpp` as reviewed. `submit()` returns status, trades (each with the resting order's remaining quantity), the ids cancelled by self-trade prevention, and the quantity left resting. Invalid orders are rejected with a status, checked in a fixed order (quantity, price, duplicate id). Market orders ignore their price. No post-only flag in the book. The id index holds only the list iterator (ADR-001 amended).
+- **Why:** The engine must keep ledger, ownership and lifetime tables exact from the result alone. A fixed check order lets the reference matcher be written blind from the header. Post-only in the book would be a fourth path to fuzz and would turn a maker pricing bug into a silently missing quote; passivity is enforced in the maker (ADR-007) and, from Phase 2, asserted by the engine.
+- **Alternatives considered:** Preconditions instead of reject statuses; rejecting Market orders with a nonzero price; storing the map iterator (variant or one comparator type).
+- **Trade-offs accepted:** Cancel is O(log L) instead of O(1) for the level erase.
+- **Impacts:** Phase 2 engine and `BookView` (wraps the book, never forwards `orders()`, `find()` or a free-argument `bestExcluding`).
+
+### 2026-11-13 — Advisor: Phase 1 exit review approved
+- **Decision:** Phase 1 diff approved with no blocking items. Non-blocking notes applied: five mutants of the real book run locally and recorded (four caught at seed 1; an empty level left behind hangs and is caught only by the timeout); STP test titles corrected; harness comments; `slow` CTest label; review texts stored in `.10x/reviews/`.
+- **Why:** Spec section 5, call point 2.
+- **Alternatives considered:** Shrinking the fuzz tier to fit the 120 s CTest timeout (rejected: weakens the test; the two slow cases get 600 s instead).
+- **Trade-offs accepted:** The slow cases take 30 to 64 s on MSVC Debug locally. "The four cases in the brief" (spec 7) cannot be traced; raised with the user.
+- **Impacts:** Phase 1 gate; Phase 2 engine asserts (in `handoff.md`).
+
+### 2026-11-13 — User: the four order-book cases from the brief
+- **Decision:** Spec section 7 (Phase 1) now names the brief's four cases: a buy below the best ask rests without matching; a buy at or above the best ask matches and decrements the resting order; an order larger than the best level walks to the next level; cancel removes the right order without disturbing others at the same price. Each has a named unit test.
+- **Why:** The brief was deleted, so the spec line could not be traced (Phase 1 exit review, note 6).
+- **Alternatives considered:** Dropping the line from the spec.
+- **Trade-offs accepted:** Three of the tests were written after the code; mutants (a) and (b) show they can fail.
+- **Impacts:** Spec section 7, `tests/core/test_order_book.cpp`.
+
+### 2026-11-13 — User: Phase 1 approved
+- **Decision:** Phase 1 approved ("Looks good") and merged into `master`. Phase 2 starts in a new session, per the one-phase-per-session rule.
+- **Why:** Gate passed: advisor approval, CI green on all jobs, walkthrough reviewed; the four brief cases named and tested.
+- **Alternatives considered:** None.
+- **Trade-offs accepted:** None.
+- **Impacts:** Phase 2 begins from `phase-2-engine`.
+

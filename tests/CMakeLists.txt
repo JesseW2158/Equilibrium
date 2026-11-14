@@ -4,6 +4,11 @@ include(Catch)  # from Catch2's extras dir, see cmake/dependencies.cmake
 add_executable(equilibrium_tests
     core/test_rng.cpp
     core/test_config.cpp
+    core/test_order_book.cpp
+    core/reference_book.cpp
+    core/book_fuzz.cpp
+    core/test_reference_book.cpp
+    core/test_order_book_differential.cpp
     io/test_config_json.cpp
     apps/test_cli.cpp
 )
@@ -14,7 +19,13 @@ target_link_libraries(equilibrium_tests PRIVATE
     runner_cli
     equilibrium_warnings
 )
-catch_discover_tests(equilibrium_tests)
+# Two registrations that partition the test cases. Cases tagged [slow] run a full fuzz
+# tier (about 3x10^5 operations, each followed by a full comparison of two books); they
+# take about 10 s on gcc Debug and 30 s on MSVC Debug locally, and CI runners are
+# slower, so they get a longer timeout than the preset's 120 s. Hidden cases ([.long])
+# match neither spec and are run by hand. `ctest -LE slow` skips the slow cases.
+catch_discover_tests(equilibrium_tests TEST_SPEC "~[slow]")
+catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600 LABELS slow)
 
 # Expected number of Catch2 test cases (TEST_CASE) in equilibrium_tests. Update it
 # whenever a test case is added or removed. The test below fails when the binary
@@ -22,7 +33,9 @@ catch_discover_tests(equilibrium_tests)
 # or a test case lost in a merge, cannot go unnoticed. The count is of the binary's
 # own --list-tests, not of CTest's registrations; both come from the same list
 # (catch_discover_tests asks the binary), so they agree.
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 74)
+# Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
+# 121 TEST_CASEs in the sources, one of them hidden.
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 120)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
@@ -148,6 +161,11 @@ equilibrium_add_guard_selftest(NAME core_dependency_guard_selftest
     DIR dep_guard_bad
     VIOLATION [=[bad_include\.hpp:5: forbidden #include <iostream>]=])
 
+# Hard rule 2: an include matched by a forbidden prefix (the JSON library).
+equilibrium_add_guard_selftest(NAME core_dependency_guard_prefix_selftest
+    DIR dep_guard_bad
+    VIOLATION [=[bad_prefix\.hpp:5: forbidden #include <nlohmann/json\.hpp>]=])
+
 # Hard rule 5: a std:: distribution used in code (line 8), and std::shuffle after a
 # closed block comment on the same line (line 15).
 equilibrium_add_guard_selftest(NAME core_dependency_guard_tokens_selftest
@@ -165,7 +183,8 @@ foreach(entry IN ITEMS
         "10|std::sample|sample"
         "11|std::rand|rand"
         "12|std::srand|srand"
-        "13|default_random_engine|default_random_engine")
+        "13|default_random_engine|default_random_engine"
+        "14|random_device|random_device")
     string(REPLACE "|" ";" parts "${entry}")
     list(GET parts 0 line)
     list(GET parts 1 token)

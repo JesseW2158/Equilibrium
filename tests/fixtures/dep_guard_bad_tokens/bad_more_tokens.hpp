@@ -11,4 +11,5 @@ inline void f() {
     std::rand();
     std::srand(1);
     std::default_random_engine e;
+    std::random_device rd;
 }

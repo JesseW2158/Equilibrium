@@ -253,7 +253,7 @@ The arc is one idea per phase: adverse selection (3), competition (4a), a model 
 ### Phase 1 — Order book
 
 - Headers first (`types.hpp`, `order_book.hpp`), advisor review, then implementation.
-- Tests: the four cases in the brief; priority across and within levels; partial fills; IOC remainder; market order into an empty book; cancel of an unknown id; cancel after a partial fill; self-trade prevention and the noise exemption; `bestExcluding`; book never crossed.
+- Tests: the four cases in the brief (named by the user on 2026-11-13: a buy below the best ask rests without matching; a buy at or above the best ask matches and decrements the resting order; an order larger than the best level walks to the next level; cancel removes the right order without disturbing others at the same price); priority across and within levels; partial fills; IOC remainder; market order into an empty book; cancel of an unknown id; cancel after a partial fill; self-trade prevention and the noise exemption; `bestExcluding`; book never crossed.
 - **Differential fuzz test:** a random order stream fed to the real book and to a deliberately naive O(n^2) reference matcher; trades must match exactly. This one test is worth more than the rest combined.
 
 ### Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger
