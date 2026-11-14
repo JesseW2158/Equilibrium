@@ -28,7 +28,7 @@
 ### Facts learned
 - The `advisor` agent type ran on `claude-fable-5-2` this session (it states its model ID on the first line when asked). Its first dispatch stalled (stream watchdog, 600 s); SendMessage resumed it with context intact.
 - `uv add numpy` took about 12 minutes on a cold cache.
-- No WSL. Local: MSVC via `scripts\msvc.cmd`, MinGW g++ 13.2, CMake 4.4 (and 3.29.2 at `C:\Strawberry\cin\cmake.exe`), Node (no Emscripten: the WASM job is CI-only).
+- No WSL. Local: MSVC via `scripts\msvc.cmd`, MinGW g++ 13.2, CMake 4.4 (and 3.29.2 at `C:\Strawberry\c\bin\cmake.exe`), Node (no Emscripten: the WASM job is CI-only).
 - Python edit scripts must use `encoding="utf-8"`; drivers' Python edits have introduced CRLF before.
 
 ### Confirm with the user before doing
