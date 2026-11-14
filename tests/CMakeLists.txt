@@ -11,9 +11,12 @@ add_executable(equilibrium_tests
     core/book_fuzz.cpp
     core/test_reference_book.cpp
     core/test_order_book_differential.cpp
+    core/test_ledger.cpp
     io/test_config_json.cpp
     apps/test_cli.cpp
 )
+# The core's private headers (core/src/*_detail.hpp), for tests of internal arithmetic.
+target_include_directories(equilibrium_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/src")
 target_link_libraries(equilibrium_tests PRIVATE
     Catch2::Catch2WithMain
     equilibrium_core
@@ -39,8 +42,8 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # own --list-tests, not of CTest's registrations; both come from the same list
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
-# 169 TEST_CASEs in the sources, one of them hidden.
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 168)
+# 186 TEST_CASEs in the sources, one of them hidden.
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 185)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
