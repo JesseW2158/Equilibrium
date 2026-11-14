@@ -109,8 +109,11 @@ public:
     //      then the incoming agent's onFill are called (none for the noise account).
     //   6. The sink, if any, receives the snapshot.
     // OrderIds are 1, 2, 3, ... in the order orders are passed to the book.
-    // In debug builds, asserts invariantViolation().empty() at the end of the step
-    // and that no maker order trades or causes a self-trade cancel.
+    // In debug builds, asserts invariantViolation().empty() at the end of the step.
+    // A maker order that trades or causes a self-trade cancel is not asserted but
+    // counted in stats().maker_marketable (expected 0, checked by every simulation
+    // test and reported in run_meta.json), so that the counter itself can be tested
+    // in a debug build.
     // If the ledger reports an overflow, the engine stops at once (no snapshot for
     // that step, no further trade of that submit booked), and step() returns
     // LedgerOverflow from then on and does nothing. After the halt only status(),
