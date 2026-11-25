@@ -309,3 +309,10 @@ Started: 2026-11-11
 - **Alternatives considered:** Keeping MK1b/MK3 gating in every config; ANCHOR-F reported only.
 - **Trade-offs accepted:** No gated maker profitability property in the informed configs.
 - **Impacts:** Phase 3 gate and analysis module; later phases' thresholds files.
+
+### 2026-11-25 — Orchestrator: Phase 3 REPRO, plumbing smoke, exploration step 1 started
+- **Decision:** (1) REPRO passed: config M on seeds 1-10, `market.csv`, `agents.csv` and `trades.csv` byte-identical between 4f01469 and dccf2b8 (30/30 files). (2) Plumbing smoke of `phase3_sanity` on unused training seeds 90,001-90,002, all five configs: every gate check evaluable, integrity checks pass, explore path computes no maker number; no values were read. (3) Exploration step 1 of the procedure in `.10x/sanity/phase-3-thresholds.md`: config F (`configs/phase3_f.json`) at the current `config.hpp` defaults (informed entry 3.0, exit 1.0, cap 200, order_qty 20; institutional defaults) on seeds 401-500, evaluated with `phase3_sanity explore` at the commit that adds this entry.
+- **Why:** Thresholds file: REPRO before attempt 1; written exploration procedure.
+- **Alternatives considered:** None.
+- **Trade-offs accepted:** Seeds 90,001-90,002 used for plumbing only.
+- **Impacts:** Note for the reading of reported rows: in config A the maker's spread component S is 0 by construction (the informed order of 20 sweeps the maker's 10-share quote, leaving that side empty, so the end-of-step reference falls back to the fill price), so MK3 is unevaluable there. Both are reported only in A.
