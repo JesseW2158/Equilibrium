@@ -294,3 +294,11 @@ Started: 2026-11-11
 - **Alternatives considered:** None.
 - **Trade-offs accepted:** min_seeds = 100 reused from `phase2_sanity`; a window with zero mean depth makes that seed unevaluable for LH2.
 - **Impacts:** The result is appended below this entry.
+- **Result (2026-11-25):** NO MATERIAL DRIFT in all four cells; Phase 3 starts. Runner and analysis at 548f5cf, clean; config hashes N `ddae5bb8ce16831b`, M `276d14279d85d9b8`. The `apps/runner/cli.cpp` change since 9c43bb6 is the `--steps` help text only (9ef584f), no behaviour change. Prefix check: seed 301 N, the 10,000-step `market.csv` is byte-identical to the first 10,000 rows of the 50,000-step run. INT (CONS, MK4) pass in every seed; ST3-LH N 0.9956 (worst 0.9935), M 0.9999. Rates per 10,000 steps:
+  - LH1 spread: N 0.00029 [-0.00112, 0.00168]; M -0.00003 [-0.00072, 0.00066]. Both CIs also cover 0.
+  - LH2 depth: N -0.00039 [-0.00170, 0.00096]; M -0.00017 [-0.00113, 0.00079].
+  - LH3 halves (spread): N 0.0020 [-0.0019, 0.0061] / 0.0019 [-0.0022, 0.0059]; M 0.0006 [-0.0012, 0.0024] / 0.0004 [-0.0016, 0.0024]. No transient shows.
+  - LH4 (attempt-1 windows, fresh seeds): N 0.0093 [-0.0023, 0.0205]; M 0.0035 [-0.0017, 0.0086]. The attempt-1 shift does not replicate at the 5% level.
+  - Observed CI half-width of LH1 in N: 0.0014, as planned (0.0012-0.0015).
+  - Post hoc, exploratory only (not pre-registered): ST1's point estimate in N has been positive in three blocks (201-300, 50,000-50,099, 301-400), and LH5's first window (2,001-5,000) has the lowest pooled N spread (4.125 against about 4.15 for the rest). A small start-up effect before step 5,000 is consistent with this but not established; it is at most about 1% of the spread. Not acted on here.
+  - Report: `.10x/sanity/phase-2-st1-long-horizon-report.md`.

@@ -13,11 +13,7 @@
 - `EQUILIBRIUM_EXPECTED_TEST_CASES` = 255 (302 CTest tests). Python: 127 tests.
 
 ### First tasks for the Phase 3 session
-1. **Long-horizon ST1 diagnostic** (exit-review item 4), before any Phase 3 work.
-   - Exploration seeds only, from 1-999 (300 used so far).
-   - Commit the threshold first.
-   - Proposed design: 100 seeds, 50,000 steps, consecutive 3,000-step windows after burn-in, and the across-seed CI of the slope of ln(mean spread) against window index.
-   - Why: attempt 1's ST1 CI excluded 0 (N +0.014, M +0.005).
+1. **Long-horizon ST1 diagnostic: DONE 2026-11-25** on branch `phase-3-traders`: no material drift (decisions.md; report `.10x/sanity/phase-2-st1-long-horizon-report.md`). Exploration seeds 1-400 now used; next free exploration seeds start at 401 (401-500 were the pre-declared extension, now unused).
 2. **Phase 3 header review** with the advisor:
    - per-seat streams keyed by seat index (advisor item 11);
    - one lagged oracle per informed trader, with its lag fixed;
