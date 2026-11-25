@@ -1,7 +1,7 @@
 ---
 name: advisor
 description: Read-only reviewer for Equilibrium. Reviews headers, ADRs, diffs and suspicious results, and returns a verdict with a change list. Never edits.
-model: fable
+model: opus
 tools: Read, Glob, Grep
 ---
 

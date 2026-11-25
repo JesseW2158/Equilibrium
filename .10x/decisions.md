@@ -226,3 +226,30 @@ Started: 2026-11-11
 - **Trade-offs accepted:** None.
 - **Impacts:** The result is appended below this entry and reported in the Phase 2 walkthrough. A failed gate check sends the next attempt to seeds 50,100-50,199 after re-tuning on 1-999.
 - **Result (2026-11-24):** GATE PASS. Runner at 9c43bb6, clean; config hashes N `c4951cdfdc47231f`, M `6f0202a184f839bc`, as recorded above. CONS and MK4 pass in every seed of both configs. ST1 d: N 0.0141 [0.0049, 0.0238], M 0.0050 [0.0003, 0.0097]. ST2 d: N -0.0078 [-0.0188, 0.0034], M -0.0028 [-0.0108, 0.0053]. ST3: N 0.9952 (worst seed 0.9894), M 0.9999. ACT: mean maker fills 1,736. MK1 (not gated): 18,927 [17,470, 20,342]. MK1b S: 19,185 [19,005, 19,362]. MK2: 1.658 [1.532, 1.780] ticks per share, bound 2.5. MK3 I/S: -0.013 [-0.089, 0.059]. Full report: `.10x/sanity/phase-2-attempt-1-report.md`.
+
+### 2026-11-24 — User: advisor runs on Opus (Fable no longer available)
+- **Decision:** The Phase 2 exit review ran on `claude-opus-5-5`; the `advisor` agent type had fallen back from Fable. The user no longer has Fable access and approved using this review as the exit review. `.claude/agents/advisor.md` now says `model: opus`, so the advisor's model is stated and no longer falls back silently.
+- **Why:** The brief requires either the advisor on Fable or a stop. The orchestrator stopped, and the user decided.
+- **Alternatives considered:** Waiting for Fable, which is no longer possible.
+- **Trade-offs accepted:** The advisor and the orchestrator are now the same model, so the review is less independent. The advisor stays read-only and is briefed separately.
+- **Impacts:** All later advisor call points. Record: `.10x/reviews/phase-2-exit-review.md`.
+
+### 2026-11-24 — Orchestrator: Phase 2 exit diagnostics, expectations stated before computing
+- **Decision:** Compute diagnostics on the attempt-1 data (seeds 50,000-50,099, config M), for exit-review items 2 and 3. They have no gate role. Bootstrap as in `phase2_sanity.py`: percentile, 10,000 resamples, seed 20261113. Expectations, fixed before the computation:
+  - **D1, identity:** in all 100 seeds, |pnl_fund_T - pnl_mid_T - q_T (V_T - ref_T)| <= 1e-6 x max(1, |pnl_fund_T|).
+  - **D2, leak (terminal):** the 95% CI of mean q_T (V_T - V_0) covers 0.
+  - **D3, mark gap:** mean -q_T (ref_T - ref_0) is positive and close to pnl_fund - pnl_mid (about 19,000).
+  - **D4, leak (path):** per seed, the Pearson correlation of Δq_t with ΔV_t over steps 2-10,000. The 95% CI of the mean covers 0.
+  - **D5:** mean terminal pnl_fund, with its 95% CI (reported only).
+  - **D6, lag 2:** per seed, the correlation of q_{t-2} with Δref_t. The 95% CI of the mean covers 0.
+  - **D7:** per seed, the correlation of Δq_{t-1} with Δref_t. The 95% CI of the mean is above 0.
+- **Why:**
+  - pnl_fund ≈ 2 x pnl_mid looks too good (call point 4).
+  - The identity separates a leak (D2, D4) from the marking gap (D3).
+  - D6 and D7 test the proposed mechanism for the positive q_{t-1}-Δref correlation: the maker's own quote leaving and re-entering the end-of-step mid.
+- **Alternatives considered:** Explaining in prose only.
+- **Trade-offs accepted:** None.
+- **Impacts:**
+  - If D2 or D4 excludes 0: stop, and escalate to the advisor and the user.
+  - If D6 or D7 fails, the walkthrough calls the mechanism a hypothesis the data did not support.
+
