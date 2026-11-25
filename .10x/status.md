@@ -46,9 +46,9 @@
 - [x] T2 MarketGenerator, FundamentalOracle, NoiseFlow (f1bf6d2); bit-exact draw replay; gcc and MSVC 190/190 fast
 - [x] T3 Ledger, checked arithmetic, exact invariant sum (c151f2e); private header `core/src/ledger_detail.hpp` for tests; 207/207 fast
 - [ ] T4 BookView, FixedSpreadMaker (driver dispatched)
-- [ ] T5 SimulationEngine, makeSeats, SummaryAccumulator (incl. ledger-overflow halt test)
-- [ ] T6 Dependency guard allowlist + agents/ oracle and seed-token rules (advisor item 4)
-- [ ] T8 Runner: --seed/--seeds/--steps/--out/--log; market/agents/trades CSV; run_meta.json
+- [x] T5 SimulationEngine, makeSeats, 14 engine test cases incl. ledger-overflow halt (42878ad). gcc and MSVC 243/243. SummaryAccumulator moved to T8
+- [x] T6 Dependency guard allowlist + agents/ oracle and seed-token rules (advisor item 4). gcc and MSVC 258/258
+- [ ] T8 Runner: --seed/--seeds/--steps/--out/--log; market/agents/trades CSV; run_meta.json; SummaryAccumulator
 - [ ] T9 Release preset + CI job; core-only build option; Emscripten smoke job under Node
 - [ ] T10 Sanity: configs committed, exploration on seeds 1-999, attempt 1 on 50,000-50,099
 - [ ] Advisor exit review, walkthrough, user gate
