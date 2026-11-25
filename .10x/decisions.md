@@ -252,4 +252,24 @@ Started: 2026-11-11
 - **Impacts:**
   - If D2 or D4 excludes 0: stop, and escalate to the advisor and the user.
   - If D6 or D7 fails, the walkthrough calls the mechanism a hypothesis the data did not support.
+- **Result (2026-11-24):** No leak was found, but two of the stated explanations failed. Module `phase2_diagnostics.py`; report `.10x/sanity/phase-2-exit-diagnostics-report.md`.
+  - **D1:** all 100 seeds pass. Worst relative error 7e-14.
+  - **D2:** 15,251 [-2,341, 34,517]. Covers 0, as expected.
+  - **D4:** 0.0004 [-0.0013, 0.0022]. Covers 0, as expected.
+  - **D3:** 3,752 [2,010, 5,661]. It is positive, but NOT close to the gap of 19,003. The gap is D2 + D3, and most of it is D2.
+  - **D5:** pnl_fund 37,930 [19,899, 57,675].
+  - **D6:** 0.0042 [0.0025, 0.0060]. Does NOT cover 0.
+  - **D7:** -0.0266 [-0.0297, -0.0235]. NOT above 0; it is negative.
+  - **D0 (lag 1, for comparison):** 0.0034 [0.0017, 0.0052].
+- **Reading:**
+  - Neither leak test excludes 0, so the stop rule does not trigger.
+  - "pnl_fund ≈ 2 x pnl_mid" is mainly the zero-mean term q_T (V_T - V_0) being large in this block, not a systematic marking gap.
+    - The term is zero-mean because V is drawn from its own stream and no agent can see it.
+    - Post hoc, exploratory only, not pre-registered: five seeds account for 102% of the sum of D2, and the mean without them is -338. Its sd is 93,347.
+    - Across seeds: sd of q_T 254, sd of V_T - V_0 356, sd of ref_T - ref_0 42. corr(q_T, V_T - V_0) = 0.17 (n = 100, about 1.7 standard errors); corr(q_T, ref_T - ref_0) = -0.35.
+  - The quote-removal mechanism for the q-Δref correlation is not supported by the data, which contradict both of its predictions.
+    - The correlation is as large at lag 2 as at lag 1, which fits a level effect (inventory contrarian to the reference level) rather than a one-step artefact.
+    - Δq_{t-1} against Δref_t is negative.
+    - The cause is open. It is economically small: MK3 passes and the inventory component I is not significant.
+  - pnl_fund is not a performance number until Phase 3 ties ref to V.
 
