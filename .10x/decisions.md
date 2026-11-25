@@ -212,3 +212,16 @@ Started: 2026-11-11
 - **Trade-offs accepted:** The spec's "mean PnL positive" is reported, not gated.
 - **Impacts:** Phase 2 gate; later phases' sanity checks take the next free block.
 
+### 2026-11-24 — Orchestrator: noise lifetime default 20 -> 30 steps (Phase 2 exploration)
+- **Decision:** `NoiseConfig::lifetime_mean_steps` default changed from 20 to 30. All other market and noise defaults unchanged.
+- **Why:** Exploration before the first sanity attempt (target fixed in `.10x/sanity/phase-2-thresholds.md`: ST1-ST3 and trades per step >= 0.2 in config N). At the old defaults, seeds 1-100, config N failed ST3: both sides present in 0.9823 of steps 1,001-10,000 (pooled), threshold 0.99; seeds 101-200 gave 0.9828. ST1, ST2, trades per step and config M passed. One-at-a-time grid on seeds 101-200, config N, ST3 pooled (worst seed): lifetime 30 0.9957 (0.9921); lifetime 40 0.9989 (0.9953); arrival rate 3 0.9956 (0.9919); p_market 0.2 0.9991 (0.9973). All passed ST1, ST2 and trades per step. Lifetime 30 is the smallest single change that passes with a margin several times the block-to-block variation seen at the old default (0.0005). Confirmed on seeds 201-300, both configs: every exploration check passes (N: ST3 0.9954, worst 0.9917; ST1 CI [-0.004, 0.017]; ST2 [-0.016, 0.005]; trades per step 1.10).
+- **Alternatives considered:** Lifetime 40, arrival rate 3, p_market 0.2 (all pass; larger changes to the flow or, for p_market, fewer trades).
+- **Trade-offs accepted:** Deeper noise book (about 139 shares per side in config N instead of 94). No maker number was computed or looked at in exploration (the `explore` mode cannot compute one).
+- **Impacts:** `config.hpp` default; the Phase 2 configs. Tests set the lifetime explicitly and do not depend on the default.
+
+### 2026-11-24 — Orchestrator: Phase 2 sanity attempt 1 recorded before the run
+- **Decision:** Attempt 1 runs `configs/phase2_noise_only.json` (N) and `configs/phase2_one_maker.json` (M) on seeds 50,000-50,099, 10,000 steps, `--log full`, with the `gcc-release` runner built from the commit that adds this entry and the configs, and is evaluated with `phase2_sanity gate` (2fc5b09) against `.10x/sanity/phase-2-thresholds.md` (a58238d). Expected config hashes (seed zeroed): N `c4951cdfdc47231f`, M `6f0202a184f839bc` (from the confirmation run; the gate run must report the same).
+- **Why:** Thresholds rule: every attempt recorded with its config hashes and commit; a failure is reported as it is.
+- **Alternatives considered:** None.
+- **Trade-offs accepted:** None.
+- **Impacts:** The result is appended below this entry and reported in the Phase 2 walkthrough. A failed gate check sends the next attempt to seeds 50,100-50,199 after re-tuning on 1-999.

@@ -46,7 +46,9 @@ struct NoiseConfig {
     double size_log_sigma = 0.5;       // log-size scale; [0, 2]
     std::int64_t max_order_qty = 1'000;  // size is clamped to [1, max_order_qty];
                                          // [1, 100'000]
-    double lifetime_mean_steps = 20.0; // Exp mean of limit-order lifetime; [1, 1'000'000]
+    double lifetime_mean_steps = 30.0; // Exp mean of limit-order lifetime; [1, 1'000'000].
+                                       // 30, not 20: Phase 2 exploration, seeds 1-300
+                                       // (decisions.md, 2026-11-24)
 
     bool operator==(const NoiseConfig&) const = default;
 };
