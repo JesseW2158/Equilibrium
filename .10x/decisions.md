@@ -287,3 +287,10 @@ Started: 2026-11-11
 - **Alternatives considered:** Re-running ST1 at 10,000 steps on fresh seeds only (kept as LH4, reported); a gate on the full horizon of the Phase 8 demo (not testable).
 - **Trade-offs accepted:** The result covers 50,000 steps only.
 - **Impacts:** Phase 3 start. The analysis code and its commit are recorded in a second entry before the run.
+
+### 2026-11-25 — Orchestrator: ST1-LH run recorded before the run
+- **Decision:** The ST1-LH diagnostic runs with the analysis module `python/src/equilibrium_analysis/phase2_long_horizon.py` (31 tests) and the `gcc-release` runner, both at the commit that adds this entry. Spec: `.10x/sanity/phase-2-st1-long-horizon.md` (c2428d5, plus one wording clarification in this commit, made before any run: an ST3-LH failure stops a cell from reading "no material drift" but never turns "material drift" into "inconclusive"). Effective configs: `configs/phase2_noise_only.json` and `configs/phase2_one_maker.json` with `run.steps` = 50,000 (`--steps 50000`), seeds 301-400, `--log full`. `git diff 9c43bb6 -- core/ io/ apps/`: non-empty: apps/runner/cli.cpp | 3 ++-;  1 file changed, 2 insertions(+), 1 deletion(-). Prefix check: seed 301, config N, also run at 10,000 steps.
+- **Why:** Advisor change 4: the windowing and the fit are fixed in tested code before the data exist.
+- **Alternatives considered:** None.
+- **Trade-offs accepted:** min_seeds = 100 reused from `phase2_sanity`; a window with zero mean depth makes that seed unevaluable for LH2.
+- **Impacts:** The result is appended below this entry.

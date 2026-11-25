@@ -68,7 +68,7 @@ Bootstrap of the mean over seeds: percentile, 10,000 resamples of seed indices, 
 | LH4 | ST1's `d` on these seeds (windows 1,001-4,000 and 7,001-10,000 of the same runs) | reported: does the attempt-1 shift replicate on fresh seeds |
 | LH5 | pooled mean spread and depth per window (16 values per config) | reported |
 | INT | CONS and MK4 as in `phase-2-thresholds.md` | must pass in every seed; a failure means a bug, the run is invalid, the bug is fixed and recorded, and the run is repeated on the same seeds 301-400 |
-| ST3-LH | ST3 over 2,001-50,000 (pooled >= 0.99, every seed >= 0.95), per config | reported; an ST3 failure caps that config's reading at inconclusive and is never grounds to discard the run |
+| ST3-LH | ST3 over 2,001-50,000 (pooled >= 0.99, every seed >= 0.95), per config | reported; an ST3 failure caps that config's cells at inconclusive (a cell that reads material drift stays material drift; an ST3 failure only prevents "no material drift") and is never grounds to discard the run |
 
 A seed with a window that has no step with both sides present makes LH1 unevaluable in that
 config. It is never dropped or imputed: LH1 in that config reads inconclusive, and the count is
