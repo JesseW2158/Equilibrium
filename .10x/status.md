@@ -45,11 +45,12 @@
 - [x] T1 config table refactor + `seats` (94d9d59); gcc 168/168, MSVC fast green; CI green on all 5 jobs
 - [x] T2 MarketGenerator, FundamentalOracle, NoiseFlow (f1bf6d2); bit-exact draw replay; gcc and MSVC 190/190 fast
 - [x] T3 Ledger, checked arithmetic, exact invariant sum (c151f2e); private header `core/src/ledger_detail.hpp` for tests; 207/207 fast
-- [ ] T4 BookView, FixedSpreadMaker (driver dispatched)
+- [x] T4 BookView, FixedSpreadMaker, 20,000-book property test (c043ef2); 227/227
 - [x] T5 SimulationEngine, makeSeats, 14 engine test cases incl. ledger-overflow halt (42878ad). gcc and MSVC 243/243. SummaryAccumulator moved to T8
 - [x] T6 Dependency guard allowlist + agents/ oracle and seed-token rules (advisor item 4). gcc and MSVC 258/258
-- [ ] T8 Runner: --seed/--seeds/--steps/--out/--log; market/agents/trades CSV; run_meta.json; SummaryAccumulator
-- [ ] T9 Release preset + CI job; core-only build option; Emscripten smoke job under Node
+- [x] T8a SummaryAccumulator (101dfe8); 264/264. CI green on all 5 jobs incl. ASan+UBSan (run 45544463690, covers T5-T8a)
+- [x] T8b Runner run mode: --seed/--seeds/--steps/--out/--log; market/agents/trades CSV, summary.csv, run_meta.json with config hash and build-time git commit (67a2843); gcc, gcc-release, MSVC 301/301
+- [x] T9 gcc-release preset + CI job; EQUILIBRIUM_CORE_ONLY; core_smoke under Node in the WebAssembly CI job, emsdk 3.1.74 (99829aa). CI run 45546249078 green on all 7 jobs; under Node the smoke run gave 2,011 trades, as native g++ does for the same seed
 - [ ] T10 Sanity: configs committed, exploration on seeds 1-999, attempt 1 on 50,000-50,099
 - [ ] Advisor exit review, walkthrough, user gate
 

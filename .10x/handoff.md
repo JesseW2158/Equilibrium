@@ -3,13 +3,19 @@
 > Each session overwrites "Current Handoff". Earlier handoffs are kept in the History section.
 
 ## From: Orchestrator (Opus), Phase 2 session (in progress) → To: next orchestrator session
-**Date:** 2026-11-13
+**Date:** 2026-11-24
 **Phase:** 2 in progress on `phase-2-engine`. Task list and state: `status.md` "Phase 2".
 
 ### State
 - Headers are final after the advisor header review (record `.10x/reviews/phase-2-advisor-reviews.md`). Thresholds are committed (a58238d) and must not change.
 - Tasks run serially when they share `core/` or `tests/CMakeLists.txt`. Planned order: T1 config, T2 market+noise, T3 ledger, T4 BookView+maker, T5 engine, T6 guard, T8 runner, T9 CI/WASM, T10 sanity.
 - Every brief must say: update `EQUILIBRIUM_EXPECTED_TEST_CASES` by hand (counts `--list-tests`, hidden cases excluded); thresholds are committed alone before their run; no git state changes.
+
+### Runner facts for T10 (T8b)
+- Layout: `<out>/seed_<n>/run_meta.json` always; `market.csv`, `agents.csv`, `trades.csv` under `--log full`; `<out>/summary.csv` under `--log summary`. `--out` must be empty or absent. Exit 3 if any seed halted.
+- `run_meta.json` `git_commit` ends in `-dirty` if tracked files were modified at BUILD time: build the sanity runner from a clean, committed tree (`gcc-release` preset is fastest).
+- `parseConfig` validates the file's own `run.steps` before `--steps` applies, so a config file must itself be valid.
+- Drivers working in parallel must use separate build trees (two Ninja builds in one tree can corrupt it).
 
 ### Requirements from the header review that land in later Phase 2 tasks
 - T5 engine: an engine-level ledger-overflow halt test (two test agents trading 10^5 at 10^9 with noise off); filled noise orders leave the expiry table; `ownOrders()` ascending id; `TradeRecord`s in the snapshot.
