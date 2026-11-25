@@ -6,6 +6,8 @@
 
 **Revision 2.1 (2026-11-12):** sections 4.3 and 4.9 amended with the user's approval after the Phase 0 advisor review (ADR-002, ADR-005).
 
+**Revision 2.2 (2026-11-13):** section 4.3 noise limit-price formula corrected to match ADR-002 (wording only).
+
 **Revision 2 changes:** several competing market makers in one book instead of one maker per run; Avellaneda-Stoikov replaced by a competitive dealer model; the browser demo is watch-only; the learning informed trader moved to future work.
 
 ---
@@ -76,7 +78,7 @@ These are defects or gaps in `Equilibrium.md`, ordered by how much damage they w
 
 - Fundamental: GBM, `V_t = V_{t-1} * exp((mu - sigma^2/2) dt + sigma sqrt(dt) Z)`.
 - Volatility: two states (quiet, stressed), with a fixed per-step switch probability for each direction (quiet to stressed, stressed to quiet), so stress can be rare and short. *(Amended 2026-11-12 with the user's approval; ADR-002.)*
-- Noise flow each step: Poisson number of orders. Each is a market order with probability `p_market`, otherwise a limit order at `referencePrice -/+ ceil(offset)`, `offset ~ Exp(mean 3-5 ticks)`. Size lognormal. Each limit order gets a random lifetime and is cancelled when it expires, so depth stays stationary.
+- Noise flow each step: Poisson number of orders. Each is a market order with probability `p_market`, otherwise a limit order at `floor(referencePrice - offset)` for a buy and `ceil(referencePrice + offset)` for a sell, `offset ~ Exp(mean 3-5 ticks)`. *(Wording corrected 2026-11-13 to match ADR-002.)* Size lognormal. Each limit order gets a random lifetime and is cancelled when it expires, so depth stays stationary.
 - Noise is priced off the book's reference price, never off the fundamental.
 - All noise orders belong to ledger account 0: exact conservation, and a free "dumb money" PnL line.
 - RNG: one master seed; separate streams for fundamental, noise, each informed trader, institutional, and within-step ordering. The fundamental path must be identical across runs that differ only in who sits in the maker seats. This is tested.

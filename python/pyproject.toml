@@ -3,7 +3,9 @@ name = "equilibrium-analysis"
 version = "0.1.0"
 description = "Analysis layer (metrics and plots) for the Equilibrium market-making simulator."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "numpy>=2.5.4",
+]
 
 [build-system]
 requires = ["uv_build>=0.12.10,<0.13"]

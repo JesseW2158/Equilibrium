@@ -1,6 +1,6 @@
 # ADR-006: Evaluation protocol
 
-**Status:** Accepted (Phase 0, advisor review 2026-11-12)
+**Status:** Accepted (Phase 0, advisor review 2026-11-12); note added 2026-11-13 (reserved sanity seeds)
 **Date:** 2026-11-11, revised 2026-11-12 after advisor review
 **Spec:** sections 1, 2 (C2, C3), 6
 
@@ -55,3 +55,13 @@ The brief's success test was "same random seed, naive versus your market maker, 
 - **Unpaired comparison:** valid but needs many more seeds for the same precision.
 - **Tuning the baseline on raw PnL while the learner uses `u`:** compares two agents optimising different things. Both numbers are reported anyway.
 - **t-interval instead of bootstrap:** PnL distributions are heavy-tailed; the bootstrap makes fewer assumptions. The t-interval can be shown alongside as a check.
+
+## Note, 2026-11-13 (Phase 2 header review): reserved sanity seeds
+
+Seeds 50,000 to 50,999, inside the training range, are reserved for sanity confirmations
+(spec section 7). No exploratory, tuning or learning run uses them, including ADR-005's
+"episode e = seed e" learning runs, which must skip this range. Each attempt of a sanity
+check uses a fresh block of 100 seeds from this range, recorded in `decisions.md`; a re-run
+after re-tuning never reuses a block. Exploration before an attempt uses seeds 1 to 999.
+Phase 2's blocks start at 50,000 (`.10x/sanity/phase-2-thresholds.md`); later phases take
+the next free block.

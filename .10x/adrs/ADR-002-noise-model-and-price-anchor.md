@@ -1,6 +1,6 @@
 # ADR-002: Noise model and price anchor
 
-**Status:** Accepted (Phase 0, advisor review 2026-11-12)
+**Status:** Accepted (Phase 0, advisor review 2026-11-12); wording amended 2026-11-13 (Phase 2 header review)
 **Date:** 2026-11-11, revised 2026-11-12 after advisor review
 **Spec:** sections 2 (C1), 4.3
 
@@ -21,7 +21,7 @@ In the brief, the naive maker quotes around mid while noise flow is described on
 
 - The number of orders is `Poisson(arrival_rate)`.
 - Each order: side is buy or sell with probability 1/2; it is a market order with probability `p_market`, otherwise a GTC limit order.
-- Limit price: `offset ~ Exp(mean offset_mean_ticks)`, a buy at `floor(ref - offset)` and a sell at `ceil(ref + offset)`, where `ref` is the book's reference price (mid if both sides exist, else last trade, else the configured opening price). Rounding away from the touch as in ADR-001. A buy can therefore never be priced at or above `ref`.
+- Limit price: `offset ~ Exp(mean offset_mean_ticks)`, a buy at `floor(ref - offset)` and a sell at `ceil(ref + offset)`, where `ref` is the book's reference price (mid if both sides exist, else last trade, else the configured opening price). Rounding away from the touch as in ADR-001. A buy can therefore never be priced above `ref`, nor a sell below it. *(Wording amended 2026-11-13; see the amendment below.)*
 - Size: `clamp(round(LogNormal(size_log_mu, size_log_sigma)), 1, max_order_qty)` shares.
 - A limit price outside `[1, kMaxPriceTicks]` (ADR-001) means the order is dropped. Its variates have still been drawn, so the stream stays in step.
 - Lifetime: `max(1, ceil(Exp(mean lifetime_mean_steps)))` steps. The engine cancels the order when it expires, so resting depth reaches a stationary level instead of growing for ever.
@@ -44,3 +44,9 @@ In the brief, the naive maker quotes around mid while noise flow is described on
 - **One symmetric regime switch probability (original spec wording):** forces half the time to be stressed. The two-probability form is a strict generalisation (equal probabilities recover the old form).
 
 **Defaults** in `config.hpp` are provisional placeholders. For example, stressed volatility is about 10 ticks per step against a 4-tick mean offset. They are settled at the Phase 2 stationarity gate and the Phase 3 tracking gate, and tests do not pin them.
+
+## Amendment, 2026-11-13 (Phase 2 header review)
+
+**Change.** "A buy can never be priced at or above `ref`" now reads "never above". `Rng::exponential` can return exactly 0 (when `uniform01()` returns 0), and with an integer `ref` a buy is then priced at `floor(ref - 0) = ref`. That order cannot cross a two-sided book, because a mid that is an integer lies at least one tick below the best ask. When one side is empty, `ref` is the last trade or the opening price, and a noise limit order may cross the remaining side; that is allowed, since noise both rests and hits.
+
+**Why.** Wording only: the formula was right and is unchanged. Flagged in the Phase 1 reviews and carried in `handoff.md`.

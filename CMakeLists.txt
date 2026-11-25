@@ -15,15 +15,28 @@ if(MINGW)
 endif()
 
 option(EQUILIBRIUM_BUILD_TESTS "Build the Catch2 tests and register them with CTest" ON)
+# Core only: equilibrium_core and the smoke program; no io, runner, tests, nlohmann/json
+# or Catch2. This is the WebAssembly build.
+option(EQUILIBRIUM_CORE_ONLY "Build only equilibrium_core and the core_smoke program" OFF)
+if(EQUILIBRIUM_CORE_ONLY)
+    set(EQUILIBRIUM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+endif()
 
 include(cmake/warnings.cmake)
 include(cmake/dependencies.cmake)
 
-add_subdirectory(core)
-add_subdirectory(io)
-add_subdirectory(apps/runner)
-
 if(EQUILIBRIUM_BUILD_TESTS)
     enable_testing()
+endif()
+
+add_subdirectory(core)
+add_subdirectory(apps/core_smoke)
+
+if(NOT EQUILIBRIUM_CORE_ONLY)
+    add_subdirectory(io)
+    add_subdirectory(apps/runner)
+endif()
+
+if(EQUILIBRIUM_BUILD_TESTS)
     add_subdirectory(tests)
 endif()

@@ -191,3 +191,92 @@ Started: 2026-11-11
 - **Trade-offs accepted:** None.
 - **Impacts:** Phase 2 begins from `phase-2-engine`.
 
+### 2026-11-13 — Orchestrator + Advisor: Phase 2 interfaces
+- **Decision:** Phase 2 headers as reviewed (record: `.10x/reviews/phase-2-advisor-reviews.md`). `Config::seats` is a vector of `SeatConfig = std::variant<...>`; the vector index is the seat's identity (AgentId = index + 1), so a seat swap keeps ids, maker count and both shuffles in step. The engine builds its seats itself from `makeSeats(config, oracle)`, or from a test factory given the oracle, so Phase 3's informed traders need no constructor change. Agents see a non-copyable `BookView` (own orders in ascending id; tape since the start of the previous step, with `seq`); `Fill` carries the tape `seq`. Sinks get `TradeRecord`s with both agent ids. The engine's tables sit behind a pimpl. After a ledger overflow only status, step count, stats and the ledger are meaningful.
+- **Why:** Advisor items 5-10, 13. The pimpl lets drivers change engine tables without a header change.
+- **Alternatives considered:** One list per agent type in the config (seat identity shifts on a swap); seats passed in already built (the oracle would not exist yet).
+- **Trade-offs accepted:** `std::function` factory; one indirection for engine state.
+- **Impacts:** Phase 3 (oracle construction; per-seat streams keyed by seat index), Phase 4 (seat swap, markouts).
+
+### 2026-11-13 — Orchestrator + Advisor: no agent ever receives a seed
+- **Decision:** An agent is built from its own `*Config` and, if it draws randomness, an `Rng` moved in. Only `makeSeats` (outside `agents/`) turns a seed into a stream. The dependency guard fails on `forStream`, `deriveSeed`, `Stream::`, `RunConfig` and `run.seed` in any file under `agents/`.
+- **Why:** Advisor blocking item 4: with the master seed, `Rng::forStream(seed, Stream::Fundamental)` replays the whole fundamental path, bypassing `FundamentalOracle`. An include-only guard would not see it.
+- **Alternatives considered:** Review only.
+- **Trade-offs accepted:** A token blocklist inside an include allowlist.
+- **Impacts:** Dependency guard, every agent constructor.
+
+### 2026-11-13 — Orchestrator + Advisor: sanity seeds reserved; Phase 2 thresholds fixed
+- **Decision:** Seeds 50,000-50,999 reserved for sanity confirmations, one fresh block of 100 per attempt (ADR-006 note). Phase 2 thresholds fixed in `.10x/sanity/phase-2-thresholds.md` before any run: stationarity of spread and depth (CI of the log ratio inside ±0.05) in a noise-only and a one-maker config; the maker's PnL split into spread and inventory components; MK1 (total PnL > 0) reported but not gating, MK1b (spread component > 0), MK2 and MK3 (inventory drift at most a quarter of spread income) gating, decided in advance.
+- **Why:** Advisor blocking items 1-3. A re-tune after a failure must not turn the confirmation seeds into tuning seeds; MK1 can fail on the variance of an uncontrolled inventory alone, and pointing at the spread component afterwards would be a post-hoc rescue.
+- **Alternatives considered:** Correlation of inventory with the next price change as MK3 (kept as a reported statistic: no PnL meaning, undefined for constant inventory); ±0.10 bands.
+- **Trade-offs accepted:** The spec's "mean PnL positive" is reported, not gated.
+- **Impacts:** Phase 2 gate; later phases' sanity checks take the next free block.
+
+### 2026-11-24 — Orchestrator: noise lifetime default 20 -> 30 steps (Phase 2 exploration)
+- **Decision:** `NoiseConfig::lifetime_mean_steps` default changed from 20 to 30. All other market and noise defaults unchanged.
+- **Why:** Exploration before the first sanity attempt (target fixed in `.10x/sanity/phase-2-thresholds.md`: ST1-ST3 and trades per step >= 0.2 in config N). At the old defaults, seeds 1-100, config N failed ST3: both sides present in 0.9823 of steps 1,001-10,000 (pooled), threshold 0.99; seeds 101-200 gave 0.9828. ST1, ST2, trades per step and config M passed. One-at-a-time grid on seeds 101-200, config N, ST3 pooled (worst seed): lifetime 30 0.9957 (0.9921); lifetime 40 0.9989 (0.9953); arrival rate 3 0.9956 (0.9919); p_market 0.2 0.9991 (0.9973). All passed ST1, ST2 and trades per step. Lifetime 30 is the smallest single change that passes with a margin several times the block-to-block variation seen at the old default (0.0005). Confirmed on seeds 201-300, both configs: every exploration check passes (N: ST3 0.9954, worst 0.9917; ST1 CI [-0.004, 0.017]; ST2 [-0.016, 0.005]; trades per step 1.10).
+- **Alternatives considered:** Lifetime 40, arrival rate 3, p_market 0.2 (all pass; larger changes to the flow or, for p_market, fewer trades).
+- **Trade-offs accepted:** Deeper noise book (about 139 shares per side in config N instead of 94). No maker number was computed or looked at in exploration (the `explore` mode cannot compute one).
+- **Impacts:** `config.hpp` default; the Phase 2 configs. Tests set the lifetime explicitly and do not depend on the default.
+
+### 2026-11-24 — Orchestrator: Phase 2 sanity attempt 1 recorded before the run
+- **Decision:** Attempt 1 runs `configs/phase2_noise_only.json` (N) and `configs/phase2_one_maker.json` (M) on seeds 50,000-50,099, 10,000 steps, `--log full`, with the `gcc-release` runner built from the commit that adds this entry and the configs, and is evaluated with `phase2_sanity gate` (2fc5b09) against `.10x/sanity/phase-2-thresholds.md` (a58238d). Expected config hashes (seed zeroed): N `c4951cdfdc47231f`, M `6f0202a184f839bc` (from the confirmation run; the gate run must report the same).
+- **Why:** Thresholds rule: every attempt recorded with its config hashes and commit; a failure is reported as it is.
+- **Alternatives considered:** None.
+- **Trade-offs accepted:** None.
+- **Impacts:** The result is appended below this entry and reported in the Phase 2 walkthrough. A failed gate check sends the next attempt to seeds 50,100-50,199 after re-tuning on 1-999.
+- **Result (2026-11-24):** GATE PASS. Runner at 9c43bb6, clean; config hashes N `c4951cdfdc47231f`, M `6f0202a184f839bc`, as recorded above. CONS and MK4 pass in every seed of both configs. ST1 d: N 0.0141 [0.0049, 0.0238], M 0.0050 [0.0003, 0.0097]. ST2 d: N -0.0078 [-0.0188, 0.0034], M -0.0028 [-0.0108, 0.0053]. ST3: N 0.9952 (worst seed 0.9894), M 0.9999. ACT: mean maker fills 1,736. MK1 (not gated): 18,927 [17,470, 20,342]. MK1b S: 19,185 [19,005, 19,362]. MK2: 1.658 [1.532, 1.780] ticks per share, bound 2.5. MK3 I/S: -0.013 [-0.089, 0.059]. Full report: `.10x/sanity/phase-2-attempt-1-report.md`.
+
+### 2026-11-24 — User: advisor runs on Opus (Fable no longer available)
+- **Decision:** The Phase 2 exit review ran on `claude-opus-5-5`; the `advisor` agent type had fallen back from Fable. The user no longer has Fable access and approved using this review as the exit review. `.claude/agents/advisor.md` now says `model: opus`, so the advisor's model is stated and no longer falls back silently.
+- **Why:** The brief requires either the advisor on Fable or a stop. The orchestrator stopped, and the user decided.
+- **Alternatives considered:** Waiting for Fable, which is no longer possible.
+- **Trade-offs accepted:** The advisor and the orchestrator are now the same model, so the review is less independent. The advisor stays read-only and is briefed separately.
+- **Impacts:** All later advisor call points. Record: `.10x/reviews/phase-2-exit-review.md`.
+
+### 2026-11-24 — Orchestrator: Phase 2 exit diagnostics, expectations stated before computing
+- **Decision:** Compute diagnostics on the attempt-1 data (seeds 50,000-50,099, config M), for exit-review items 2 and 3. They have no gate role. Bootstrap as in `phase2_sanity.py`: percentile, 10,000 resamples, seed 20261113. Expectations, fixed before the computation:
+  - **D1, identity:** in all 100 seeds, |pnl_fund_T - pnl_mid_T - q_T (V_T - ref_T)| <= 1e-6 x max(1, |pnl_fund_T|).
+  - **D2, leak (terminal):** the 95% CI of mean q_T (V_T - V_0) covers 0.
+  - **D3, mark gap:** mean -q_T (ref_T - ref_0) is positive and close to pnl_fund - pnl_mid (about 19,000).
+  - **D4, leak (path):** per seed, the Pearson correlation of Δq_t with ΔV_t over steps 2-10,000. The 95% CI of the mean covers 0.
+  - **D5:** mean terminal pnl_fund, with its 95% CI (reported only).
+  - **D6, lag 2:** per seed, the correlation of q_{t-2} with Δref_t. The 95% CI of the mean covers 0.
+  - **D7:** per seed, the correlation of Δq_{t-1} with Δref_t. The 95% CI of the mean is above 0.
+- **Why:**
+  - pnl_fund ≈ 2 x pnl_mid looks too good (call point 4).
+  - The identity separates a leak (D2, D4) from the marking gap (D3).
+  - D6 and D7 test the proposed mechanism for the positive q_{t-1}-Δref correlation: the maker's own quote leaving and re-entering the end-of-step mid.
+- **Alternatives considered:** Explaining in prose only.
+- **Trade-offs accepted:** None.
+- **Impacts:**
+  - If D2 or D4 excludes 0: stop, and escalate to the advisor and the user.
+  - If D6 or D7 fails, the walkthrough calls the mechanism a hypothesis the data did not support.
+- **Result (2026-11-24):** No leak was found, but two of the stated explanations failed. Module `phase2_diagnostics.py`; report `.10x/sanity/phase-2-exit-diagnostics-report.md`.
+  - **D1:** all 100 seeds pass. Worst relative error 7e-14.
+  - **D2:** 15,251 [-2,341, 34,517]. Covers 0, as expected.
+  - **D4:** 0.0004 [-0.0013, 0.0022]. Covers 0, as expected.
+  - **D3:** 3,752 [2,010, 5,661]. It is positive, but NOT close to the gap of 19,003. The gap is D2 + D3, and most of it is D2.
+  - **D5:** pnl_fund 37,930 [19,899, 57,675].
+  - **D6:** 0.0042 [0.0025, 0.0060]. Does NOT cover 0.
+  - **D7:** -0.0266 [-0.0297, -0.0235]. NOT above 0; it is negative.
+  - **D0 (lag 1, for comparison):** 0.0034 [0.0017, 0.0052].
+- **Reading:**
+  - Neither leak test excludes 0, so the stop rule does not trigger.
+  - "pnl_fund ≈ 2 x pnl_mid" is mainly the zero-mean term q_T (V_T - V_0) being large in this block, not a systematic marking gap.
+    - The term is zero-mean because V is drawn from its own stream and no agent can see it.
+    - Post hoc, exploratory only, not pre-registered: five seeds account for 102% of the sum of D2, and the mean without them is -338. Its sd is 93,347.
+    - Across seeds: sd of q_T 254, sd of V_T - V_0 356, sd of ref_T - ref_0 42. corr(q_T, V_T - V_0) = 0.17 (n = 100, about 1.7 standard errors); corr(q_T, ref_T - ref_0) = -0.35.
+  - The quote-removal mechanism for the q-Δref correlation is not supported by the data, which contradict both of its predictions.
+    - The correlation is as large at lag 2 as at lag 1, which fits a level effect (inventory contrarian to the reference level) rather than a one-step artefact.
+    - Δq_{t-1} against Δref_t is negative.
+    - The cause is open. It is economically small: MK3 passes and the inventory component I is not significant.
+  - pnl_fund is not a performance number until Phase 3 ties ref to V.
+
+### 2026-11-25 — User: Phase 2 approved; MK1 stays reported only
+- **Decision:** Phase 2 is approved and `phase-2-engine` is merged into `master`. MK1 (total maker PnL > 0) stays reported only and does not gate in later phases. MK1b and MK3 keep gating.
+- **Why:** The walkthrough (`.10x/reviews/phase-2-walkthrough.md`) was accepted. A maker without inventory control can fail MK1 on inventory variance alone.
+- **Alternatives considered:** Gating MK1 from Phase 3 on.
+- **Trade-offs accepted:** A maker whose total PnL is not significantly positive can still pass a gate. Its MK1 number is always reported beside the gate.
+- **Impacts:** Thresholds files for Phase 3 and later phases.
+

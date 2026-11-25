@@ -19,5 +19,17 @@
     "size_log_sigma": 0.75,
     "max_order_qty": 500,
     "lifetime_mean_steps": 40.0
-  }
+  },
+  "seats": [
+    {
+      "type": "fixed_spread_maker",
+      "half_spread_ticks": 7,
+      "quote_qty": 33
+    },
+    {
+      "type": "fixed_spread_maker",
+      "half_spread_ticks": 13,
+      "quote_qty": 47
+    }
+  ]
 }

@@ -5,7 +5,13 @@
 // JSON keys are the struct member names, nested by section:
 //   { "run": { "seed": 7, "steps": 5000 },
 //     "market": { "opening_price_ticks": 10000, ... },
-//     "noise": { "arrival_rate": 2.0, ... } }
+//     "noise": { "arrival_rate": 2.0, ... },
+//     "seats": [ { "type": "fixed_spread_maker", "half_spread_ticks": 2,
+//                  "quote_qty": 10 } ] }
+// "seats" is an array; each element is an object whose "type" names the
+// SeatConfig alternative, plus that alternative's keys (missing keys keep their
+// defaults). A missing or unknown "type" is an error reported at "seats[i].type";
+// other errors in an element at "seats[i].<key>".
 //
 // Because a missing key keeps its default, a config file alone does not say
 // what ran. Anything that records a run (run_meta.json, a config hash) must use

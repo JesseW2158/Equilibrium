@@ -2,11 +2,14 @@
 
 #include <charconv>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "equilibrium/rng.hpp"
+#include "equilibrium/types.hpp"
 
 namespace equilibrium {
 
@@ -55,6 +58,18 @@ bool checkRange(std::vector<ConfigError>& errors, const char* path, std::int64_t
     return false;
 }
 
+// Range checks for one seat; `path` is "seats[i]". Overloaded per alternative.
+struct SeatChecker {
+    std::vector<ConfigError>& errors;
+    std::string path;
+
+    void operator()(const FixedSpreadMakerConfig& s) const {
+        checkRange(errors, (path + ".half_spread_ticks").c_str(), s.half_spread_ticks, 1, 10'000);
+        checkRange(errors, (path + ".quote_qty").c_str(), s.quote_qty, kMinOrderQty,
+                   kMaxOrderQty);
+    }
+};
+
 }  // namespace
 
 std::vector<ConfigError> validate(const Config& config) {
@@ -87,6 +102,18 @@ std::vector<ConfigError> validate(const Config& config) {
     checkRange(errors, "noise.max_order_qty", n.max_order_qty, 1, 100'000);
     checkRange(errors, "noise.lifetime_mean_steps", n.lifetime_mean_steps, 1.0, true, 1'000'000.0,
                true);
+
+    // seats
+    if (config.seats.size() > kMaxSeats) {
+        errors.push_back({"seats", "at most " + std::to_string(kMaxSeats) +
+                                       " seats are allowed, got " +
+                                       std::to_string(config.seats.size())});
+    }
+    for (std::size_t i = 0; i < config.seats.size(); ++i) {
+        // One overload per alternative: a new SeatConfig alternative without its
+        // checks here does not compile.
+        std::visit(SeatChecker{errors, "seats[" + std::to_string(i) + "]"}, config.seats[i]);
+    }
 
     // Cross-field rules. Each runs only when every value it uses passed its own
     // range check, so a bad value is reported once, not again as a confusing

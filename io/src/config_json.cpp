@@ -1,12 +1,13 @@
 #include "equilibrium_io/config_json.hpp"
 
-#include <algorithm>
+#include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <limits>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -16,6 +17,7 @@ namespace equilibrium::io {
 namespace {
 
 using Json = nlohmann::json;
+using OrderedJson = nlohmann::ordered_json;
 using Errors = std::vector<ConfigError>;
 
 std::string describe(const Json& v) {
@@ -90,46 +92,242 @@ void readValue(const Json& v, const std::string& path, std::uint64_t& out, Error
     }
 }
 
-// One key of a section struct S, read through a pointer to member.
-template <class S>
-struct Key {
+// ---------------------------------------------------------------------------
+// Section tables. Each section struct is described by ONE table of (JSON key,
+// pointer to member), in declaration order; parsing and toJson both walk it, so a
+// key cannot be read and not written, or the reverse. A static_assert per table
+// fails to compile when the struct has a data member the table does not list.
+// To add a member: add it to the struct (config.hpp) and one line to its table.
+// ---------------------------------------------------------------------------
+
+template <class S, class T>
+struct Field {
     std::string_view name;
-    std::function<void(const Json&, const std::string&, S&, Errors&)> read;
+    T S::* member;
 };
 
 template <class S, class T>
-Key<S> key(std::string_view name, T S::* member) {
-    return {name, [member](const Json& v, const std::string& path, S& section, Errors& errors) {
-                readValue(v, path, section.*member, errors);
-            }};
+constexpr Field<S, T> field(std::string_view name, T S::* member) {
+    return {name, member};
 }
 
-template <class S>
-void readSection(const Json& root, std::string_view name, S& target,
-                 const std::vector<Key<S>>& keys, Errors& errors) {
-    const auto section_it = root.find(std::string(name));
-    if (section_it == root.end()) {
-        return;
+// A type convertible to anything, to probe how many initializers an aggregate takes.
+struct AnyValue {
+    template <class T>
+    operator T() const;  // declared only: used in unevaluated contexts
+};
+
+template <class S, std::size_t... I>
+constexpr bool initializableWith(std::index_sequence<I...>) {
+    return requires { S{(static_cast<void>(I), AnyValue{})...}; };
+}
+
+// Number of data members of the aggregate S: the largest N for which S{x1..xN}
+// is well-formed. Valid for aggregates whose members are scalars (all of ours); a
+// nested aggregate member would make it over-count, so the tables' static_asserts
+// would fire and the counter would have to be revisited.
+template <class S, std::size_t N = 0>
+constexpr std::size_t memberCount() {
+    if constexpr (initializableWith<S>(std::make_index_sequence<N + 1>{})) {
+        return memberCount<S, N + 1>();
+    } else {
+        return N;
     }
-    const Json& section = *section_it;
-    if (!section.is_object()) {
-        errors.push_back({std::string(name), "expected an object, got " + describe(section)});
-        return;
-    }
-    // Known keys in declaration order, then unknown keys.
-    for (const auto& k : keys) {
-        const auto it = section.find(std::string(k.name));
-        if (it != section.end()) {
-            k.read(*it, std::string(name) + "." + std::string(k.name), target, errors);
-        }
-    }
-    for (const auto& item : section.items()) {
-        const bool known = std::any_of(keys.begin(), keys.end(), [&](const Key<S>& k) {
-            return k.name == item.key();
-        });
+}
+
+template <class S, class... Ts>
+constexpr bool namesDistinct(const std::tuple<Field<S, Ts>...>& fields) {
+    return std::apply(
+        [](const auto&... f) {
+            const std::string_view names[] = {f.name...};
+            for (std::size_t i = 0; i < sizeof...(Ts); ++i) {
+                for (std::size_t j = i + 1; j < sizeof...(Ts); ++j) {
+                    if (names[i] == names[j]) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        },
+        fields);
+}
+
+// True if the table lists as many entries as S has members and no key name
+// repeats (a repeated entry would otherwise stand in for a missing member).
+template <class S, class... Ts>
+constexpr bool tableCoversStruct(const std::tuple<Field<S, Ts>...>& fields) {
+    return sizeof...(Ts) == memberCount<S>() && namesDistinct(fields);
+}
+
+constexpr auto kRunFields =
+    std::make_tuple(field("seed", &RunConfig::seed), field("steps", &RunConfig::steps));
+static_assert(tableCoversStruct<RunConfig>(kRunFields),
+              "RunConfig has a member that is not in kRunFields (or the table repeats a key)");
+
+constexpr auto kMarketFields =
+    std::make_tuple(field("opening_price_ticks", &MarketConfig::opening_price_ticks),
+                    field("drift_per_step", &MarketConfig::drift_per_step),
+                    field("sigma_quiet", &MarketConfig::sigma_quiet),
+                    field("sigma_stressed", &MarketConfig::sigma_stressed),
+                    field("p_quiet_to_stressed", &MarketConfig::p_quiet_to_stressed),
+                    field("p_stressed_to_quiet", &MarketConfig::p_stressed_to_quiet));
+static_assert(tableCoversStruct<MarketConfig>(kMarketFields),
+              "MarketConfig has a member that is not in kMarketFields (or the table repeats a "
+              "key)");
+
+constexpr auto kNoiseFields =
+    std::make_tuple(field("arrival_rate", &NoiseConfig::arrival_rate),
+                    field("p_market", &NoiseConfig::p_market),
+                    field("offset_mean_ticks", &NoiseConfig::offset_mean_ticks),
+                    field("size_log_mu", &NoiseConfig::size_log_mu),
+                    field("size_log_sigma", &NoiseConfig::size_log_sigma),
+                    field("max_order_qty", &NoiseConfig::max_order_qty),
+                    field("lifetime_mean_steps", &NoiseConfig::lifetime_mean_steps));
+static_assert(tableCoversStruct<NoiseConfig>(kNoiseFields),
+              "NoiseConfig has a member that is not in kNoiseFields (or the table repeats a key)");
+
+constexpr auto kFixedSpreadMakerFields =
+    std::make_tuple(field("half_spread_ticks", &FixedSpreadMakerConfig::half_spread_ticks),
+                    field("quote_qty", &FixedSpreadMakerConfig::quote_qty));
+static_assert(tableCoversStruct<FixedSpreadMakerConfig>(kFixedSpreadMakerFields),
+              "FixedSpreadMakerConfig has a member that is not in kFixedSpreadMakerFields (or the "
+              "table repeats a key)");
+
+// One seat type: the JSON "type" name, the SeatConfig alternative and its table.
+template <class S, class Fields>
+struct SeatKind {
+    using Struct = S;
+    std::string_view type;
+    Fields fields;
+};
+
+template <class S, class Fields>
+constexpr SeatKind<S, Fields> seatKind(std::string_view type, const Fields& fields) {
+    return {type, fields};
+}
+
+constexpr auto kSeatKinds = std::make_tuple(
+    seatKind<FixedSpreadMakerConfig>("fixed_spread_maker", kFixedSpreadMakerFields));
+static_assert(std::tuple_size_v<decltype(kSeatKinds)> == std::variant_size_v<SeatConfig>,
+              "every SeatConfig alternative needs one entry in kSeatKinds (and the reverse)");
+
+// ---------------------------------------------------------------------------
+// Parsing
+// ---------------------------------------------------------------------------
+
+// Reads the members listed in `fields` from the object `obj` into `target`, in
+// table order, then reports every key of `obj` that the table does not list.
+// `path` is the dotted path of `obj` ("noise", "seats[1]"); the key `ignored`
+// (a seat's "type") is neither read nor reported.
+template <class S, class... Ts>
+void readFields(const Json& obj, const std::string& path, S& target,
+                const std::tuple<Field<S, Ts>...>& fields, Errors& errors,
+                std::string_view ignored = {}) {
+    std::apply(
+        [&](const auto&... f) {
+            (
+                [&] {
+                    const auto it = obj.find(std::string(f.name));
+                    if (it != obj.end()) {
+                        readValue(*it, path + "." + std::string(f.name), target.*f.member, errors);
+                    }
+                }(),
+                ...);
+        },
+        fields);
+    for (const auto& item : obj.items()) {
+        const std::string& key = item.key();
+        bool known = !ignored.empty() && key == ignored;
+        std::apply([&](const auto&... f) { known = known || ((f.name == key) || ...); }, fields);
         if (!known) {
-            errors.push_back({std::string(name) + "." + item.key(), "unknown key"});
+            errors.push_back({path + "." + key, "unknown key"});
         }
+    }
+}
+
+template <class S, class... Ts>
+void readSection(const Json& root, std::string_view name, S& target,
+                 const std::tuple<Field<S, Ts>...>& fields, Errors& errors) {
+    const auto it = root.find(std::string(name));
+    if (it == root.end()) {
+        return;
+    }
+    if (!it->is_object()) {
+        typeError(errors, std::string(name), "an object", *it);
+        return;
+    }
+    readFields(*it, std::string(name), target, fields, errors);
+}
+
+// If `kind` is the seat type named `type`, reads the seat into config.seats.
+template <class Kind>
+bool readSeatAs(const Kind& kind, const std::string& type, const Json& element,
+                const std::string& path, Config& config, Errors& errors) {
+    if (kind.type != type) {
+        return false;
+    }
+    typename Kind::Struct seat;
+    readFields(element, path, seat, kind.fields, errors, "type");
+    config.seats.emplace_back(seat);
+    return true;
+}
+
+std::string knownSeatTypes() {
+    std::string names;
+    std::apply(
+        [&](const auto&... kind) {
+            (
+                [&] {
+                    names += names.empty() ? "" : ", ";
+                    names += std::string(kind.type);
+                }(),
+                ...);
+        },
+        kSeatKinds);
+    return names;
+}
+
+void readSeat(const Json& element, std::size_t index, Config& config, Errors& errors) {
+    const std::string path = "seats[" + std::to_string(index) + "]";
+    if (!element.is_object()) {
+        typeError(errors, path, "an object", element);
+        return;
+    }
+    const std::string type_path = path + ".type";
+    const auto type_it = element.find("type");
+    if (type_it == element.end()) {
+        errors.push_back(
+            {type_path, "missing required key; known seat types: " + knownSeatTypes()});
+        return;
+    }
+    if (!type_it->is_string()) {
+        typeError(errors, type_path, "a string", *type_it);
+        return;
+    }
+    const std::string type = type_it->get<std::string>();
+    const bool matched = std::apply(
+        [&](const auto&... kind) {
+            return (readSeatAs(kind, type, element, path, config, errors) || ...);
+        },
+        kSeatKinds);
+    if (!matched) {
+        errors.push_back({type_path, "unknown seat type \"" + type +
+                                         "\"; known seat types: " + knownSeatTypes()});
+    }
+}
+
+void readSeats(const Json& root, Config& config, Errors& errors) {
+    const auto it = root.find("seats");
+    if (it == root.end()) {
+        return;
+    }
+    if (!it->is_array()) {
+        typeError(errors, "seats", "an array", *it);
+        return;
+    }
+    std::size_t index = 0;
+    for (const Json& element : *it) {
+        readSeat(element, index++, config, errors);
     }
 }
 
@@ -148,31 +346,14 @@ ConfigParseResult parseImpl(std::string_view json_text) {
     }
 
     Config config;
-    readSection<RunConfig>(root, "run", config.run,
-                           {key("seed", &RunConfig::seed), key("steps", &RunConfig::steps)},
-                           errors);
-    readSection<MarketConfig>(
-        root, "market", config.market,
-        {key("opening_price_ticks", &MarketConfig::opening_price_ticks),
-         key("drift_per_step", &MarketConfig::drift_per_step),
-         key("sigma_quiet", &MarketConfig::sigma_quiet),
-         key("sigma_stressed", &MarketConfig::sigma_stressed),
-         key("p_quiet_to_stressed", &MarketConfig::p_quiet_to_stressed),
-         key("p_stressed_to_quiet", &MarketConfig::p_stressed_to_quiet)},
-        errors);
-    readSection<NoiseConfig>(root, "noise", config.noise,
-                             {key("arrival_rate", &NoiseConfig::arrival_rate),
-                              key("p_market", &NoiseConfig::p_market),
-                              key("offset_mean_ticks", &NoiseConfig::offset_mean_ticks),
-                              key("size_log_mu", &NoiseConfig::size_log_mu),
-                              key("size_log_sigma", &NoiseConfig::size_log_sigma),
-                              key("max_order_qty", &NoiseConfig::max_order_qty),
-                              key("lifetime_mean_steps", &NoiseConfig::lifetime_mean_steps)},
-                             errors);
+    readSection(root, "run", config.run, kRunFields, errors);
+    readSection(root, "market", config.market, kMarketFields, errors);
+    readSection(root, "noise", config.noise, kNoiseFields, errors);
+    readSeats(root, config, errors);
 
     for (const auto& item : root.items()) {
         const std::string& name = item.key();
-        if (name != "run" && name != "market" && name != "noise") {
+        if (name != "run" && name != "market" && name != "noise" && name != "seats") {
             errors.push_back({name, "unknown section"});
         }
     }
@@ -184,6 +365,34 @@ ConfigParseResult parseImpl(std::string_view json_text) {
         result.config = config;
     }
     return result;
+}
+
+// ---------------------------------------------------------------------------
+// Writing
+// ---------------------------------------------------------------------------
+
+template <class S, class... Ts>
+void writeFields(OrderedJson& obj, const S& source, const std::tuple<Field<S, Ts>...>& fields) {
+    std::apply([&](const auto&... f) { ((obj[std::string(f.name)] = source.*f.member), ...); },
+               fields);
+}
+
+template <class S, class... Ts>
+OrderedJson sectionToJson(const S& source, const std::tuple<Field<S, Ts>...>& fields) {
+    OrderedJson obj = OrderedJson::object();
+    writeFields(obj, source, fields);
+    return obj;
+}
+
+// If `seat` holds this kind's alternative, appends it to `array`.
+template <class Kind>
+void writeSeatAs(const Kind& kind, const SeatConfig& seat, OrderedJson& array) {
+    if (const auto* held = std::get_if<typename Kind::Struct>(&seat)) {
+        OrderedJson obj = OrderedJson::object();
+        obj["type"] = std::string(kind.type);
+        writeFields(obj, *held, kind.fields);
+        array.push_back(std::move(obj));
+    }
 }
 
 }  // namespace
@@ -201,27 +410,17 @@ ConfigParseResult parseConfig(std::string_view json_text) {
 }
 
 std::string toJson(const Config& config) {
-    nlohmann::ordered_json j;
-    j["run"] = nlohmann::ordered_json::object();
-    j["run"]["seed"] = config.run.seed;
-    j["run"]["steps"] = config.run.steps;
+    OrderedJson j;
+    j["run"] = sectionToJson(config.run, kRunFields);
+    j["market"] = sectionToJson(config.market, kMarketFields);
+    j["noise"] = sectionToJson(config.noise, kNoiseFields);
 
-    j["market"] = nlohmann::ordered_json::object();
-    j["market"]["opening_price_ticks"] = config.market.opening_price_ticks;
-    j["market"]["drift_per_step"] = config.market.drift_per_step;
-    j["market"]["sigma_quiet"] = config.market.sigma_quiet;
-    j["market"]["sigma_stressed"] = config.market.sigma_stressed;
-    j["market"]["p_quiet_to_stressed"] = config.market.p_quiet_to_stressed;
-    j["market"]["p_stressed_to_quiet"] = config.market.p_stressed_to_quiet;
-
-    j["noise"] = nlohmann::ordered_json::object();
-    j["noise"]["arrival_rate"] = config.noise.arrival_rate;
-    j["noise"]["p_market"] = config.noise.p_market;
-    j["noise"]["offset_mean_ticks"] = config.noise.offset_mean_ticks;
-    j["noise"]["size_log_mu"] = config.noise.size_log_mu;
-    j["noise"]["size_log_sigma"] = config.noise.size_log_sigma;
-    j["noise"]["max_order_qty"] = config.noise.max_order_qty;
-    j["noise"]["lifetime_mean_steps"] = config.noise.lifetime_mean_steps;
+    OrderedJson seats = OrderedJson::array();
+    for (const SeatConfig& seat : config.seats) {
+        std::apply([&](const auto&... kind) { (writeSeatAs(kind, seat, seats), ...); },
+                   kSeatKinds);
+    }
+    j["seats"] = std::move(seats);
 
     return j.dump(2);
 }

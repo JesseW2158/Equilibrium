@@ -1,0 +1,76 @@
+#pragma once
+// What the runner writes: the CSV sink, the summary rows, run_meta.json. Everything
+// is written against std::ostream& (or returns a string), so it is unit-testable;
+// the runner's main() owns the files and directories. The core does no file I/O
+// (hard rule 2), so these sinks live here.
+//
+// Formats (Python depends on them):
+//  - CSV: a header row, comma-separated, '\n' line endings, no quoting (no field
+//    contains a comma). Integers in decimal; doubles in the shortest form that reads
+//    back exactly (std::to_chars, locale-free); an absent optional value is an empty
+//    field; enums are lower-case words. The caller opens files in binary mode so
+//    Windows writes no '\r'.
+
+#include <cstdint>
+#include <iosfwd>
+#include <string>
+#include <string_view>
+
+#include "equilibrium/config.hpp"
+#include "equilibrium/engine.hpp"
+#include "equilibrium/run_summary.hpp"
+#include "equilibrium/step_sink.hpp"
+
+namespace equilibrium::runner {
+
+// FNV-1a, 64 bit, over the bytes of the text.
+[[nodiscard]] std::uint64_t fnv1a64(std::string_view bytes) noexcept;
+
+// 16 lower-case hexadecimal digits.
+[[nodiscard]] std::string hex16(std::uint64_t value);
+
+// FNV-1a 64 over toJson(config) with run.seed set to 0, as hex16. All seeds of one
+// batch share it; run.steps is part of it.
+[[nodiscard]] std::string configHash(const Config& config);
+
+// Shortest decimal form that reads back to the same double.
+[[nodiscard]] std::string formatDouble(double value);
+
+// "running" or "ledger_overflow".
+[[nodiscard]] std::string_view statusName(EngineStatus status) noexcept;
+
+// Writes market.csv, agents.csv and trades.csv. The headers are written by the
+// constructor. The streams must outlive the sink. Write failures are left in the
+// streams' state for the caller to check.
+class CsvFullSink final : public StepSink {
+public:
+    CsvFullSink(std::ostream& market, std::ostream& agents, std::ostream& trades);
+    void onStep(const StepSnapshot& snapshot) override;
+
+private:
+    std::ostream& market_;
+    std::ostream& agents_;
+    std::ostream& trades_;
+    std::string line_;  // reused buffer
+};
+
+// summary.csv: the header, then the rows of one finished run (one per account in id
+// order). `steps` is the accumulator's step count; `status` the engine's.
+void writeSummaryHeader(std::ostream& out);
+void writeSummaryRows(std::ostream& out, std::uint64_t seed, const SummaryAccumulator& summary,
+                      EngineStatus status);
+
+struct RunMetaInput {
+    Config config;  // resolved, with run.seed set to the seed that ran
+    std::int64_t steps_completed = 0;
+    EngineStatus status = EngineStatus::Running;
+    std::string_view log;         // "full" or "summary"
+    std::string_view git_commit;  // as built, see cmake/git_info.cmake
+    std::string_view version;
+    EngineStats stats;
+};
+
+// The text of run_meta.json (2-space indent, final newline).
+[[nodiscard]] std::string runMetaJson(const RunMetaInput& input);
+
+}  // namespace equilibrium::runner

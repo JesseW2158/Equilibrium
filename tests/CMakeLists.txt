@@ -3,22 +3,40 @@ include(Catch)  # from Catch2's extras dir, see cmake/dependencies.cmake
 # One executable for every Catch2 source.
 add_executable(equilibrium_tests
     core/test_rng.cpp
+    core/test_market.cpp
+    core/test_noise_flow.cpp
     core/test_config.cpp
     core/test_order_book.cpp
     core/reference_book.cpp
     core/book_fuzz.cpp
     core/test_reference_book.cpp
     core/test_order_book_differential.cpp
+    core/test_ledger.cpp
+    core/test_book_view.cpp
+    core/test_fixed_spread_maker.cpp
+    core/test_engine.cpp
+    core/test_engine_crn.cpp
+    core/test_engine_scripted.cpp
+    core/test_engine_state.cpp
+    core/test_run_summary.cpp
     io/test_config_json.cpp
     apps/test_cli.cpp
+    apps/test_output.cpp
 )
+# The core's private headers (core/src/*_detail.hpp), for tests of internal arithmetic.
+target_include_directories(equilibrium_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/src")
 target_link_libraries(equilibrium_tests PRIVATE
     Catch2::Catch2WithMain
     equilibrium_core
     equilibrium_io
     runner_cli
+    runner_output
+    nlohmann_json::nlohmann_json
     equilibrium_warnings
 )
+# Where the config fixtures live, so the tests do not depend on __FILE__.
+target_compile_definitions(equilibrium_tests PRIVATE
+    EQUILIBRIUM_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # Two registrations that partition the test cases. Cases tagged [slow] run a full fuzz
 # tier (about 3x10^5 operations, each followed by a full comparison of two books); they
 # take about 10 s on gcc Debug and 30 s on MSVC Debug locally, and CI runners are
@@ -34,8 +52,8 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # own --list-tests, not of CTest's registrations; both come from the same list
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
-# 121 TEST_CASEs in the sources, one of them hidden.
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 120)
+# 255 TEST_CASEs in the sources, one of them hidden.
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 255)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
@@ -129,6 +147,45 @@ equilibrium_add_runner_test(NAME runner_config_missing_file EXIT 2
     ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/does_not_exist.json"
     STDERR [=[cannot open config file]=])
 
+# Run mode. The output directory of the runs that write files is removed by a setup
+# test before every ctest run, because the runner refuses a non-empty directory.
+set(EQUILIBRIUM_RUNNER_OUT "${CMAKE_CURRENT_BINARY_DIR}/runner_out")
+add_test(NAME runner_out_clean
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${EQUILIBRIUM_RUNNER_OUT}")
+set_tests_properties(runner_out_clean PROPERTIES FIXTURES_SETUP runner_out)
+
+equilibrium_add_runner_test(NAME runner_run_small EXIT 0
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/one_maker.json" --steps 50
+         --out "${EQUILIBRIUM_RUNNER_OUT}/small"
+    STDOUT [=[seed 7: Running, 50 steps, [0-9]+ trades]=])
+set_tests_properties(runner_run_small PROPERTIES FIXTURES_REQUIRED runner_out)
+
+equilibrium_add_runner_test(NAME runner_run_summary_seeds EXIT 0
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/one_maker.json" --steps 50
+         --seeds 1..3 --log summary --out "${EQUILIBRIUM_RUNNER_OUT}/summary"
+    STDOUT [=[seed 1: Running, 50 steps, [0-9]+ trades.*seed 2: Running.*seed 3: Running]=])
+set_tests_properties(runner_run_summary_seeds PROPERTIES FIXTURES_REQUIRED runner_out)
+
+# The fixtures directory exists and is not empty.
+equilibrium_add_runner_test(NAME runner_run_out_not_empty EXIT 2
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/one_maker.json" --steps 50
+         --out "${EQUILIBRIUM_CONFIG_FIXTURES}"
+    STDERR [=[output directory is not empty]=])
+
+equilibrium_add_runner_test(NAME runner_run_seed_and_seeds EXIT 2
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/one_maker.json" --seed 1 --seeds 1..3
+         --out "${EQUILIBRIUM_RUNNER_OUT}/never"
+    STDERR [=[--seed and --seeds]=])
+
+equilibrium_add_runner_test(NAME runner_run_steps_zero EXIT 2
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/one_maker.json" --steps 0
+         --out "${EQUILIBRIUM_RUNNER_OUT}/never"
+    STDERR [=[config error: run\.steps]=])
+
+equilibrium_add_runner_test(NAME runner_run_flag_without_out EXIT 2
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/one_maker.json" --steps 50
+    STDERR [=[--steps requires --out]=])
+
 # Core dependency guard: the core must stay buildable for WebAssembly.
 set(EQUILIBRIUM_GUARD_SCRIPT "${PROJECT_SOURCE_DIR}/cmake/check_core_deps.cmake")
 set(EQUILIBRIUM_GUARD_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
@@ -217,6 +274,62 @@ equilibrium_add_expect_test(NAME core_dependency_guard_missing_dir_selftest
     COMMAND "${CMAKE_COMMAND}" EXIT 1
     ARGS "-DSCAN_DIRS=${EQUILIBRIUM_EMPTY_SCAN_DIR}/does_not_exist" -P "${EQUILIBRIUM_GUARD_SCRIPT}"
     STDERR [=[check_core_deps: not a directory]=])
+
+# Allowlist: a standard header that is not on ALLOWED_STD_HEADERS (line 5, <sstream>),
+# a C header in .h form (line 6), and quoted includes that are neither equilibrium/
+# nor a file beside the includer (line 7 of the .hpp, line 4 of the .cpp).
+equilibrium_add_guard_selftest(NAME core_dependency_guard_allowlist_sstream_selftest
+    DIR dep_guard_bad_allowlist
+    VIOLATION [=[bad_headers\.hpp:5: #include <sstream> is not on the allowlist]=])
+
+equilibrium_add_guard_selftest(NAME core_dependency_guard_allowlist_c_header_selftest
+    DIR dep_guard_bad_allowlist
+    VIOLATION [=[bad_headers\.hpp:6: #include <stdlib\.h> is not on the allowlist]=])
+
+equilibrium_add_guard_selftest(NAME core_dependency_guard_quoted_path_selftest
+    DIR dep_guard_bad_allowlist
+    VIOLATION [=[bad_headers\.hpp:7: #include "other/thing\.hpp" is not an equilibrium/ header or a file beside this one]=])
+
+equilibrium_add_guard_selftest(NAME core_dependency_guard_quoted_missing_selftest
+    DIR dep_guard_bad_allowlist
+    VIOLATION [=[bad_quoted\.cpp:4: #include "nothere\.hpp" is not an equilibrium/ header or a file beside this one]=])
+
+# Hard rule 3: agents/ may not include the engine, step sink, ledger, or (outside
+# informed_trader.*) the fundamental oracle. bad_includes.hpp lines 4-7.
+foreach(entry IN ITEMS "4|engine" "5|step_sink" "6|ledger" "7|fundamental_oracle")
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 line)
+    list(GET parts 1 header)
+    equilibrium_add_guard_selftest(NAME core_dependency_guard_agents_include_${header}_selftest
+        DIR dep_guard_bad_agents
+        VIOLATION "bad_includes[.]hpp:${line}: agents/ file may not include \"equilibrium/${header}[.]hpp\" [(]hard rule 3[)]")
+endforeach()
+
+# agents/ may not name a seed or stream: bad_tokens.hpp lines 6-10, and line 11 is a
+# token after a closed block comment.
+foreach(entry IN ITEMS
+        "6|forStream" "7|deriveSeed" "8|Stream::" "9|RunConfig" "10|run.seed")
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 line)
+    list(GET parts 1 token)
+    string(REGEX REPLACE "[^A-Za-z0-9]" "_" label "${token}")
+    string(REPLACE "." "[.]" pattern "${token}")
+    equilibrium_add_guard_selftest(NAME core_dependency_guard_agents_token_${label}_selftest
+        DIR dep_guard_bad_agents
+        VIOLATION "bad_tokens[.]hpp:${line}: agents/ file uses forbidden token '${pattern}'")
+endforeach()
+
+equilibrium_add_guard_selftest(NAME core_dependency_guard_agents_token_after_comment_selftest
+    DIR dep_guard_bad_agents
+    VIOLATION [=[bad_tokens\.hpp:11: agents/ file uses forbidden token 'forStream']=])
+
+# Allowed agents/ includes, tokens only in comments, agents rules not applied outside
+# agents/, and a bare quoted include of a file that exists beside the includer.
+add_test(NAME core_dependency_guard_agents_ok
+    COMMAND ${CMAKE_COMMAND}
+        "-DSCAN_DIRS=${EQUILIBRIUM_GUARD_FIXTURES}/dep_guard_good_agents"
+        -P "${EQUILIBRIUM_GUARD_SCRIPT}"
+)
 
 # ...but not the same names inside comments, an #include <random>, nor longer names
 # such as std::random_access_iterator_tag.

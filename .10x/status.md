@@ -1,8 +1,8 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 2 — Generator, ledger, engine: next, on branch `phase-2-engine` (Phase 1 approved and merged 2026-11-13)
-**Last Updated:** 2026-11-13 by orchestrator (Opus)
+**Current Phase:** Phase 3 — Informed and institutional traders: not started (Phase 2 approved and merged 2026-11-25)
+**Last Updated:** 2026-11-25 by orchestrator (Opus)
 **Health:** On Track
 
 ## Progress
@@ -37,6 +37,28 @@
 - [x] User named the brief's four cases; spec 7 amended, three named unit tests added (144/144 gcc and MSVC)
 - [x] User approved Phase 1 (2026-11-13); merged into `master`
 
+### Phase 2 (approved 2026-11-25)
+- [x] Headers drafted (2d9944d); advisor header review (Fable): CHANGES REQUIRED, 4 blocking; header items applied (4dca242); record `.10x/reviews/phase-2-advisor-reviews.md`
+- [x] ADR-002 wording amendment, spec revision 2.2 (4.3 wording); ADR-006 note reserving sanity seeds 50,000-50,999 (6d7cccd)
+- [x] Sanity thresholds fixed and committed alone before any run (a58238d): `.10x/sanity/phase-2-thresholds.md`
+- [x] T7 Python `metrics.py`, 55 tests (b3182de); verified 56 passed, ruff clean
+- [x] T1 config table refactor + `seats` (94d9d59); gcc 168/168, MSVC fast green; CI green on all 5 jobs
+- [x] T2 MarketGenerator, FundamentalOracle, NoiseFlow (f1bf6d2); bit-exact draw replay; gcc and MSVC 190/190 fast
+- [x] T3 Ledger, checked arithmetic, exact invariant sum (c151f2e); private header `core/src/ledger_detail.hpp` for tests; 207/207 fast
+- [x] T4 BookView, FixedSpreadMaker, 20,000-book property test (c043ef2); 227/227
+- [x] T5 SimulationEngine, makeSeats, 14 engine test cases incl. ledger-overflow halt (42878ad). gcc and MSVC 243/243. SummaryAccumulator moved to T8
+- [x] T6 Dependency guard allowlist + agents/ oracle and seed-token rules (advisor item 4). gcc and MSVC 258/258
+- [x] T8a SummaryAccumulator (101dfe8); 264/264. CI green on all 5 jobs incl. ASan+UBSan (run 45544463690, covers T5-T8a)
+- [x] T8b Runner run mode: --seed/--seeds/--steps/--out/--log; market/agents/trades CSV, summary.csv, run_meta.json with config hash and build-time git commit (67a2843); gcc, gcc-release, MSVC 301/301. Spec 4.11 `--seats` (Phase 4a) and `--mode run|learn` (Phase 4c) deferred
+- [x] T9 gcc-release preset + CI job; EQUILIBRIUM_CORE_ONLY; core_smoke under Node in the WebAssembly CI job, emsdk 3.1.74 (99829aa). CI run 45546249078 green on all 7 jobs; under Node the smoke run gave 2,011 trades, as native g++ does for the same seed
+- [x] T10a Python gate analysis `phase2_sanity.py`, 57 tests, checked with four planted bugs (2fc5b09)
+- [x] T10 Exploration seeds 1-300: config N failed ST3 (0.982) at lifetime 20; default -> 30 (9c43bb6, decisions.md). Attempt 1 on 50,000-50,099: GATE PASS (3305ed1, `.10x/sanity/phase-2-attempt-1-report.md`)
+- [x] Advisor exit review on Opus (Fable unavailable; user approved): CHANGES REQUIRED, 3 blocking, all done (3bcdca8, 683056b, 9ef584f). Record `.10x/reviews/phase-2-exit-review.md`
+- [x] Exit diagnostics D0-D7 (683056b): no leak; two explanations refuted and reported as such
+- [x] Same-count seat-swap CRN test (9ef584f); gcc and MSVC 302/302
+- [x] Walkthrough `.10x/reviews/phase-2-walkthrough.md`
+- [x] User approved Phase 2 (2026-11-25); merged into `master`. MK1 stays reported only
+
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
 - [x] User approved Phase 0 (2026-11-13); `phase-0-setup` merged into `master`
@@ -44,7 +66,7 @@
 ### Pending
 - [x] Phase 0 — Skeleton and workflow (approved 2026-11-13)
 - [x] Phase 1 — Order book (approved 2026-11-13)
-- [ ] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger (next session, branch `phase-2-engine`)
+- [x] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger (approved 2026-11-25)
 - [ ] Phase 3 — Informed and institutional traders
 - [ ] Phase 4a — Competing fixed-spread makers
 - [ ] Phase 4b — Competitive dealer model

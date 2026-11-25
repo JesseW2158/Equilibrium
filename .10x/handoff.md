@@ -2,55 +2,49 @@
 
 > Each session overwrites "Current Handoff". Earlier handoffs are kept in the History section.
 
-## From: Orchestrator (Opus), Phase 1 session → To: Orchestrator, Phase 2 session
-**Date:** 2026-11-13
-**Phase:** 1 (order book) approved by the user 2026-11-13 and merged into `master`. Next session: Phase 2 on branch `phase-2-engine`.
+## From: Orchestrator (Opus), Phase 2 session → To: the Phase 3 session
+**Date:** 2026-11-25
+**Phase:** 2 approved by the user and merged into `master` (2026-11-25). Phase 3 starts from a new branch off `master`. Walkthrough: `.10x/reviews/phase-2-walkthrough.md`.
 
 ### State
-- Branch `phase-1-order-book`, pushed. Walkthrough: `.10x/reviews/phase-1-walkthrough.md`. Advisor review record: `.10x/reviews/phase-1-advisor-reviews.md`.
-- Done: Phase 1 merged into `master` and pushed; branch `phase-2-engine` created from the merged `master` and pushed. Start there.
-- The brief's four order-book cases were named by the user and are now in spec section 7 and in `test_order_book.cpp`.
+- Sanity attempt 1 (seeds 50,000-50,099) passed the gate. The next free sanity block is 50,100-50,199.
+- Exit review done on Opus. The user no longer has Fable; `.claude/agents/advisor.md` says `model: opus` (decisions.md 2026-11-24). Still ask the advisor to state its model on its first line.
+- Noise default `lifetime_mean_steps` is 30 (was 20). The Phase 2 maker numbers hold for 30 only.
+- `EQUILIBRIUM_EXPECTED_TEST_CASES` = 255 (302 CTest tests). Python: 127 tests.
 
-### How Phase 2 should start (spec section 7, Phase 2)
-1. Headers first (`MarketGenerator`, `FundamentalOracle`, noise flow, `Ledger`, `Agent`, `BookView`, `FixedSpreadMaker`, `SimulationEngine`, `StepSink`), plus the ADR-002 wording fixes below. Advisor header review (call point 1).
-2. The first driver task is the config table refactor (one table for JSON parse and `toJson`), before any config section is added.
-3. Phase 2 is large; split it into several driver tasks, serial where they share `core/`.
-
-### Lessons from Phase 1 (process)
-- Agent worktrees (`isolation: worktree`) are created from `master`, not from the current branch, so new headers on the phase branch are missing there. Either dispatch without isolation when file sets do not overlap, or tell the driver to fetch the headers with `git show <branch>:<path>` into the worktree and not to commit them.
-- Writing a differential oracle blind from the header worked: the reference and the real book matched on the first run, and mutation testing showed the comparison has teeth. Repeat the pattern for the ledger if it is not trivially correct.
-- Python edit scripts must use `encoding="utf-8"` (and `PYTHONUTF8=1` for heredoc scripts containing non-ASCII); the default cp1252 wrote an invalid byte into `decisions.md` once and silently skipped a replace once.
-- Store each advisor review in `.10x/reviews/` when it arrives.
-- Leftover worktree folders under `.claude/worktrees/` are locked by the graph-indexer plugin; they are gitignored. `git worktree prune` removes the registrations.
-
-### Carried forward (from both advisor reviews)
-- Every phase: the Catch2 test-case count (`EQUILIBRIUM_EXPECTED_TEST_CASES` in `tests/CMakeLists.txt`) is updated by hand and counts `--list-tests`, which excludes hidden (`[.xxx]`) cases. Every driver brief must say so. `-Wsign-conversion` is on and local MinGW g++ catches it.
-- Phase 2:
-  - From the Phase 1 reviews: the engine asserts that a maker's submit returns empty `trades` and `self_trade_cancelled` (debug assert, and a run-summary counter expected to be 0), and asserts `book.invariantViolation().empty()` every step in debug builds.
-  - `FixedSpreadMaker` needs the post-only clamp `bid = min(bid, rival_ask - 1)`, `ask = max(ask, rival_bid + 1)`: its last-trade fallback centre can cross a one-sided book.
-  - Ledger: a noise self-trade has buyer == seller (account 0); it must net to zero without aliasing bugs.
-  - `BookView` holds a private `const OrderBook&` and its own `AgentId`; forwards `best`, `bestExcluding(self)`, `depth`, `referencePrice`, `lastTradePrice`; never `orders()`, `find()` or a free-argument `bestExcluding`. The public tape is its own struct (price, qty, aggressor, step; no agent ids).
-  - Wording fixes for the Phase 2 header review: spec 4.3 writes the noise price as `ref -/+ ceil(offset)`; ADR-002's `floor(ref - offset)` / `ceil(ref + offset)` is right (ref can be a half tick). `Rng::exponential` can return 0, so ADR-002's "never at or above ref" should read "never above".
-  - Every sanity threshold (hard rule 6) is committed on its own, before the run that tests it, so history shows it was fixed in advance. Say so in every driver brief.
-  - One table driving both JSON parse and `toJson`, plus a compile-time trip-wire, as the first task, before adding config sections.
-  - A Release/RelWithDebInfo preset and CI job; decide which preconditions stay checked when `assert` is off.
-  - CMake options to build the core alone, with tests off, for the Emscripten job (avoids `catch_discover_tests` on a cross-compiled binary).
-  - A non-throwing error path in the core for ledger overflow (Emscripten aborts on `throw`).
-  - Replace the dependency guard's blocklist with an allowlist when adding the oracle-header rule (ADR-003).
-  - A compile definition for the fixture directory instead of `__FILE__`.
-  - Online max drawdown and mean squared inventory for `--log summary`.
-  - Checked ledger arithmetic; the engine drops orders priced outside `[1, 10^9]`; fixed arrival slot list and `ArrivalOrder` stream (ADR-001, ADR-003, ADR-004).
-- Phase 4b: settle the ADR-007 open items (does the reservation quote override placement; minimum rival size) before any 4b result; check that `a` is about 0 with informed traders off.
-- Phase 4c: fix `lambda` (for `eta`) and the pilot for `S` before any learning run (ADR-005).
-- Phase 6: the test-seed count `n` comes from a power calculation on training seeds, recorded before the first test run (ADR-006).
-- Phase 7: verify Hart & Mas-Colell (2000) section 4(c), Hannan (1957) and Moulin & Vial (1978) before citing.
+### First tasks for the Phase 3 session
+1. **Long-horizon ST1 diagnostic** (exit-review item 4), before any Phase 3 work.
+   - Exploration seeds only, from 1-999 (300 used so far).
+   - Commit the threshold first.
+   - Proposed design: 100 seeds, 50,000 steps, consecutive 3,000-step windows after burn-in, and the across-seed CI of the slope of ln(mean spread) against window index.
+   - Why: attempt 1's ST1 CI excluded 0 (N +0.014, M +0.005).
+2. **Phase 3 header review** with the advisor:
+   - per-seat streams keyed by seat index (advisor item 11);
+   - one lagged oracle per informed trader, with its lag fixed;
+   - the `OrderId` gap side channel listed as a limitation.
+3. **Re-check the inventory-price level correlation** once informed traders exist. It is open: D6/D7 refuted the quote-removal explanation.
 
 ### Facts learned
-- The `driver` and `advisor` agent types load from `.claude/agents/`; transcripts confirm `claude-sonnet-5-5` and `claude-fable-5-2`.
-- No WSL. Local: MSVC (VS Build Tools 2026 through `scripts\msvc.cmd`), MinGW g++ 13.2, and a real CMake 3.29.2 at `C:\Strawberry\c\bin\cmake.exe`, useful for checking 3.x compatibility. CI runs CMake 3.31; local default is 4.4, which hides old-policy bugs.
-- The 5-hour usage limit has killed agents three times. Resume them with SendMessage; commit verified work promptly.
-- Parallel drivers that touch the same library need `isolation: worktree`. Leftover worktree folders can be locked by the graph-indexer plugin's database files; they are gitignored.
-- Drivers' Python edits on Windows have twice introduced CRLF; `.gitattributes` enforces LF, so check.
+- The `advisor` agent fell back silently from Fable to Opus once. Its model line was the only sign.
+- `phase2_sanity explore` cannot compute a maker number, and a test enforces this. Keep that separation for later phases' exploration.
+- `EngineStats` counters are cumulative over the run, not per step.
+- Git Bash heredocs that contain backticks and apostrophes have failed to parse. Write files with the Write tool, or run a script file.
+- Build the sanity runner from a clean committed tree (`gcc-release`); `run_meta.json` records `-dirty` otherwise.
+- Parallel drivers need separate build trees (`cmake --preset X -B build/<name>` works).
+- No WSL. MSVC through `scripts\msvc.cmd` from PowerShell; MinGW g++ 13.2; no local Emscripten (the WASM job is CI-only).
+- Python edit scripts must use `encoding="utf-8"`.
+
+### Carried to later phases
+- Phase 4a: `--seats`, and the paired seat swap (the CRN property is tested in `tests/core/test_engine_crn.cpp`).
+- Phase 4b header review: ADR-007's `ref(t)` at the start of the arrival phase is not observable through `BookView` (advisor item 12); the same holds for the maker's sigma estimate. Settle the ADR-007 open items; check that `a` is about 0 with informed traders off.
+- Phase 4c: `--mode learn`. Fix `lambda` (for `eta`) and the pilot for `S` before any learning run; learning runs skip seeds 50,000-50,999.
+- Phase 6: test-seed count `n` from a power calculation on training seeds, recorded before the first test run.
+- Phase 7: verify Hart & Mas-Colell (2000) section 4(c), Hannan (1957), Moulin & Vial (1978) before citing.
+- Limitations list:
+  - a maker that cancels and reposts every step queues behind older noise orders at its price;
+  - an order with lifetime 1 is never seen by a maker;
+  - pnl_fund means nothing without informed traders.
+- MK1 (total maker PnL) stays reported only in every later phase (user, 2026-11-25).
 
 ### Confirm with the user before doing
 - Merging to `master`. Making the repo public (Phase 7). Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
@@ -58,6 +52,12 @@
 ---
 
 ## Handoff History
+
+### Orchestrator, Phase 2 session (2026-11-13 to 2026-11-25)
+T1-T10 done; attempt 1 passed the gate; exit review on Opus with all blocking items done; walkthrough written; awaiting user approval.
+
+### Orchestrator, Phase 1 session → Phase 2 session (2026-11-13)
+Phase 1 approved and merged; Phase 2 to start with headers and the config table refactor.
 
 ### Orchestrator, Phase 0 session → Phase 1 session (2026-11-13)
 Phase 0 approved and merged. Phase 1 to start with headers, advisor review, then drivers; differential fuzz test the key test.
