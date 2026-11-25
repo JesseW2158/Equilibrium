@@ -2,40 +2,49 @@
 
 > Each session overwrites "Current Handoff". Earlier handoffs are kept in the History section.
 
-## From: Orchestrator (Opus), Phase 2 session (in progress) → To: next orchestrator session
-**Date:** 2026-11-24
-**Phase:** 2 in progress on `phase-2-engine`. Task list and state: `status.md` "Phase 2".
+## From: Orchestrator (Opus), Phase 2 session → To: the user (gate), then the Phase 3 session
+**Date:** 2026-11-25
+**Phase:** 2 complete on `phase-2-engine`, awaiting the user's approval. Do NOT merge to `master` without it. Walkthrough: `.10x/reviews/phase-2-walkthrough.md`.
 
 ### State
-- Headers are final after the advisor header review (record `.10x/reviews/phase-2-advisor-reviews.md`). Thresholds are committed (a58238d) and must not change.
-- Tasks run serially when they share `core/` or `tests/CMakeLists.txt`. Planned order: T1 config, T2 market+noise, T3 ledger, T4 BookView+maker, T5 engine, T6 guard, T8 runner, T9 CI/WASM, T10 sanity.
-- Every brief must say: update `EQUILIBRIUM_EXPECTED_TEST_CASES` by hand (counts `--list-tests`, hidden cases excluded); thresholds are committed alone before their run; no git state changes.
+- Sanity attempt 1 (seeds 50,000-50,099) passed the gate. The next free sanity block is 50,100-50,199.
+- Exit review done on Opus. The user no longer has Fable; `.claude/agents/advisor.md` says `model: opus` (decisions.md 2026-11-24). Still ask the advisor to state its model on its first line.
+- Noise default `lifetime_mean_steps` is 30 (was 20). The Phase 2 maker numbers hold for 30 only.
+- `EQUILIBRIUM_EXPECTED_TEST_CASES` = 255 (302 CTest tests). Python: 127 tests.
 
-### Runner facts for T10 (T8b)
-- Layout: `<out>/seed_<n>/run_meta.json` always; `market.csv`, `agents.csv`, `trades.csv` under `--log full`; `<out>/summary.csv` under `--log summary`. `--out` must be empty or absent. Exit 3 if any seed halted.
-- `run_meta.json` `git_commit` ends in `-dirty` if tracked files were modified at BUILD time: build the sanity runner from a clean, committed tree (`gcc-release` preset is fastest).
-- `parseConfig` validates the file's own `run.steps` before `--steps` applies, so a config file must itself be valid.
-- Drivers working in parallel must use separate build trees (two Ninja builds in one tree can corrupt it).
-
-### Requirements from the header review that land in later Phase 2 tasks
-- T5 engine: an engine-level ledger-overflow halt test (two test agents trading 10^5 at 10^9 with noise off); filled noise orders leave the expiry table; `ownOrders()` ascending id; `TradeRecord`s in the snapshot.
-- T6 guard: allowlist; `agents/` may include only `equilibrium/{types,order_book,agent,config,rng}.hpp` and `equilibrium/agents/*`, `fundamental_oracle.hpp` only from `informed_trader.*`; fail on tokens `forStream`, `deriveSeed`, `Stream::`, `RunConfig`, `run.seed` under `agents/`.
-- T8 runner: `--steps` overwrites `run.steps` before `validate()`; `trades.csv` under `--log full`.
-- T10: CONS check in Python from `agents.csv`; attempts and config hashes recorded in `decisions.md`.
-
-### Carried to later phases
-- Phase 3 header review: per-seat streams keyed by seat index, not trader instance (advisor item 11; `rng.hpp` `Informed` comment); lagged oracle, one oracle per trader with its lag fixed; `OrderId` gap side channel listed as a limitation.
-- Phase 4b header review: ADR-007's `ref(t)` at the start of the arrival phase is not observable through `BookView` (advisor item 12); same for the maker's sigma estimate. Settle the ADR-007 open items; check that `a` is about 0 with informed traders off.
-- Limitations list: a maker that cancels and reposts every step queues behind older noise orders at its price; an order with lifetime 1 is never seen by a maker.
-- Phase 4c: fix `lambda` (for `eta`) and the pilot for `S` before any learning run; learning runs skip seeds 50,000-50,999 (ADR-006 note).
-- Phase 6: test-seed count `n` from a power calculation on training seeds, recorded before the first test run.
-- Phase 7: verify Hart & Mas-Colell (2000) section 4(c), Hannan (1957), Moulin & Vial (1978) before citing.
+### First tasks for the Phase 3 session (after the user approves Phase 2 and it is merged)
+1. **Long-horizon ST1 diagnostic** (exit-review item 4), before any Phase 3 work.
+   - Exploration seeds only, from 1-999 (300 used so far).
+   - Commit the threshold first.
+   - Proposed design: 100 seeds, 50,000 steps, consecutive 3,000-step windows after burn-in, and the across-seed CI of the slope of ln(mean spread) against window index.
+   - Why: attempt 1's ST1 CI excluded 0 (N +0.014, M +0.005).
+2. **Phase 3 header review** with the advisor:
+   - per-seat streams keyed by seat index (advisor item 11);
+   - one lagged oracle per informed trader, with its lag fixed;
+   - the `OrderId` gap side channel listed as a limitation.
+3. **Re-check the inventory-price level correlation** once informed traders exist. It is open: D6/D7 refuted the quote-removal explanation.
 
 ### Facts learned
-- The `advisor` agent type ran on `claude-fable-5-2` this session (it states its model ID on the first line when asked). Its first dispatch stalled (stream watchdog, 600 s); SendMessage resumed it with context intact.
-- `uv add numpy` took about 12 minutes on a cold cache.
-- No WSL. Local: MSVC via `scripts\msvc.cmd`, MinGW g++ 13.2, CMake 4.4 (and 3.29.2 at `C:\Strawberry\c\bin\cmake.exe`), Node (no Emscripten: the WASM job is CI-only).
-- Python edit scripts must use `encoding="utf-8"`; drivers' Python edits have introduced CRLF before.
+- The `advisor` agent fell back silently from Fable to Opus once. Its model line was the only sign.
+- `phase2_sanity explore` cannot compute a maker number, and a test enforces this. Keep that separation for later phases' exploration.
+- `EngineStats` counters are cumulative over the run, not per step.
+- Git Bash heredocs that contain backticks and apostrophes have failed to parse. Write files with the Write tool, or run a script file.
+- Build the sanity runner from a clean committed tree (`gcc-release`); `run_meta.json` records `-dirty` otherwise.
+- Parallel drivers need separate build trees (`cmake --preset X -B build/<name>` works).
+- No WSL. MSVC through `scripts\msvc.cmd` from PowerShell; MinGW g++ 13.2; no local Emscripten (the WASM job is CI-only).
+- Python edit scripts must use `encoding="utf-8"`.
+
+### Carried to later phases
+- Phase 4a: `--seats`, and the paired seat swap (the CRN property is tested in `tests/core/test_engine_crn.cpp`).
+- Phase 4b header review: ADR-007's `ref(t)` at the start of the arrival phase is not observable through `BookView` (advisor item 12); the same holds for the maker's sigma estimate. Settle the ADR-007 open items; check that `a` is about 0 with informed traders off.
+- Phase 4c: `--mode learn`. Fix `lambda` (for `eta`) and the pilot for `S` before any learning run; learning runs skip seeds 50,000-50,999.
+- Phase 6: test-seed count `n` from a power calculation on training seeds, recorded before the first test run.
+- Phase 7: verify Hart & Mas-Colell (2000) section 4(c), Hannan (1957), Moulin & Vial (1978) before citing.
+- Limitations list:
+  - a maker that cancels and reposts every step queues behind older noise orders at its price;
+  - an order with lifetime 1 is never seen by a maker;
+  - pnl_fund means nothing without informed traders.
+- Open user decision: whether MK1 (total maker PnL) should gate in later phases.
 
 ### Confirm with the user before doing
 - Merging to `master`. Making the repo public (Phase 7). Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
@@ -43,6 +52,9 @@
 ---
 
 ## Handoff History
+
+### Orchestrator, Phase 2 session (2026-11-13 to 2026-11-25)
+T1-T10 done; attempt 1 passed the gate; exit review on Opus with all blocking items done; walkthrough written; awaiting user approval.
 
 ### Orchestrator, Phase 1 session → Phase 2 session (2026-11-13)
 Phase 1 approved and merged; Phase 2 to start with headers and the config table refactor.

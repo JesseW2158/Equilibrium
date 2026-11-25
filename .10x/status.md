@@ -1,8 +1,8 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 2 — Generator, ledger, engine: in progress on branch `phase-2-engine` (Phase 1 approved and merged 2026-11-13)
-**Last Updated:** 2026-11-13 by orchestrator (Opus)
+**Current Phase:** Phase 2 — Generator, ledger, engine: at the gate, awaiting user approval on branch `phase-2-engine` (Phase 1 approved and merged 2026-11-13)
+**Last Updated:** 2026-11-25 by orchestrator (Opus)
 **Health:** On Track
 
 ## Progress
@@ -37,7 +37,7 @@
 - [x] User named the brief's four cases; spec 7 amended, three named unit tests added (144/144 gcc and MSVC)
 - [x] User approved Phase 1 (2026-11-13); merged into `master`
 
-### Phase 2 (in progress)
+### Phase 2 (at the gate)
 - [x] Headers drafted (2d9944d); advisor header review (Fable): CHANGES REQUIRED, 4 blocking; header items applied (4dca242); record `.10x/reviews/phase-2-advisor-reviews.md`
 - [x] ADR-002 wording amendment, spec revision 2.2 (4.3 wording); ADR-006 note reserving sanity seeds 50,000-50,999 (6d7cccd)
 - [x] Sanity thresholds fixed and committed alone before any run (a58238d): `.10x/sanity/phase-2-thresholds.md`
@@ -53,7 +53,11 @@
 - [x] T9 gcc-release preset + CI job; EQUILIBRIUM_CORE_ONLY; core_smoke under Node in the WebAssembly CI job, emsdk 3.1.74 (99829aa). CI run 45546249078 green on all 7 jobs; under Node the smoke run gave 2,011 trades, as native g++ does for the same seed
 - [x] T10a Python gate analysis `phase2_sanity.py`, 57 tests, checked with four planted bugs (2fc5b09)
 - [x] T10 Exploration seeds 1-300: config N failed ST3 (0.982) at lifetime 20; default -> 30 (9c43bb6, decisions.md). Attempt 1 on 50,000-50,099: GATE PASS (3305ed1, `.10x/sanity/phase-2-attempt-1-report.md`)
-- [ ] Advisor exit review, walkthrough, user gate
+- [x] Advisor exit review on Opus (Fable unavailable; user approved): CHANGES REQUIRED, 3 blocking, all done (3bcdca8, 683056b, 9ef584f). Record `.10x/reviews/phase-2-exit-review.md`
+- [x] Exit diagnostics D0-D7 (683056b): no leak; two explanations refuted and reported as such
+- [x] Same-count seat-swap CRN test (9ef584f); gcc and MSVC 302/302
+- [x] Walkthrough `.10x/reviews/phase-2-walkthrough.md`
+- [ ] User approval of Phase 2, then merge to `master` (only on the user's word)
 
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
@@ -62,7 +66,7 @@
 ### Pending
 - [x] Phase 0 — Skeleton and workflow (approved 2026-11-13)
 - [x] Phase 1 — Order book (approved 2026-11-13)
-- [ ] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger (in progress, branch `phase-2-engine`)
+- [ ] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger (at the gate, branch `phase-2-engine`)
 - [ ] Phase 3 — Informed and institutional traders
 - [ ] Phase 4a — Competing fixed-spread makers
 - [ ] Phase 4b — Competitive dealer model
