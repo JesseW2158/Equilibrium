@@ -316,3 +316,14 @@ Started: 2026-11-11
 - **Alternatives considered:** None.
 - **Trade-offs accepted:** Seeds 90,001-90,002 used for plumbing only.
 - **Impacts:** Note for the reading of reported rows: in config A the maker's spread component S is 0 by construction (the informed order of 20 sweeps the maker's 10-share quote, leaving that side empty, so the end-of-step reference falls back to the fill price), so MK3 is unevaluable there. Both are reported only in A.
+
+### 2026-11-25 — Orchestrator: Phase 3 exploration step 1 result; grid for step 2 written before it runs
+- **Step 1 result (seeds 401-500, config F at the defaults, a3e8653, hash 2260c3a96c5f4f91): TARGET NOT MET.** Integrity passes (CONS, MK4, CAP, INF-PX, PAR). ST1-F -0.064 [-0.092, -0.034] FAIL; ST2-F 0.049 [0.026, 0.071] FAIL; ST3-F 0.9893 (worst 0.9498) FAIL; ANCHOR-F 0.751 [0.523, 0.971] FAIL; informed fills 1,073 / 699 / 830 (lags 0/5/20) pass; share of steps at the cap 0.889 / 0.884 / 0.893 FAIL; institutional quantity shortfall 0.660 over 2,000 parents FAIL. Report: `data/sim_results/phase3_explore_1/explore_report.md`.
+- **Reading:** the caps bind. Holding the price near V means absorbing the noise flow's cumulative order imbalance, a random walk of the order of 10^3 shares over 10,000 steps; three caps of 200 cannot, so the price detaches (ANCHOR-F at the unanchored value). The institutional children are IOC at reference ± 2 ticks in a book whose mean spread is about 4 ticks, so most of each child finds no liquidity. Not acted on beyond the grid below.
+- **Decision (step 2 grid, written before it runs):** All informed seats share one set; lags 0/5/20 unchanged; entry 3.0 and exit 1.0 unchanged; market, noise and maker unchanged; institutional parent_qty 500, duration 100, slices 10, gap 400 unchanged. Grid order (first point meeting every target item is taken):
+  for inventory_cap in [1000, 2000, 5000]: for order_qty in [20, 50]: for institutional limit_offset_ticks in [5, 10]. 12 points, each config F on seeds 401-500 with `phase3_sanity explore`.
+  The chosen point is confirmed on seeds 501-600. If no point meets every item, or the confirmation fails, stop: advisor and user before any new grid.
+- **Why:** Thresholds procedure step 2; the levers are the two the step-1 reading points at.
+- **Alternatives considered:** Varying entry/exit (not indicated by the reading); larger grids.
+- **Trade-offs accepted:** The informed traders become much larger relative to the noise book.
+- **Impacts:** `config.hpp` defaults for the informed and institutional traders (a reviewed header change) once confirmed.
