@@ -61,3 +61,18 @@ User decisions on items 1 and 4: approved (decisions.md).
 | 12 | REPRO: config M byte-identical to 4f01469 before attempt 1 | no |
 | 13 | PAR: parent accounting identity | no |
 | 14 | All configs on one block; block budget noted | no |
+
+## 4. Phase 3 exploration step-2 failure (2026-11-25)
+
+Advisor on `claude-opus-5-5`. Verdict: CHANGES REQUIRED. Called by the step-2 stop rule.
+
+| # | Item | Decision |
+|---|---|---|
+| 1 | H1 confirmed and refined: permanent price impact, so the cap is a horizon; ST1-F/ST2-F failures at small caps come from the same cause as ANCHOR-F | recorded in decisions.md |
+| 2 | H2 confirmed: the binding quantity is passive replenishment (about 15 shares per step per side) against same-side informed demand; order_qty below 20 never tried | step-3 grid over order_qty [10, 5, 2] |
+| 3 | H3 refined: shortfall follows the spread the informed create | offsets [10, 20] in the step-3 grid |
+| 4 | ST3-F carried over without a rationale (advisor's own miss); do not revise now | user: unchanged; quiet-only argument on record |
+| 5 | Diagnostics before the grid | user: D1 and D3 only |
+| 6 | Spec C10: the exit rule cannot bound inventory | user: note added |
+| 7 | ANCHOR-F power: about 13% false fail at n = 100 | user: one block, accepted |
+| 8 | Passive orders rejected; per-step participation limit kept in reserve; market/noise not varied; P1/P2-only gate rejected | recorded |
