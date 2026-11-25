@@ -21,6 +21,24 @@
       }
     },
     {
+      "name": "gcc-release",
+      "displayName": "GCC (Release, NDEBUG)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "wasm",
+      "displayName": "WebAssembly (core only, Release; configure with emcmake)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "EQUILIBRIUM_CORE_ONLY": "ON"
+      }
+    },
+    {
       "name": "clang-asan",
       "displayName": "Clang (Debug, ASan + UBSan)",
       "inherits": "base",
@@ -45,6 +63,8 @@
   ],
   "buildPresets": [
     { "name": "gcc", "configurePreset": "gcc" },
+    { "name": "gcc-release", "configurePreset": "gcc-release" },
+    { "name": "wasm", "configurePreset": "wasm" },
     { "name": "clang-asan", "configurePreset": "clang-asan" },
     { "name": "msvc", "configurePreset": "msvc" }
   ],
@@ -56,6 +76,7 @@
       "execution": { "timeout": 120 }
     },
     { "name": "gcc", "inherits": "base", "configurePreset": "gcc" },
+    { "name": "gcc-release", "inherits": "base", "configurePreset": "gcc-release" },
     { "name": "clang-asan", "inherits": "base", "configurePreset": "clang-asan" },
     { "name": "msvc", "inherits": "base", "configurePreset": "msvc" }
   ]

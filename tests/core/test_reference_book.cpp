@@ -323,26 +323,36 @@ struct NamedBug {
     ReferenceBugs bugs;
 };
 
+struct BugFlag {
+    const char* name;
+    bool ReferenceBugs::* flag;
+};
+
+// A fixed table and one reserve(): g++ 13 at -O3 reported a false
+// -Wstringop-overflow on a vector grown by push_back inside a lambda.
 std::vector<NamedBug> allBugs() {
-    std::vector<NamedBug> all;
-    const auto add = [&all](const char* name, bool ReferenceBugs::* flag) {
-        ReferenceBugs bugs;
-        bugs.*flag = true;
-        all.push_back({name, bugs});
+    static constexpr BugFlag kFlags[] = {
+        {"lifo_within_level", &ReferenceBugs::lifo_within_level},
+        {"strict_cross", &ReferenceBugs::strict_cross},
+        {"trade_at_incoming_price", &ReferenceBugs::trade_at_incoming_price},
+        {"stp_off", &ReferenceBugs::stp_off},
+        {"stp_on_noise", &ReferenceBugs::stp_on_noise},
+        {"stp_past_exhaustion", &ReferenceBugs::stp_past_exhaustion},
+        {"stp_consumes_qty", &ReferenceBugs::stp_consumes_qty},
+        {"ioc_rests", &ReferenceBugs::ioc_rests},
+        {"partial_fill_loses_priority", &ReferenceBugs::partial_fill_loses_priority},
+        {"best_excluding_drops_level", &ReferenceBugs::best_excluding_drops_level},
+        {"market_honours_price", &ReferenceBugs::market_honours_price},
+        {"last_trade_from_first_fill", &ReferenceBugs::last_trade_from_first_fill},
+        {"depth_uses_original_qty", &ReferenceBugs::depth_uses_original_qty},
     };
-    add("lifo_within_level", &ReferenceBugs::lifo_within_level);
-    add("strict_cross", &ReferenceBugs::strict_cross);
-    add("trade_at_incoming_price", &ReferenceBugs::trade_at_incoming_price);
-    add("stp_off", &ReferenceBugs::stp_off);
-    add("stp_on_noise", &ReferenceBugs::stp_on_noise);
-    add("stp_past_exhaustion", &ReferenceBugs::stp_past_exhaustion);
-    add("stp_consumes_qty", &ReferenceBugs::stp_consumes_qty);
-    add("ioc_rests", &ReferenceBugs::ioc_rests);
-    add("partial_fill_loses_priority", &ReferenceBugs::partial_fill_loses_priority);
-    add("best_excluding_drops_level", &ReferenceBugs::best_excluding_drops_level);
-    add("market_honours_price", &ReferenceBugs::market_honours_price);
-    add("last_trade_from_first_fill", &ReferenceBugs::last_trade_from_first_fill);
-    add("depth_uses_original_qty", &ReferenceBugs::depth_uses_original_qty);
+    std::vector<NamedBug> all;
+    all.reserve(std::size(kFlags));
+    for (const BugFlag& entry : kFlags) {
+        ReferenceBugs bugs;
+        bugs.*(entry.flag) = true;
+        all.push_back(NamedBug{entry.name, bugs});
+    }
     return all;
 }
 

@@ -2,6 +2,11 @@
 # warning flags.
 include(FetchContent)
 
+# The core-only (WebAssembly) build needs none of these.
+if(EQUILIBRIUM_CORE_ONLY)
+    return()
+endif()
+
 # nlohmann/json 3.12.0, release tarball (json.tar.xz), hash pinned.
 FetchContent_Declare(nlohmann_json
     URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz

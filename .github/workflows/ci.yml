@@ -25,6 +25,47 @@ jobs:
       - run: cmake --build --preset gcc
       - run: ctest --preset gcc
 
+  linux-gcc-release:
+    name: Linux GCC Release
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - run: g++ --version && cmake --version
+      - run: cmake --preset gcc-release
+      - run: cmake --build --preset gcc-release
+      - run: ctest --preset gcc-release
+
+  wasm:
+    name: WebAssembly (Emscripten)
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      # One step, one shell: the emsdk environment is sourced and used here only.
+      - name: Build the core with Emscripten and run it under Node
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          cd "$RUNNER_TEMP/emsdk"
+          ./emsdk install 3.1.74
+          ./emsdk activate 3.1.74
+          source ./emsdk_env.sh
+          cd "$GITHUB_WORKSPACE"
+          emcc --version
+          node --version
+          emcmake cmake --preset wasm
+          cmake --build --preset wasm
+          smoke="$(find build/wasm -name core_smoke.js -print -quit)"
+          echo "smoke program: $smoke"
+          test -n "$smoke"
+          node "$smoke" | tee wasm-smoke.log
+          grep -qx "core_smoke: OK" wasm-smoke.log
+
   linux-clang-sanitizers:
     name: Linux Clang (ASan + UBSan)
     timeout-minutes: 20
