@@ -302,3 +302,10 @@ Started: 2026-11-11
   - Observed CI half-width of LH1 in N: 0.0014, as planned (0.0012-0.0015).
   - Post hoc, exploratory only (not pre-registered): ST1's point estimate in N has been positive in three blocks (201-300, 50,000-50,099, 301-400), and LH5's first window (2,001-5,000) has the lowest pooled N spread (4.125 against about 4.15 for the rest). A small start-up effect before step 5,000 is consistent with this but not established; it is at most about 1% of the spread. Not acted on here.
   - Report: `.10x/sanity/phase-2-st1-long-horizon-report.md`.
+
+### 2026-11-25 — User + Advisor: Phase 3 thresholds fixed; MK1b/MK3 gate in config M only; ANCHOR-F gated
+- **Decision:** Phase 3 sanity thresholds fixed in `.10x/sanity/phase-3-thresholds.md` before any exploration or reserved run. Configs A (maker + informed, no noise), P-on/P-off (paired by seed; off arm = same informed seat with entry 10,000), F (maker, informed lags 0/5/20, institutional), M (Phase 2 regression). Gate: CONS, MK4, CAP, INF-PX; ACT-A, ACT-A0, P1; ACT-OFF, P2; MK2 in A, P-on, F; ST1-F, ST2-F, ST3-F, ANCHOR-F; config M regression. Attempt 1 on 50,100-50,199; exploration on 401-999 by a written procedure. The user approved (a) narrowing the 2026-11-25 "MK1b and MK3 keep gating" to config M, with MK1b, MK3, S and I reported only in the informed configs, and MK2 gating everywhere; (b) ANCHOR-F as a gate.
+- **Why:** With informed traders the maker's inventory component is negative by design (adverse selection), so MK3 would fail for the intended reason; MK2 still bounds per-share income and catches accounting bugs in the "too good" direction. ANCHOR-F covers the spec 8 risk "price detaches from fundamental"; P2 alone can pass while the price drifts away from V.
+- **Alternatives considered:** Keeping MK1b/MK3 gating in every config; ANCHOR-F reported only.
+- **Trade-offs accepted:** No gated maker profitability property in the informed configs.
+- **Impacts:** Phase 3 gate and analysis module; later phases' thresholds files.

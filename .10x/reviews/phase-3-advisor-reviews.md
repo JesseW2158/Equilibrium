@@ -1,0 +1,63 @@
+# Phase 3 advisor reviews
+
+## 1. Pre-Phase-3: long-horizon ST1 diagnostic pre-registration (2026-11-25)
+
+Advisor on `claude-opus-5-5` (stated on its first line). Verdict: CHANGES REQUIRED, 5 blocking, all applied before the commit (c2428d5).
+
+| # | Item | Blocking | Where |
+|---|---|---|---|
+| 1 | Rule for combining the four cells (worst cell; N primary; M never offsets N) | yes | spec of the diagnostic |
+| 2 | An ST3 failure is a finding, never grounds to void the run; CONS/MK4 failure means a bug and a rerun on the same seeds | yes | same |
+| 3 | An unevaluable seed is never dropped or imputed: the cell reads inconclusive | yes | same |
+| 4 | Analysis code written, tested and committed before the run | yes | same; 548f5cf |
+| 5 | At most one extension (seeds 401-500), decided in advance | yes | same |
+| 6 | Build lineage: `git diff 9c43bb6` recorded; prefix check made a test, not an assumption | no | same |
+| 7 | Band rationale independent of attempt 1; precision arithmetic written out | no | same |
+| 8 | LH3/LH4 never change the reading; "covers 0" replaced by "inside the band" | no | same |
+| 9 | The LH entry point cannot reach maker functions (a test) | no | same |
+
+Result: no material drift (decisions.md, 2026-11-25).
+
+## 2. Phase 3 header review (2026-11-25)
+
+Advisor on `claude-opus-5-5`. Verdict: CHANGES REQUIRED, 3 blocking.
+
+Answers given: no agent other than InformedTrader can obtain V (market.hpp and step_sink.hpp are guard-forbidden in agents/); every draw is book-independent; the overflow budget holds (filled notional at most 1e14); both Phase 3 sanity checks are runnable (arrival_rate = 0 passes validate()); the informed threshold guarantee holds for entries, unwinds and entries that reduce inventory (non-strict bound).
+
+| # | Item | Blocking | Where |
+|---|---|---|---|
+| 1 | No defaulted lag arguments; asserts on the history window (an unchecked ring read could hand a "lagged" trader the current V) | yes | fundamental_oracle.hpp, market.hpp |
+| 2 | No oracle counting rule: makeSeats builds each informed trader's oracle from its own config; SeatFactory takes the MarketGenerator; InformedTrader stores the oracle by value and asserts its lag | yes | engine.hpp, informed_trader.hpp |
+| 3 | Guard: informed_trader.hpp includable only from informed_trader.*, with a self-test | yes | cmake/check_core_deps.cmake |
+| 4 | ADR-004 wording (streams keyed by seat index; CRN count fixed by config and step); spec 4.3 aligned | no | ADR-004, spec |
+| 5 | Open parents at run end: documented limitation; censoring independent of outcome | no | agent.hpp |
+| 6 | First TWAP parent starts at gap_steps + 1, not into the empty book | no | config.hpp |
+| 7 | Drain every seat; close a parent in drainParentRecords, not in act | no | engine.hpp, institutional_trader.hpp |
+| 8 | Range checks on the double before the cast; bound non-strict | no | config.hpp |
+| 9 | `unfilledQty()` ("quantity shortfall"), not "shortfall"; arrival_reference defined | no | agent.hpp |
+| 10 | Sanity "|mid - V| on vs off" paired by seed; off arm = same informed seat with entry 10,000 so slot lists match; maker loss measured on pnl_fund, strongly negative by design | no | Phase 3 thresholds file |
+| 11 | OrderId gap side channel: documented limitation | no | agent.hpp, limitations list |
+
+Items 1-9 and 11 sent to the header driver; item 10 goes into the Phase 3 thresholds file.
+
+## 3. Phase 3 thresholds review (2026-11-25)
+
+Advisor on `claude-opus-5-5`. Verdict: CHANGES REQUIRED, 5 blocking, 9 non-blocking; all applied.
+User decisions on items 1 and 4: approved (decisions.md).
+
+| # | Item | Blocking |
+|---|---|---|
+| 1 | Resolve the OPEN item with the user: MK1b/MK3 gate in M only; MK2 gates in A, P-on, F | yes |
+| 2 | INF-PX: every informed trade within exit of its lagged signal, no informed resting fill; leak ruled out by INF-PX, not by P1's size | yes |
+| 3 | ACT-OFF (P-off inert) and ACT-A0 (no noise fills in A) | yes |
+| 4 | ANCHOR-F gate with a stated sqrt(t) rationale | yes |
+| 5 | Written exploration procedure; market and noise defaults not varied; explore mode enforced by a test | yes |
+| 6 | ST1-F, ST2-F gated | no |
+| 7 | Lag rationale; lag ordering reported | no |
+| 8 | P1 mechanism E + H reported | no |
+| 9 | Phase 2 correlation item reported in M and F | no |
+| 10 | P2 is a mean of per-seed d; mid-only variant reported | no |
+| 11 | Integrity failure voids the attempt | no |
+| 12 | REPRO: config M byte-identical to 4f01469 before attempt 1 | no |
+| 13 | PAR: parent accounting identity | no |
+| 14 | All configs on one block; block budget noted | no |
