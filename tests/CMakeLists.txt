@@ -231,6 +231,62 @@ equilibrium_add_expect_test(NAME core_dependency_guard_missing_dir_selftest
     ARGS "-DSCAN_DIRS=${EQUILIBRIUM_EMPTY_SCAN_DIR}/does_not_exist" -P "${EQUILIBRIUM_GUARD_SCRIPT}"
     STDERR [=[check_core_deps: not a directory]=])
 
+# Allowlist: a standard header that is not on ALLOWED_STD_HEADERS (line 5, <sstream>),
+# a C header in .h form (line 6), and quoted includes that are neither equilibrium/
+# nor a file beside the includer (line 7 of the .hpp, line 4 of the .cpp).
+equilibrium_add_guard_selftest(NAME core_dependency_guard_allowlist_sstream_selftest
+    DIR dep_guard_bad_allowlist
+    VIOLATION [=[bad_headers\.hpp:5: #include <sstream> is not on the allowlist]=])
+
+equilibrium_add_guard_selftest(NAME core_dependency_guard_allowlist_c_header_selftest
+    DIR dep_guard_bad_allowlist
+    VIOLATION [=[bad_headers\.hpp:6: #include <stdlib\.h> is not on the allowlist]=])
+
+equilibrium_add_guard_selftest(NAME core_dependency_guard_quoted_path_selftest
+    DIR dep_guard_bad_allowlist
+    VIOLATION [=[bad_headers\.hpp:7: #include "other/thing\.hpp" is not an equilibrium/ header or a file beside this one]=])
+
+equilibrium_add_guard_selftest(NAME core_dependency_guard_quoted_missing_selftest
+    DIR dep_guard_bad_allowlist
+    VIOLATION [=[bad_quoted\.cpp:4: #include "nothere\.hpp" is not an equilibrium/ header or a file beside this one]=])
+
+# Hard rule 3: agents/ may not include the engine, step sink, ledger, or (outside
+# informed_trader.*) the fundamental oracle. bad_includes.hpp lines 4-7.
+foreach(entry IN ITEMS "4|engine" "5|step_sink" "6|ledger" "7|fundamental_oracle")
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 line)
+    list(GET parts 1 header)
+    equilibrium_add_guard_selftest(NAME core_dependency_guard_agents_include_${header}_selftest
+        DIR dep_guard_bad_agents
+        VIOLATION "bad_includes[.]hpp:${line}: agents/ file may not include \"equilibrium/${header}[.]hpp\" [(]hard rule 3[)]")
+endforeach()
+
+# agents/ may not name a seed or stream: bad_tokens.hpp lines 6-10, and line 11 is a
+# token after a closed block comment.
+foreach(entry IN ITEMS
+        "6|forStream" "7|deriveSeed" "8|Stream::" "9|RunConfig" "10|run.seed")
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 line)
+    list(GET parts 1 token)
+    string(REGEX REPLACE "[^A-Za-z0-9]" "_" label "${token}")
+    string(REPLACE "." "[.]" pattern "${token}")
+    equilibrium_add_guard_selftest(NAME core_dependency_guard_agents_token_${label}_selftest
+        DIR dep_guard_bad_agents
+        VIOLATION "bad_tokens[.]hpp:${line}: agents/ file uses forbidden token '${pattern}'")
+endforeach()
+
+equilibrium_add_guard_selftest(NAME core_dependency_guard_agents_token_after_comment_selftest
+    DIR dep_guard_bad_agents
+    VIOLATION [=[bad_tokens\.hpp:11: agents/ file uses forbidden token 'forStream']=])
+
+# Allowed agents/ includes, tokens only in comments, agents rules not applied outside
+# agents/, and a bare quoted include of a file that exists beside the includer.
+add_test(NAME core_dependency_guard_agents_ok
+    COMMAND ${CMAKE_COMMAND}
+        "-DSCAN_DIRS=${EQUILIBRIUM_GUARD_FIXTURES}/dep_guard_good_agents"
+        -P "${EQUILIBRIUM_GUARD_SCRIPT}"
+)
+
 # ...but not the same names inside comments, an #include <random>, nor longer names
 # such as std::random_access_iterator_tag.
 add_test(NAME core_dependency_guard_comments_ok

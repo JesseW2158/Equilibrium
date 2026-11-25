@@ -3,6 +3,17 @@
 #   - includes something equilibrium_core must never use: file or console I/O,
 #     threads, atomics, clocks, or the JSON library (the core has to stay
 #     buildable for WebAssembly); or
+#   - includes a standard header that is not on the explicit allowlist
+#     ALLOWED_STD_HEADERS below (so <sstream>, <locale>, <stdlib.h> or a
+#     third-party header cannot slip in unseen); or
+#   - has a quoted include that is neither "equilibrium/..." nor a bare file name of a
+#     file that exists beside the including file; or
+#   - is under a directory named agents/ and breaks the information boundary (hard
+#     rule 3, ADR-003, ADR-004): it may include only equilibrium/types.hpp,
+#     order_book.hpp, agent.hpp, config.hpp, rng.hpp and equilibrium/agents/*.hpp
+#     (equilibrium/fundamental_oracle.hpp only in informed_trader.* files), and it
+#     may not use the tokens forStream, deriveSeed, Stream::, RunConfig or run.seed
+#     (no agent ever receives a seed); or
 #   - names a std:: distribution or sampler (std::shuffle, std::sample,
 #     std::generate_canonical, std::rand, std::srand, random_device,
 #     default_random_engine; our own samplers only, ADR-004). Text inside // and
@@ -11,7 +22,7 @@
 #   - is a file whose extension is not .hpp or .cpp (so a .h, .inl or .cc cannot
 #     slip past the scan unseen).
 # The guard also fails if it scanned no file at all, so a wrong SCAN_DIRS can never
-# pass. It is a blocklist; an allowlist is planned for Phase 2.
+# pass.
 #
 # Usage:
 #   cmake -DSCAN_DIRS=<dir;dir> -P cmake/check_core_deps.cmake
@@ -38,6 +49,27 @@ set(FORBIDDEN_HEADERS
 )
 set(FORBIDDEN_PREFIXES "nlohmann/")
 
+# Every angle-bracket include must be one of these (and not forbidden above). The
+# list is the standard headers the core uses, plus a few harmless ones. Never add
+# stream, locale, format, print or C .h headers: they pull in I/O or locale state.
+set(ALLOWED_STD_HEADERS
+    algorithm array bit cassert charconv climits cmath compare concepts cstddef
+    cstdint deque functional initializer_list iterator limits list map memory
+    numbers numeric optional random ranges set span string string_view tuple
+    type_traits unordered_map utility variant vector
+)
+
+# What an agents/ file may include from equilibrium/ (hard rule 3). The oracle is
+# allowed only in informed_trader.* files.
+set(AGENTS_ALLOWED_INCLUDES
+    equilibrium/types.hpp equilibrium/order_book.hpp equilibrium/agent.hpp
+    equilibrium/config.hpp equilibrium/rng.hpp
+)
+set(AGENTS_ORACLE_INCLUDE "equilibrium/fundamental_oracle.hpp")
+set(AGENTS_FORBIDDEN_TOKEN_REGEXES
+    "forStream" "deriveSeed" "Stream::" "RunConfig" "run\\.seed"
+)
+
 # Matched against each line after comments are removed (hard rule 5). CMake regexes
 # have no \b, so "not followed by an identifier character" is spelt out where a
 # longer std:: name (std::random_access_iterator_tag) must not match.
@@ -55,7 +87,10 @@ set(FORBIDDEN_TOKEN_REGEXES
 set(violations "")
 set(scanned 0)
 
-foreach(dir IN LISTS SCAN_DIRS)
+foreach(scan_dir IN LISTS SCAN_DIRS)
+    # Absolute, so that file(RELATIVE_PATH) below works when the guard is run by hand
+    # from the repository root with relative directories.
+    get_filename_component(dir "${scan_dir}" ABSOLUTE)
     if(NOT IS_DIRECTORY "${dir}")
         message(FATAL_ERROR "check_core_deps: not a directory: ${dir}")
     endif()
@@ -69,6 +104,15 @@ foreach(dir IN LISTS SCAN_DIRS)
             continue()
         endif()
         math(EXPR scanned "${scanned} + 1")
+        get_filename_component(file_dir "${path}" DIRECTORY)
+        get_filename_component(file_name "${path}" NAME)
+        file(RELATIVE_PATH rel_path "${dir}" "${path}")
+        get_filename_component(rel_dir "${rel_path}" DIRECTORY)
+        string(REPLACE "/" ";" rel_parts "${rel_dir}")
+        set(in_agents FALSE)
+        if("agents" IN_LIST rel_parts)
+            set(in_agents TRUE)
+        endif()
         file(READ "${path}" text)
         # Make the text safe to treat as a CMake list of lines.
         string(REPLACE "\r" "" text "${text}")
@@ -117,8 +161,9 @@ foreach(dir IN LISTS SCAN_DIRS)
                 endif()
             endwhile()
 
-            if(code MATCHES "^[ \t]*#[ \t]*include[ \t]*[<\"]([^>\"]+)[>\"]")
-                set(included "${CMAKE_MATCH_1}")
+            if(code MATCHES "^[ \t]*#[ \t]*include[ \t]*([<\"])([^>\"]+)[>\"]")
+                set(opener "${CMAKE_MATCH_1}")
+                set(included "${CMAKE_MATCH_2}")
                 set(bad FALSE)
                 if(included IN_LIST FORBIDDEN_HEADERS)
                     set(bad TRUE)
@@ -132,6 +177,34 @@ foreach(dir IN LISTS SCAN_DIRS)
                 if(bad)
                     string(APPEND violations
                         "\n  ${path}:${line_no}: forbidden #include <${included}>")
+                elseif(opener STREQUAL "<")
+                    if(NOT included IN_LIST ALLOWED_STD_HEADERS)
+                        string(APPEND violations
+                            "\n  ${path}:${line_no}: #include <${included}> is not on the allowlist")
+                    endif()
+                else()
+                    if(NOT included MATCHES "^equilibrium/"
+                            AND (included MATCHES "/" OR NOT EXISTS "${file_dir}/${included}"))
+                        string(APPEND violations
+                            "\n  ${path}:${line_no}: #include \"${included}\" is not an "
+                            "equilibrium/ header or a file beside this one")
+                    endif()
+                endif()
+
+                if(in_agents AND included MATCHES "^equilibrium/")
+                    set(agent_ok FALSE)
+                    if(included IN_LIST AGENTS_ALLOWED_INCLUDES
+                            OR included MATCHES "^equilibrium/agents/[^/]+\\.hpp$")
+                        set(agent_ok TRUE)
+                    elseif(included STREQUAL AGENTS_ORACLE_INCLUDE
+                            AND file_name MATCHES "^informed_trader\\.")
+                        set(agent_ok TRUE)
+                    endif()
+                    if(NOT agent_ok)
+                        string(APPEND violations
+                            "\n  ${path}:${line_no}: agents/ file may not include "
+                            "\"${included}\" (hard rule 3)")
+                    endif()
                 endif()
             endif()
 
@@ -144,6 +217,18 @@ foreach(dir IN LISTS SCAN_DIRS)
                         "(hard rule 5: use the equilibrium::Rng samplers)")
                 endif()
             endforeach()
+
+            if(in_agents)
+                foreach(regex IN LISTS AGENTS_FORBIDDEN_TOKEN_REGEXES)
+                    if(code MATCHES "(${regex})")
+                        set(token "${CMAKE_MATCH_1}")
+                        string(APPEND violations
+                            "\n  ${path}:${line_no}: agents/ file uses forbidden token "
+                            "'${token}' (no agent ever receives a seed: ADR-004, "
+                            "advisor item 4)")
+                    endif()
+                endforeach()
+            endif()
         endforeach()
     endforeach()
 endforeach()
@@ -159,9 +244,11 @@ set(report "")
 if(violations)
     string(CONCAT report
         "check_core_deps: equilibrium_core must depend on the standard library only "
-        "(no I/O, threads, atomics, clocks or JSON) and use its own samplers "
-        "(no std:: distributions or samplers, std::shuffle or random_device), and "
-        "contain only .hpp and .cpp files.${violations}")
+        "(only allowlisted standard headers; no I/O, threads, atomics, clocks or "
+        "JSON), use its own samplers (no std:: distributions or samplers, "
+        "std::shuffle or random_device), keep agents/ behind the information "
+        "boundary (no engine, ledger, step sink, seeds or streams; the oracle only "
+        "in informed_trader.*), and contain only .hpp and .cpp files.${violations}")
 endif()
 
 if(DEFINED EXPECT_VIOLATION)
