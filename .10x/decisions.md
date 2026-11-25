@@ -280,3 +280,10 @@ Started: 2026-11-11
 - **Trade-offs accepted:** A maker whose total PnL is not significantly positive can still pass a gate. Its MK1 number is always reported beside the gate.
 - **Impacts:** Thresholds files for Phase 3 and later phases.
 
+
+### 2026-11-25 — Orchestrator + Advisor: long-horizon spread drift diagnostic (ST1-LH) fixed before any run
+- **Decision:** Before Phase 3, run the diagnostic defined in `.10x/sanity/phase-2-st1-long-horizon.md`: configs N and M from Phase 2, seeds 301-400, 50,000 steps, burn-in 2,000, 16 windows of 3,000 steps. Per seed, the OLS slope of ln(window-mean spread) and of ln(window-mean depth) on window index, as a rate per 10,000 steps; across-seed bootstrap CI. Band ±0.01 per 10,000 steps; the reading is the worst of four cells (spread and depth, N and M): no material drift (Phase 3 starts), material drift (Phase 3 waits; advisor and user), or inconclusive (user decides; at most one extension, seeds 401-500, final).
+- **Why:** Phase 2 exit-review item 4. Attempt 1's ST1 CI excluded 0 (N +0.014, M +0.005) although the gate passed.
+- **Alternatives considered:** Re-running ST1 at 10,000 steps on fresh seeds only (kept as LH4, reported); a gate on the full horizon of the Phase 8 demo (not testable).
+- **Trade-offs accepted:** The result covers 50,000 steps only.
+- **Impacts:** Phase 3 start. The analysis code and its commit are recorded in a second entry before the run.
