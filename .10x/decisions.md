@@ -273,3 +273,10 @@ Started: 2026-11-11
     - The cause is open. It is economically small: MK3 passes and the inventory component I is not significant.
   - pnl_fund is not a performance number until Phase 3 ties ref to V.
 
+### 2026-11-25 — User: Phase 2 approved; MK1 stays reported only
+- **Decision:** Phase 2 is approved and `phase-2-engine` is merged into `master`. MK1 (total maker PnL > 0) stays reported only and does not gate in later phases. MK1b and MK3 keep gating.
+- **Why:** The walkthrough (`.10x/reviews/phase-2-walkthrough.md`) was accepted. A maker without inventory control can fail MK1 on inventory variance alone.
+- **Alternatives considered:** Gating MK1 from Phase 3 on.
+- **Trade-offs accepted:** A maker whose total PnL is not significantly positive can still pass a gate. Its MK1 number is always reported beside the gate.
+- **Impacts:** Thresholds files for Phase 3 and later phases.
+

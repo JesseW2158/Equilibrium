@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 2 — Generator, ledger, engine: at the gate, awaiting user approval on branch `phase-2-engine` (Phase 1 approved and merged 2026-11-13)
+**Current Phase:** Phase 3 — Informed and institutional traders: not started (Phase 2 approved and merged 2026-11-25)
 **Last Updated:** 2026-11-25 by orchestrator (Opus)
 **Health:** On Track
 
@@ -37,7 +37,7 @@
 - [x] User named the brief's four cases; spec 7 amended, three named unit tests added (144/144 gcc and MSVC)
 - [x] User approved Phase 1 (2026-11-13); merged into `master`
 
-### Phase 2 (at the gate)
+### Phase 2 (approved 2026-11-25)
 - [x] Headers drafted (2d9944d); advisor header review (Fable): CHANGES REQUIRED, 4 blocking; header items applied (4dca242); record `.10x/reviews/phase-2-advisor-reviews.md`
 - [x] ADR-002 wording amendment, spec revision 2.2 (4.3 wording); ADR-006 note reserving sanity seeds 50,000-50,999 (6d7cccd)
 - [x] Sanity thresholds fixed and committed alone before any run (a58238d): `.10x/sanity/phase-2-thresholds.md`
@@ -57,7 +57,7 @@
 - [x] Exit diagnostics D0-D7 (683056b): no leak; two explanations refuted and reported as such
 - [x] Same-count seat-swap CRN test (9ef584f); gcc and MSVC 302/302
 - [x] Walkthrough `.10x/reviews/phase-2-walkthrough.md`
-- [ ] User approval of Phase 2, then merge to `master` (only on the user's word)
+- [x] User approved Phase 2 (2026-11-25); merged into `master`. MK1 stays reported only
 
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
@@ -66,7 +66,7 @@
 ### Pending
 - [x] Phase 0 — Skeleton and workflow (approved 2026-11-13)
 - [x] Phase 1 — Order book (approved 2026-11-13)
-- [ ] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger (at the gate, branch `phase-2-engine`)
+- [x] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger (approved 2026-11-25)
 - [ ] Phase 3 — Informed and institutional traders
 - [ ] Phase 4a — Competing fixed-spread makers
 - [ ] Phase 4b — Competitive dealer model
