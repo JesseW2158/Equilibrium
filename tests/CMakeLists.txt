@@ -17,6 +17,7 @@ add_executable(equilibrium_tests
     core/test_engine.cpp
     core/test_engine_scripted.cpp
     core/test_engine_state.cpp
+    core/test_run_summary.cpp
     io/test_config_json.cpp
     apps/test_cli.cpp
 )
@@ -47,8 +48,8 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # own --list-tests, not of CTest's registrations; both come from the same list
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
-# 220 TEST_CASEs in the sources, one of them hidden.
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 219)
+# 226 TEST_CASEs in the sources, one of them hidden.
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 225)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
