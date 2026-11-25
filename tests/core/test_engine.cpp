@@ -262,10 +262,9 @@ TEST_CASE("engine: makeSeats builds one seat per seat config", "[engine]") {
     et::addFixedMaker(config, 2, 10);
     et::addFixedMaker(config, 7, 20);
 
-    MarketGenerator market(config.market, Rng::forStream(config.run.seed, Stream::Fundamental));
-    const FundamentalOracle oracle(market);
+    MarketGenerator market(config.market, Rng::forStream(config.run.seed, Stream::Fundamental), 0);
 
-    const std::vector<Seat> seats = equilibrium::makeSeats(config, oracle);
+    const std::vector<Seat> seats = equilibrium::makeSeats(config, market);
     REQUIRE(seats.size() == 2);
     for (const Seat& seat : seats) {
         REQUIRE(seat.role == SeatRole::Maker);
@@ -274,7 +273,7 @@ TEST_CASE("engine: makeSeats builds one seat per seat config", "[engine]") {
     }
 
     Config empty = et::makeConfig(51, 100);
-    REQUIRE(equilibrium::makeSeats(empty, oracle).empty());
+    REQUIRE(equilibrium::makeSeats(empty, market).empty());
 }
 
 // Case 12, second half: the default constructor takes its seats from makeSeats.

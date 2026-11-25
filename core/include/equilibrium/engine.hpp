@@ -34,16 +34,26 @@ struct Seat {
 };
 
 // One Seat per entry of config.seats, in order: a FixedSpreadMakerConfig becomes a
-// Maker seat holding a FixedSpreadMaker. Precondition: config passed validate().
-// `oracle` is handed only to informed traders (Phase 3); Phase 2 does not use it.
+// Maker seat holding a FixedSpreadMaker; an InformedTraderConfig a Trader seat holding
+// an InformedTrader, built with FundamentalOracle(market, that seat's lag_steps); an
+// InstitutionalTraderConfig a Trader seat holding an InstitutionalTrader.
+// Preconditions: config passed validate(), and market.maxLagSteps() >= every informed
+// seat's lag_steps (the engine builds its market with the largest, so this holds for
+// the engine's own market). The oracle is copied into the trader, so nothing but the
+// market must outlive the seats.
 // This is the only place a seed becomes an agent's random stream: an agent is
 // built from its own *Config and, if it draws randomness, an Rng moved in, keyed by
-// its seat index (ADR-004). No agent ever receives a seed, a RunConfig or a Config.
-[[nodiscard]] std::vector<Seat> makeSeats(const Config& config, const FundamentalOracle& oracle);
+// its seat index, the 0-based position in config.seats (ADR-004): the institutional
+// trader gets Rng::forStream(config.run.seed, Stream::Institutional, seat index). No
+// agent ever receives a seed, a RunConfig or a Config.
+[[nodiscard]] std::vector<Seat> makeSeats(const Config& config, const MarketGenerator& market);
 
-// Builds the seats once, inside the engine's constructor, given the oracle over the
-// engine's own market. makeSeats is the standard factory; tests pass their own.
-using SeatFactory = std::function<std::vector<Seat>(const FundamentalOracle& oracle)>;
+// Builds the seats once, inside the engine's constructor, given the engine's own
+// market (for oracles). makeSeats is the standard factory; tests pass their own, which
+// may ignore the market. The engine builds the market from config.seats even when the
+// factory builds other seats, so a test double that reads an oracle needs an
+// InformedTraderConfig in config.seats to size the history (max_lag_steps).
+using SeatFactory = std::function<std::vector<Seat>(const MarketGenerator& market)>;
 
 // Counters over the run. The ones marked "expected 0" are checked by the tests and
 // reported in run_meta.json; a non-zero value is a bug somewhere.
@@ -68,7 +78,9 @@ enum class EngineStatus : std::uint8_t {
 
 class SimulationEngine {
 public:
-    // Seats from makeSeats(config, oracle). Preconditions: validate(config) is empty.
+    // Seats from makeSeats(config, market). Preconditions: validate(config) is empty.
+    // The engine builds the MarketGenerator with max_lag_steps = the largest
+    // lag_steps among config.seats' informed traders (0 if none).
     // Seat i gets AgentId{i + 1}. All random streams derive from config.run.seed
     // (ADR-004). `sink` may be null; it is not owned and must outlive the engine.
     // The engine does not stop at config.run.steps; the caller decides how many
@@ -107,7 +119,9 @@ public:
     //   5. After every submit, each trade, in execution order: the ledger books it,
     //      it is appended to the public tape, then the resting agent's onFill and
     //      then the incoming agent's onFill are called (none for the noise account).
-    //   6. The sink, if any, receives the snapshot.
+    //   6. Agent::drainParentRecords is called on every seat, in seat order (whatever
+    //      its role); the records get the seat's AgentId.
+    //   7. The sink, if any, receives the snapshot (with those parent records).
     // OrderIds are 1, 2, 3, ... in the order orders are passed to the book.
     // In debug builds, asserts invariantViolation().empty() at the end of the step.
     // A maker order that trades or causes a self-trade cancel is not asserted but

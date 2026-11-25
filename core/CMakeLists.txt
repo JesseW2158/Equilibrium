@@ -9,6 +9,8 @@ add_library(equilibrium_core STATIC
     src/ledger.cpp
     src/agent.cpp
     src/agents/fixed_spread_maker.cpp
+    src/agents/informed_trader.cpp
+    src/agents/institutional_trader.cpp
     src/engine.cpp
     src/run_summary.cpp
 )

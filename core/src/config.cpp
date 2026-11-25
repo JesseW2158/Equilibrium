@@ -58,15 +58,56 @@ bool checkRange(std::vector<ConfigError>& errors, const char* path, std::int64_t
     return false;
 }
 
+// Which values of one seat passed their own range check; a seat's cross-field rules
+// run only on values that did.
+struct SeatChecks {
+    bool first_ok = false;   // informed: entry_threshold_ticks; institutional: duration_steps
+    bool second_ok = false;  // informed: exit_threshold_ticks;  institutional: slices
+    bool third_ok = false;   // informed: lag_steps
+};
+
 // Range checks for one seat; `path` is "seats[i]". Overloaded per alternative.
 struct SeatChecker {
     std::vector<ConfigError>& errors;
     std::string path;
 
-    void operator()(const FixedSpreadMakerConfig& s) const {
+    SeatChecks operator()(const FixedSpreadMakerConfig& s) const {
         checkRange(errors, (path + ".half_spread_ticks").c_str(), s.half_spread_ticks, 1, 10'000);
         checkRange(errors, (path + ".quote_qty").c_str(), s.quote_qty, kMinOrderQty,
                    kMaxOrderQty);
+        return {};
+    }
+
+    SeatChecks operator()(const InformedTraderConfig& s) const {
+        SeatChecks ok;
+        ok.first_ok = checkRange(errors, (path + ".entry_threshold_ticks").c_str(),
+                                 s.entry_threshold_ticks, 0.0, false, 10'000.0, true);
+        // exit < entry is cross-field; on its own it must be finite and in [0, 10'000].
+        ok.second_ok = checkRange(errors, (path + ".exit_threshold_ticks").c_str(),
+                                  s.exit_threshold_ticks, 0.0, true, 10'000.0, true);
+        checkRange(errors, (path + ".inventory_cap").c_str(), s.inventory_cap, 1, 1'000'000);
+        checkRange(errors, (path + ".order_qty").c_str(), s.order_qty, kMinOrderQty,
+                   kMaxOrderQty);
+        ok.third_ok =
+            checkRange(errors, (path + ".lag_steps").c_str(), s.lag_steps, 0, kMaxLagSteps);
+        return ok;
+    }
+
+    SeatChecks operator()(const InstitutionalTraderConfig& s) const {
+        SeatChecks ok;
+        checkRange(errors, (path + ".parent_qty").c_str(), s.parent_qty, kMinOrderQty,
+                   kMaxOrderQty);
+        constexpr std::int64_t kMaxDuration = 100'000;
+        ok.first_ok =
+            checkRange(errors, (path + ".duration_steps").c_str(), s.duration_steps, 1,
+                       kMaxDuration);
+        // slices is in [1, duration_steps]; with a bad duration, the widest possible range.
+        ok.second_ok = checkRange(errors, (path + ".slices").c_str(), s.slices, 1,
+                                  ok.first_ok ? s.duration_steps : kMaxDuration);
+        checkRange(errors, (path + ".gap_steps").c_str(), s.gap_steps, 0, 1'000'000);
+        checkRange(errors, (path + ".limit_offset_ticks").c_str(), s.limit_offset_ticks, 0.0, true,
+                   1000.0, true);
+        return ok;
     }
 };
 
@@ -109,10 +150,13 @@ std::vector<ConfigError> validate(const Config& config) {
                                        " seats are allowed, got " +
                                        std::to_string(config.seats.size())});
     }
+    std::vector<SeatChecks> seat_ok;
+    seat_ok.reserve(config.seats.size());
     for (std::size_t i = 0; i < config.seats.size(); ++i) {
         // One overload per alternative: a new SeatConfig alternative without its
         // checks here does not compile.
-        std::visit(SeatChecker{errors, "seats[" + std::to_string(i) + "]"}, config.seats[i]);
+        seat_ok.push_back(
+            std::visit(SeatChecker{errors, "seats[" + std::to_string(i) + "]"}, config.seats[i]));
     }
 
     // Cross-field rules. Each runs only when every value it uses passed its own
@@ -122,6 +166,35 @@ std::vector<ConfigError> validate(const Config& config) {
         errors.push_back({"market.sigma_stressed",
                           "must be >= market.sigma_quiet (" + fmt(m.sigma_quiet) + "), got " +
                               fmt(m.sigma_stressed)});
+    }
+    // Informed seats: exit < entry, and lag_steps <= run.steps.
+    for (std::size_t i = 0; i < config.seats.size(); ++i) {
+        const auto* seat = std::get_if<InformedTraderConfig>(&config.seats[i]);
+        if (seat == nullptr) {
+            continue;
+        }
+        const std::string path = "seats[" + std::to_string(i) + "]";
+        if (seat_ok[i].first_ok && seat_ok[i].second_ok &&
+            !(seat->exit_threshold_ticks < seat->entry_threshold_ticks)) {
+            errors.push_back({path + ".exit_threshold_ticks",
+                              "must be < entry_threshold_ticks (" + fmt(seat->entry_threshold_ticks) +
+                                  "), got " + fmt(seat->exit_threshold_ticks)});
+        }
+        if (seat_ok[i].third_ok && steps_ok && seat->lag_steps > config.run.steps) {
+            errors.push_back({path + ".lag_steps", "must be <= run.steps (" +
+                                                       fmt(config.run.steps) + "), got " +
+                                                       fmt(seat->lag_steps)});
+        }
+    }
+    // Institutional seats: duration_steps is a multiple of slices (equal TWAP gaps).
+    for (std::size_t i = 0; i < config.seats.size(); ++i) {
+        const auto* seat = std::get_if<InstitutionalTraderConfig>(&config.seats[i]);
+        if (seat != nullptr && seat_ok[i].first_ok && seat_ok[i].second_ok &&
+            seat->duration_steps % seat->slices != 0) {
+            errors.push_back({"seats[" + std::to_string(i) + "].slices",
+                              "duration_steps (" + fmt(seat->duration_steps) +
+                                  ") must be a multiple of slices, got " + fmt(seat->slices)});
+        }
     }
     if (stressed_ok && drift_ok && steps_ok) {
         const double steps = static_cast<double>(config.run.steps);

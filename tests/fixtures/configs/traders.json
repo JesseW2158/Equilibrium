@@ -1,0 +1,10 @@
+{
+  "run": { "seed": 7, "steps": 400 },
+  "seats": [
+    { "type": "fixed_spread_maker", "half_spread_ticks": 2, "quote_qty": 10 },
+    { "type": "informed_trader", "entry_threshold_ticks": 3.0, "exit_threshold_ticks": 1.0,
+      "inventory_cap": 100, "order_qty": 10, "lag_steps": 0 },
+    { "type": "institutional_trader", "parent_qty": 200, "duration_steps": 40, "slices": 4,
+      "gap_steps": 60, "limit_offset_ticks": 2.0 }
+  ]
+}

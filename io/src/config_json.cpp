@@ -193,6 +193,26 @@ static_assert(tableCoversStruct<FixedSpreadMakerConfig>(kFixedSpreadMakerFields)
               "FixedSpreadMakerConfig has a member that is not in kFixedSpreadMakerFields (or the "
               "table repeats a key)");
 
+constexpr auto kInformedTraderFields =
+    std::make_tuple(field("entry_threshold_ticks", &InformedTraderConfig::entry_threshold_ticks),
+                    field("exit_threshold_ticks", &InformedTraderConfig::exit_threshold_ticks),
+                    field("inventory_cap", &InformedTraderConfig::inventory_cap),
+                    field("order_qty", &InformedTraderConfig::order_qty),
+                    field("lag_steps", &InformedTraderConfig::lag_steps));
+static_assert(tableCoversStruct<InformedTraderConfig>(kInformedTraderFields),
+              "InformedTraderConfig has a member that is not in kInformedTraderFields (or the "
+              "table repeats a key)");
+
+constexpr auto kInstitutionalTraderFields =
+    std::make_tuple(field("parent_qty", &InstitutionalTraderConfig::parent_qty),
+                    field("duration_steps", &InstitutionalTraderConfig::duration_steps),
+                    field("slices", &InstitutionalTraderConfig::slices),
+                    field("gap_steps", &InstitutionalTraderConfig::gap_steps),
+                    field("limit_offset_ticks", &InstitutionalTraderConfig::limit_offset_ticks));
+static_assert(tableCoversStruct<InstitutionalTraderConfig>(kInstitutionalTraderFields),
+              "InstitutionalTraderConfig has a member that is not in "
+              "kInstitutionalTraderFields (or the table repeats a key)");
+
 // One seat type: the JSON "type" name, the SeatConfig alternative and its table.
 template <class S, class Fields>
 struct SeatKind {
@@ -207,7 +227,9 @@ constexpr SeatKind<S, Fields> seatKind(std::string_view type, const Fields& fiel
 }
 
 constexpr auto kSeatKinds = std::make_tuple(
-    seatKind<FixedSpreadMakerConfig>("fixed_spread_maker", kFixedSpreadMakerFields));
+    seatKind<FixedSpreadMakerConfig>("fixed_spread_maker", kFixedSpreadMakerFields),
+    seatKind<InformedTraderConfig>("informed_trader", kInformedTraderFields),
+    seatKind<InstitutionalTraderConfig>("institutional_trader", kInstitutionalTraderFields));
 static_assert(std::tuple_size_v<decltype(kSeatKinds)> == std::variant_size_v<SeatConfig>,
               "every SeatConfig alternative needs one entry in kSeatKinds (and the reverse)");
 

@@ -656,3 +656,189 @@ TEST_CASE("toJson always writes seats, after noise", "[config_json]") {
     REQUIRE(type_pos != std::string::npos);
     CHECK(type_pos < full.find("\"half_spread_ticks\""));
 }
+
+// ---- Phase 3 seats: informed_trader and institutional_trader -----------------------
+
+TEST_CASE("seats: an informed_trader parses, every key", "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [{"type": "informed_trader",
+        "entry_threshold_ticks": 4.5, "exit_threshold_ticks": 1.25, "inventory_cap": 321,
+        "order_qty": 17, "lag_steps": 9}]})");
+    CHECK(r.errors.empty());
+    REQUIRE(r.config.has_value());
+    REQUIRE(r.config->seats.size() == 1);
+    const auto* seat = std::get_if<equilibrium::InformedTraderConfig>(&r.config->seats[0]);
+    REQUIRE(seat != nullptr);
+    CHECK(seat->entry_threshold_ticks == 4.5);
+    CHECK(seat->exit_threshold_ticks == 1.25);
+    CHECK(seat->inventory_cap == 321);
+    CHECK(seat->order_qty == 17);
+    CHECK(seat->lag_steps == 9);
+}
+
+TEST_CASE("seats: an institutional_trader parses, every key", "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [{"type": "institutional_trader",
+        "parent_qty": 750, "duration_steps": 60, "slices": 12, "gap_steps": 33,
+        "limit_offset_ticks": 0.75}]})");
+    CHECK(r.errors.empty());
+    REQUIRE(r.config.has_value());
+    REQUIRE(r.config->seats.size() == 1);
+    const auto* seat = std::get_if<equilibrium::InstitutionalTraderConfig>(&r.config->seats[0]);
+    REQUIRE(seat != nullptr);
+    CHECK(seat->parent_qty == 750);
+    CHECK(seat->duration_steps == 60);
+    CHECK(seat->slices == 12);
+    CHECK(seat->gap_steps == 33);
+    CHECK(seat->limit_offset_ticks == 0.75);
+}
+
+TEST_CASE("seats: a missing key in a trader seat keeps its default, integers are doubles",
+          "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [
+        {"type": "informed_trader", "entry_threshold_ticks": 5, "exit_threshold_ticks": 2},
+        {"type": "institutional_trader", "limit_offset_ticks": 3}
+    ]})");
+    CHECK(r.errors.empty());
+    REQUIRE(r.config.has_value());
+    equilibrium::InformedTraderConfig informed;
+    informed.entry_threshold_ticks = 5.0;
+    informed.exit_threshold_ticks = 2.0;
+    equilibrium::InstitutionalTraderConfig institutional;
+    institutional.limit_offset_ticks = 3.0;
+    Config expected;
+    expected.seats = {informed, institutional};
+    CHECK(*r.config == expected);
+}
+
+TEST_CASE("toJson: a trader seat names its type first, then its keys in struct order",
+          "[config_json]") {
+    Config c;
+    equilibrium::InformedTraderConfig informed;
+    informed.entry_threshold_ticks = 4.5;
+    informed.exit_threshold_ticks = 1.25;
+    informed.inventory_cap = 321;
+    informed.order_qty = 17;
+    informed.lag_steps = 9;
+    equilibrium::InstitutionalTraderConfig institutional;
+    institutional.parent_qty = 750;
+    institutional.duration_steps = 60;
+    institutional.slices = 12;
+    institutional.gap_steps = 33;
+    institutional.limit_offset_ticks = 0.75;
+    c.seats = {informed, institutional};
+
+    const std::string text = toJson(c);
+    const std::string expected_informed =
+        "{\n"
+        "      \"type\": \"informed_trader\",\n"
+        "      \"entry_threshold_ticks\": 4.5,\n"
+        "      \"exit_threshold_ticks\": 1.25,\n"
+        "      \"inventory_cap\": 321,\n"
+        "      \"order_qty\": 17,\n"
+        "      \"lag_steps\": 9\n"
+        "    }";
+    const std::string expected_institutional =
+        "{\n"
+        "      \"type\": \"institutional_trader\",\n"
+        "      \"parent_qty\": 750,\n"
+        "      \"duration_steps\": 60,\n"
+        "      \"slices\": 12,\n"
+        "      \"gap_steps\": 33,\n"
+        "      \"limit_offset_ticks\": 0.75\n"
+        "    }";
+    CHECK(text.find(expected_informed) != std::string::npos);
+    CHECK(text.find(expected_institutional) != std::string::npos);
+    CHECK(text.find(expected_informed) < text.find(expected_institutional));
+}
+
+TEST_CASE("round trip: a mix of all three seat types, awkward doubles", "[config_json]") {
+    equilibrium::InformedTraderConfig informed;
+    informed.entry_threshold_ticks = 0.1;
+    informed.exit_threshold_ticks = 0.0;
+    informed.inventory_cap = 1'000'000;
+    informed.order_qty = 100'000;
+    informed.lag_steps = 20;
+    equilibrium::InformedTraderConfig informed2;
+    informed2.entry_threshold_ticks = 10'000.0;
+    informed2.exit_threshold_ticks = 1.0 / 3.0;
+    informed2.inventory_cap = 1;
+    informed2.order_qty = 1;
+    informed2.lag_steps = 0;
+    equilibrium::InstitutionalTraderConfig institutional;
+    institutional.parent_qty = 100'000;
+    institutional.duration_steps = 100;
+    institutional.slices = 10;
+    institutional.gap_steps = 0;
+    institutional.limit_offset_ticks = 1000.0;
+    equilibrium::InstitutionalTraderConfig institutional2;
+    institutional2.parent_qty = 1;
+    institutional2.duration_steps = 1;
+    institutional2.slices = 1;
+    institutional2.gap_steps = 1'000'000;
+    institutional2.limit_offset_ticks = 0.0;
+
+    Config c = exampleConfig();
+    c.seats = {FixedSpreadMakerConfig{3, 12}, informed, institutional, informed2, institutional2};
+    REQUIRE(equilibrium::validate(c).empty());
+    const auto r = parseConfig(toJson(c));
+    CHECK(r.errors.empty());
+    REQUIRE(r.config.has_value());
+    CHECK(*r.config == c);
+    CHECK(toJson(*r.config) == toJson(c));
+}
+
+TEST_CASE("seats: unknown type error names all three known types", "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [{"type": "noise_trader"}]})");
+    REQUIRE(r.errors.size() == 1);
+    CHECK(r.errors[0].message.find("fixed_spread_maker") != std::string::npos);
+    CHECK(r.errors[0].message.find("informed_trader") != std::string::npos);
+    CHECK(r.errors[0].message.find("institutional_trader") != std::string::npos);
+}
+
+TEST_CASE("seats: a key of another seat type is unknown in a trader seat", "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [
+        {"type": "informed_trader", "quote_qty": 5},
+        {"type": "institutional_trader", "lag_steps": 5},
+        {"type": "fixed_spread_maker", "order_qty": 5}
+    ]})");
+    CHECK_FALSE(r.config.has_value());
+    const std::vector<std::string> expected = {"seats[0].quote_qty", "seats[1].lag_steps",
+                                               "seats[2].order_qty"};
+    CHECK(fieldsOf(r) == expected);
+    for (const auto& e : r.errors) {
+        CHECK(e.message == "unknown key");
+    }
+}
+
+TEST_CASE("seats: wrong value types in trader seats are errors at the key's path",
+          "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [
+        {"type": "informed_trader", "lag_steps": 2.5, "entry_threshold_ticks": "3"},
+        {"type": "institutional_trader", "slices": null, "limit_offset_ticks": true}
+    ]})");
+    CHECK_FALSE(r.config.has_value());
+    const std::vector<std::string> expected = {"seats[0].entry_threshold_ticks",
+                                               "seats[0].lag_steps", "seats[1].slices",
+                                               "seats[1].limit_offset_ticks"};
+    CHECK(fieldsOf(r) == expected);
+    CHECK(r.errors[0].message == "expected a number, got a string");
+    CHECK(r.errors[1].message == "expected an integer, got a floating-point number");
+}
+
+TEST_CASE("seats: range and cross-field errors in trader seats come from validate",
+          "[config_json]") {
+    const auto r = parseConfig(R"({
+        "run": {"steps": 100},
+        "seats": [
+            {"type": "fixed_spread_maker"},
+            {"type": "informed_trader", "entry_threshold_ticks": 2.0, "exit_threshold_ticks": 2.0,
+             "inventory_cap": 0, "lag_steps": 101},
+            {"type": "institutional_trader", "duration_steps": 100, "slices": 30,
+             "parent_qty": 0}
+        ]
+    })");
+    CHECK_FALSE(r.config.has_value());
+    const std::vector<std::string> expected = {
+        "seats[1].inventory_cap", "seats[2].parent_qty",
+        "seats[1].exit_threshold_ticks", "seats[1].lag_steps", "seats[2].slices"};
+    CHECK(fieldsOf(r) == expected);
+}

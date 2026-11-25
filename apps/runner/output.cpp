@@ -25,6 +25,9 @@ constexpr std::string_view kAgentsHeader =
     "step,agent,inventory,cash,pnl_mid,pnl_fund,volume,fills\n";
 constexpr std::string_view kTradesHeader =
     "step,seq,price,qty,aggressor,resting_agent,incoming_agent\n";
+constexpr std::string_view kParentsHeader =
+    "agent,start_step,end_step,side,parent_qty,filled_qty,filled_notional,arrival_reference,"
+    "unfilled_qty\n";
 constexpr std::string_view kSummaryHeader =
     "seed,agent,final_inventory,final_cash,final_pnl_mid,final_pnl_fund,max_drawdown_fund,"
     "mean_sq_inventory,volume,fills,steps,status\n";
@@ -63,6 +66,10 @@ const char* seatTypeName(const SeatConfig& seat) {
             using T = std::decay_t<decltype(alternative)>;
             if constexpr (std::is_same_v<T, FixedSpreadMakerConfig>) {
                 return "fixed_spread_maker";
+            } else if constexpr (std::is_same_v<T, InformedTraderConfig>) {
+                return "informed_trader";
+            } else if constexpr (std::is_same_v<T, InstitutionalTraderConfig>) {
+                return "institutional_trader";
             } else {
                 static_assert(sizeof(T) == 0, "seatTypeName: unhandled SeatConfig alternative");
             }
@@ -107,11 +114,13 @@ std::string_view statusName(EngineStatus status) noexcept {
     return status == EngineStatus::Running ? "running" : "ledger_overflow";
 }
 
-CsvFullSink::CsvFullSink(std::ostream& market, std::ostream& agents, std::ostream& trades)
-    : market_(market), agents_(agents), trades_(trades) {
+CsvFullSink::CsvFullSink(std::ostream& market, std::ostream& agents, std::ostream& trades,
+                         std::ostream& parents)
+    : market_(market), agents_(agents), trades_(trades), parents_(parents) {
     market_ << kMarketHeader;
     agents_ << kAgentsHeader;
     trades_ << kTradesHeader;
+    parents_ << kParentsHeader;
 }
 
 void CsvFullSink::onStep(const StepSnapshot& s) {
@@ -184,6 +193,29 @@ void CsvFullSink::onStep(const StepSnapshot& s) {
         appendInt(line_, t.incoming_agent.value);
         line_ += '\n';
         trades_ << line_;
+    }
+
+    for (const ParentRecord& p : s.parent_records) {
+        line_.clear();
+        appendInt(line_, p.agent.value);
+        line_ += ',';
+        appendInt(line_, p.start_step);
+        line_ += ',';
+        appendInt(line_, p.end_step);
+        line_ += ',';
+        line_ += sideName(p.side);
+        line_ += ',';
+        appendInt(line_, p.parent_qty);
+        line_ += ',';
+        appendInt(line_, p.filled_qty);
+        line_ += ',';
+        appendInt(line_, p.filled_notional);
+        line_ += ',';
+        appendDouble(line_, p.arrival_reference);
+        line_ += ',';
+        appendInt(line_, p.unfilledQty());
+        line_ += '\n';
+        parents_ << line_;
     }
 }
 

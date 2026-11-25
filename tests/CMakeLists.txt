@@ -14,8 +14,11 @@ add_executable(equilibrium_tests
     core/test_ledger.cpp
     core/test_book_view.cpp
     core/test_fixed_spread_maker.cpp
+    core/test_informed_trader.cpp
+    core/test_institutional_trader.cpp
     core/test_engine.cpp
     core/test_engine_crn.cpp
+    core/test_engine_traders.cpp
     core/test_engine_scripted.cpp
     core/test_engine_state.cpp
     core/test_run_summary.cpp
@@ -52,8 +55,8 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # own --list-tests, not of CTest's registrations; both come from the same list
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
-# 255 TEST_CASEs in the sources, one of them hidden.
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 255)
+# 314 TEST_CASEs in the sources, one of them hidden.
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 314)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
@@ -186,6 +189,41 @@ equilibrium_add_runner_test(NAME runner_run_flag_without_out EXIT 2
     ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/one_maker.json" --steps 50
     STDERR [=[--steps requires --out]=])
 
+# Phase 3: a config with an informed and an institutional seat prints back, runs, and a
+# full run writes parents.csv (the first parent of the fixture is steps 61..100, seat 3).
+equilibrium_add_runner_test(NAME runner_config_traders EXIT 0
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/traders.json"
+    STDOUT [=["type": "informed_trader".*"type": "institutional_trader"]=])
+
+equilibrium_add_runner_test(NAME runner_run_traders EXIT 0
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/traders.json"
+         --out "${EQUILIBRIUM_RUNNER_OUT}/traders"
+    STDOUT [=[seed 7: Running, 400 steps, [0-9]+ trades]=])
+set_tests_properties(runner_run_traders PROPERTIES FIXTURES_REQUIRED runner_out)
+
+add_test(NAME runner_traders_parents_csv
+    COMMAND ${CMAKE_COMMAND} -E cat "${EQUILIBRIUM_RUNNER_OUT}/traders/seed_7/parents.csv")
+set_tests_properties(runner_traders_parents_csv PROPERTIES
+    DEPENDS runner_run_traders
+    FIXTURES_REQUIRED runner_out
+    PASS_REGULAR_EXPRESSION
+        "agent,start_step,end_step,side,parent_qty,filled_qty,filled_notional,arrival_reference,unfilled_qty[\r\n]+3,61,100,(buy|sell),200,")
+
+add_test(NAME runner_traders_run_meta
+    COMMAND ${CMAKE_COMMAND} -E cat "${EQUILIBRIUM_RUNNER_OUT}/traders/seed_7/run_meta.json")
+set_tests_properties(runner_traders_run_meta PROPERTIES
+    DEPENDS runner_run_traders
+    FIXTURES_REQUIRED runner_out
+    PASS_REGULAR_EXPRESSION
+        "\"agent\": 2,[\r\n ]*\"type\": \"informed_trader\"[^]]*\"agent\": 3,[\r\n ]*\"type\": \"institutional_trader\"")
+
+# Summary mode runs the same config and writes no parents.csv.
+equilibrium_add_runner_test(NAME runner_run_traders_summary EXIT 0
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/traders.json" --log summary
+         --out "${EQUILIBRIUM_RUNNER_OUT}/traders_summary"
+    STDOUT [=[seed 7: Running, 400 steps, [0-9]+ trades]=])
+set_tests_properties(runner_run_traders_summary PROPERTIES FIXTURES_REQUIRED runner_out)
+
 # Core dependency guard: the core must stay buildable for WebAssembly.
 set(EQUILIBRIUM_GUARD_SCRIPT "${PROJECT_SOURCE_DIR}/cmake/check_core_deps.cmake")
 set(EQUILIBRIUM_GUARD_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
@@ -304,6 +342,12 @@ foreach(entry IN ITEMS "4|engine" "5|step_sink" "6|ledger" "7|fundamental_oracle
         DIR dep_guard_bad_agents
         VIOLATION "bad_includes[.]hpp:${line}: agents/ file may not include \"equilibrium/${header}[.]hpp\" [(]hard rule 3[)]")
 endforeach()
+
+# The header that exposes the oracle (informed_trader.hpp) is no more allowed than the
+# oracle itself in any other agents/ file: bad_includes.hpp line 9.
+equilibrium_add_guard_selftest(NAME core_dependency_guard_agents_include_informed_trader_selftest
+    DIR dep_guard_bad_agents
+    VIOLATION [=[bad_includes[.]hpp:9: agents/ file may not include "equilibrium/agents/informed_trader[.]hpp" [(]hard rule 3[)]]=])
 
 # agents/ may not name a seed or stream: bad_tokens.hpp lines 6-10, and line 11 is a
 # token after a closed block comment.

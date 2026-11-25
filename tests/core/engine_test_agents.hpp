@@ -113,7 +113,7 @@ public:
     // One-shot: moves the seats out the first time the engine calls it.
     SeatFactory factory() {
         auto holder = std::make_shared<std::vector<Seat>>(std::move(seats_));
-        return [holder](const FundamentalOracle&) { return std::move(*holder); };
+        return [holder](const MarketGenerator&) { return std::move(*holder); };
     }
 
 private:
@@ -134,6 +134,7 @@ struct RecordedStep {
     Qty volume = 0;
     std::vector<AgentState> agents;
     std::vector<TradeRecord> trade_records;
+    std::vector<ParentRecord> parent_records;
 
     bool operator==(const RecordedStep&) const = default;
 };
@@ -154,6 +155,7 @@ public:
         copy.volume = snapshot.volume;
         copy.agents.assign(snapshot.agents.begin(), snapshot.agents.end());
         copy.trade_records.assign(snapshot.trade_records.begin(), snapshot.trade_records.end());
+        copy.parent_records.assign(snapshot.parent_records.begin(), snapshot.parent_records.end());
         steps.push_back(std::move(copy));
     }
 
@@ -181,6 +183,14 @@ inline Config makeConfig(std::uint64_t seed, std::int64_t steps) {
     config.noise.lifetime_mean_steps = 20.0;
     REQUIRE(validate(config).empty());
     return config;
+}
+
+inline void addInformed(Config& config, const InformedTraderConfig& seat) {
+    config.seats.push_back(seat);
+}
+
+inline void addInstitutional(Config& config, const InstitutionalTraderConfig& seat) {
+    config.seats.push_back(seat);
 }
 
 inline void addFixedMaker(Config& config, std::int64_t half_spread, std::int64_t quote_qty = 10) {

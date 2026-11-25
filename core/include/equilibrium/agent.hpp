@@ -29,6 +29,15 @@ struct PublicTrade {
 };
 
 // One fill of one of the agent's own orders.
+//
+// KNOWN LIMITATION (not fixed in Phase 3): OrderIds are sequential (1, 2, 3, ... in the
+// order orders reach the book), so the ids of an agent's own orders, in Fill::order
+// and ownOrders(), let it count how many orders everyone else submitted between two
+// of its own submissions. That is a small information leak about other participants'
+// activity (the noise flow and the other agents) that the public tape does not give.
+// No agent uses it; the engine does not hide it. Fixing it would mean per-agent opaque
+// ids. DRAFT: document only; alternative: give agents an engine-side per-agent id that
+// is dense in the agent's own submissions.
 struct Fill {
     std::uint64_t seq = 0;   // the trade's PublicTrade::seq on the tape
     std::int64_t step = 0;
@@ -41,6 +50,30 @@ struct Fill {
     bool passive = false;    // true if the agent's order was the resting one
 
     bool operator==(const Fill&) const = default;
+};
+
+// One TWAP parent order of an InstitutionalTrader, closed (spec 4.6). unfilledQty() is
+// the quantity shortfall, parent_qty - filled_qty (not an implementation shortfall in
+// cash terms; the cash fields below let an analysis compute that). Produced by the
+// agent; `agent` is filled in by the engine.
+struct ParentRecord {
+    AgentId agent;               // set by the engine, not by the agent
+    std::int64_t start_step = 0; // first step of the parent
+    std::int64_t end_step = 0;   // last step of the parent (the step it closed in)
+    Side side = Side::Buy;
+    Qty parent_qty = 0;
+    Qty filled_qty = 0;
+    Cash filled_notional = 0;    // sum of price * qty over the parent's fills, so a
+                                 // sink can compute the average fill price
+    double arrival_reference = 0.0;  // the referencePrice() the trader saw at its own
+                                     // act in start_step, i.e. after any arrivals ahead
+                                     // of it in that step's shuffled slot order
+                                     // (DRAFT: extra fields beyond quantity; drop them
+                                     // if only quantity is wanted)
+
+    [[nodiscard]] Qty unfilledQty() const noexcept { return parent_qty - filled_qty; }
+
+    bool operator==(const ParentRecord&) const = default;
 };
 
 struct OrderRequest {
@@ -121,6 +154,24 @@ public:
     // Called once per fill of this agent's orders, passive or aggressive, in
     // execution order, after the ledger has booked it.
     virtual void onFill(const Fill& fill) = 0;
+
+    // Appends to `out` every ParentRecord that closed since the last call, in closing
+    // order, and forgets them. The engine calls it on EVERY seat, whatever its role, at
+    // the end of every step (after all arrivals, so every fill of the step is in), and
+    // attaches the agent's id. Only InstitutionalTrader overrides it; the default
+    // appends nothing.
+    // Censoring: a parent still open when the run stops is not reported. Parent close
+    // times are fixed by the config alone, so which parent is censored does not depend
+    // on its outcome: the completed parents are an unbiased sample. The trader's PnL
+    // still includes the partial parent, through the ledger. An analysis reports the
+    // number of completed parents.
+    // DRAFT: a non-pure virtual on Agent, delivered to sinks as
+    // StepSnapshot::parent_records. Alternatives: (a) an engine accessor
+    // parentRecords(seat), which still needs this virtual, and which the runner cannot
+    // call per step; (b) a per-seat shortfall counter in AgentState, which loses the
+    // per-parent detail and still needs the virtual. Chosen: the event list reuses the
+    // trade_records pattern, so the runner only adds a parents.csv sink writer.
+    virtual void drainParentRecords(std::vector<ParentRecord>& out) { static_cast<void>(out); }
 };
 
 }  // namespace equilibrium

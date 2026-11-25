@@ -22,8 +22,14 @@ namespace equilibrium {
 enum class Stream : std::uint64_t {
     Fundamental = 1,    // GBM shocks and regime switches
     Noise = 2,          // noise-flow orders
-    Informed = 3,       // one per informed trader; index = trader instance
-    Institutional = 4,  // institutional trader
+    // The two streams below are keyed by SEAT index (the 0-based position in
+    // Config::seats), never by a count of traders of that type, so putting a
+    // different agent in a seat never shifts another seat's draws (advisor item 11,
+    // ADR-004). A seat that is not of that type simply never opens its stream.
+    Informed = 3,       // index = seat index. Reserved: InformedTrader is
+                        // deterministic and draws nothing (Phase 3); kept so a later
+                        // randomised informed trader needs no new stream.
+    Institutional = 4,  // index = seat index. InstitutionalTrader's parent-side coin.
     MakerOrder = 5,     // engine: per-step shuffle of maker seats
     Learner = 6,        // one per learning seat; index = seat; seeded from the
                         // learning run's seed, not an episode seed (ADR-005)

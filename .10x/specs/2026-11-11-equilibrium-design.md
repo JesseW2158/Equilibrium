@@ -81,7 +81,7 @@ These are defects or gaps in `Equilibrium.md`, ordered by how much damage they w
 - Noise flow each step: Poisson number of orders. Each is a market order with probability `p_market`, otherwise a limit order at `floor(referencePrice - offset)` for a buy and `ceil(referencePrice + offset)` for a sell, `offset ~ Exp(mean 3-5 ticks)`. *(Wording corrected 2026-11-13 to match ADR-002.)* Size lognormal. Each limit order gets a random lifetime and is cancelled when it expires, so depth stays stationary.
 - Noise is priced off the book's reference price, never off the fundamental.
 - All noise orders belong to ledger account 0: exact conservation, and a free "dumb money" PnL line.
-- RNG: one master seed; separate streams for fundamental, noise, each informed trader, institutional, and within-step ordering. The fundamental path must be identical across runs that differ only in who sits in the maker seats. This is tested.
+- RNG: one master seed; separate streams for fundamental, noise, informed and institutional traders (each keyed by seat index), and within-step ordering. The fundamental path must be identical across runs that differ only in who sits in the maker seats. This is tested.
 
 ### 4.4 Information boundary
 

@@ -11,7 +11,8 @@
 #   - is under a directory named agents/ and breaks the information boundary (hard
 #     rule 3, ADR-003, ADR-004): it may include only equilibrium/types.hpp,
 #     order_book.hpp, agent.hpp, config.hpp, rng.hpp and equilibrium/agents/*.hpp
-#     (equilibrium/fundamental_oracle.hpp only in informed_trader.* files), and it
+#     (equilibrium/fundamental_oracle.hpp and
+#     equilibrium/agents/informed_trader.hpp only in informed_trader.* files), and it
 #     may not use the tokens forStream, deriveSeed, Stream::, RunConfig or run.seed
 #     (no agent ever receives a seed); or
 #   - names a std:: distribution or sampler (std::shuffle, std::sample,
@@ -66,6 +67,7 @@ set(AGENTS_ALLOWED_INCLUDES
     equilibrium/config.hpp equilibrium/rng.hpp
 )
 set(AGENTS_ORACLE_INCLUDE "equilibrium/fundamental_oracle.hpp")
+set(AGENTS_INFORMED_INCLUDE "equilibrium/agents/informed_trader.hpp")
 set(AGENTS_FORBIDDEN_TOKEN_REGEXES
     "forStream" "deriveSeed" "Stream::" "RunConfig" "run\\.seed"
 )
@@ -193,11 +195,16 @@ foreach(scan_dir IN LISTS SCAN_DIRS)
 
                 if(in_agents AND included MATCHES "^equilibrium/")
                     set(agent_ok FALSE)
-                    if(included IN_LIST AGENTS_ALLOWED_INCLUDES
+                    if(included STREQUAL AGENTS_ORACLE_INCLUDE
+                            OR included STREQUAL AGENTS_INFORMED_INCLUDE)
+                        # The oracle header, and the header that exposes it
+                        # (informed_trader.hpp includes it), only in informed_trader.*
+                        # files, so no other agent gets the oracle type, even transitively.
+                        if(file_name MATCHES "^informed_trader\\.")
+                            set(agent_ok TRUE)
+                        endif()
+                    elseif(included IN_LIST AGENTS_ALLOWED_INCLUDES
                             OR included MATCHES "^equilibrium/agents/[^/]+\\.hpp$")
-                        set(agent_ok TRUE)
-                    elseif(included STREQUAL AGENTS_ORACLE_INCLUDE
-                            AND file_name MATCHES "^informed_trader\\.")
                         set(agent_ok TRUE)
                     endif()
                     if(NOT agent_ok)

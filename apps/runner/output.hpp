@@ -39,18 +39,28 @@ namespace equilibrium::runner {
 // "running" or "ledger_overflow".
 [[nodiscard]] std::string_view statusName(EngineStatus status) noexcept;
 
-// Writes market.csv, agents.csv and trades.csv. The headers are written by the
-// constructor. The streams must outlive the sink. Write failures are left in the
+// Writes market.csv, agents.csv, trades.csv and parents.csv. The headers are written by
+// the constructor. The streams must outlive the sink. Write failures are left in the
 // streams' state for the caller to check.
+//
+// parents.csv: one row per TWAP parent order that closed (StepSnapshot::parent_records),
+// in closing order. Columns, in this order: agent (AgentId), start_step, end_step, side
+// (buy|sell), parent_qty, filled_qty, filled_notional (sum of price * qty over the
+// parent's fills), arrival_reference (reference price at the start step), unfilled_qty
+// (parent_qty - filled_qty, the quantity shortfall). A parent still open when the run
+// stops has no row (agent.hpp, Agent::drainParentRecords). Without institutional seats
+// the file holds the header only.
 class CsvFullSink final : public StepSink {
 public:
-    CsvFullSink(std::ostream& market, std::ostream& agents, std::ostream& trades);
+    CsvFullSink(std::ostream& market, std::ostream& agents, std::ostream& trades,
+                std::ostream& parents);
     void onStep(const StepSnapshot& snapshot) override;
 
 private:
     std::ostream& market_;
     std::ostream& agents_;
     std::ostream& trades_;
+    std::ostream& parents_;
     std::string line_;  // reused buffer
 };
 

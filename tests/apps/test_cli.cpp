@@ -52,6 +52,15 @@ TEST_CASE("parseArgs treats no arguments as an error pointing to --help", "[cli]
     CHECK(r.error.find("--help") != std::string::npos);
 }
 
+TEST_CASE("usageText documents the files of a full run, parents.csv with its columns", "[cli]") {
+    const std::string text = usageText();
+    CHECK(text.find("parents.csv") != std::string::npos);
+    for (const char* column : {"unfilled_qty", "filled_notional", "arrival_reference"}) {
+        INFO("column " << column);
+        CHECK(text.find(column) != std::string::npos);
+    }
+}
+
 TEST_CASE("parseArgs rejects a known flag followed by an unknown one", "[cli]") {
     const auto r = parse(std::array<std::string_view, 2>{"--version", "--nope"});
     CHECK_FALSE(r.error.empty());
@@ -196,7 +205,7 @@ TEST_CASE("parseArgs rejects malformed numbers and names the flag", "[cli]") {
     }
 }
 
-TEST_CASE("parseArgs takes --steps up to the int64 maximum; the range is validate's job", "[cli]") {
+TEST_CASE("parseArgs takes --steps up to the int64 maximum, the range is validate's job", "[cli]") {
     const auto zero = parseList("--config", "c", "--out", "d", "--steps", "0");
     CHECK(zero.error.empty());
     REQUIRE(zero.options.steps.has_value());
