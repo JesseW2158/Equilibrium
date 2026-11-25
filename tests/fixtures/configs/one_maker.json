@@ -1,0 +1,6 @@
+{
+  "run": { "seed": 7, "steps": 500 },
+  "seats": [
+    { "type": "fixed_spread_maker", "half_spread_ticks": 2, "quote_qty": 10 }
+  ]
+}

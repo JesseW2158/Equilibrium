@@ -20,6 +20,7 @@ add_executable(equilibrium_tests
     core/test_run_summary.cpp
     io/test_config_json.cpp
     apps/test_cli.cpp
+    apps/test_output.cpp
 )
 # The core's private headers (core/src/*_detail.hpp), for tests of internal arithmetic.
 target_include_directories(equilibrium_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/src")
@@ -28,6 +29,8 @@ target_link_libraries(equilibrium_tests PRIVATE
     equilibrium_core
     equilibrium_io
     runner_cli
+    runner_output
+    nlohmann_json::nlohmann_json
     equilibrium_warnings
 )
 # Where the config fixtures live, so the tests do not depend on __FILE__.
@@ -48,8 +51,8 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # own --list-tests, not of CTest's registrations; both come from the same list
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
-# 226 TEST_CASEs in the sources, one of them hidden.
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 225)
+# 255 TEST_CASEs in the sources, one of them hidden.
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 254)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
@@ -142,6 +145,45 @@ equilibrium_add_runner_test(NAME runner_config_invalid EXIT 2
 equilibrium_add_runner_test(NAME runner_config_missing_file EXIT 2
     ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/does_not_exist.json"
     STDERR [=[cannot open config file]=])
+
+# Run mode. The output directory of the runs that write files is removed by a setup
+# test before every ctest run, because the runner refuses a non-empty directory.
+set(EQUILIBRIUM_RUNNER_OUT "${CMAKE_CURRENT_BINARY_DIR}/runner_out")
+add_test(NAME runner_out_clean
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${EQUILIBRIUM_RUNNER_OUT}")
+set_tests_properties(runner_out_clean PROPERTIES FIXTURES_SETUP runner_out)
+
+equilibrium_add_runner_test(NAME runner_run_small EXIT 0
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/one_maker.json" --steps 50
+         --out "${EQUILIBRIUM_RUNNER_OUT}/small"
+    STDOUT [=[seed 7: Running, 50 steps, [0-9]+ trades]=])
+set_tests_properties(runner_run_small PROPERTIES FIXTURES_REQUIRED runner_out)
+
+equilibrium_add_runner_test(NAME runner_run_summary_seeds EXIT 0
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/one_maker.json" --steps 50
+         --seeds 1..3 --log summary --out "${EQUILIBRIUM_RUNNER_OUT}/summary"
+    STDOUT [=[seed 1: Running, 50 steps, [0-9]+ trades.*seed 2: Running.*seed 3: Running]=])
+set_tests_properties(runner_run_summary_seeds PROPERTIES FIXTURES_REQUIRED runner_out)
+
+# The fixtures directory exists and is not empty.
+equilibrium_add_runner_test(NAME runner_run_out_not_empty EXIT 2
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/one_maker.json" --steps 50
+         --out "${EQUILIBRIUM_CONFIG_FIXTURES}"
+    STDERR [=[output directory is not empty]=])
+
+equilibrium_add_runner_test(NAME runner_run_seed_and_seeds EXIT 2
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/one_maker.json" --seed 1 --seeds 1..3
+         --out "${EQUILIBRIUM_RUNNER_OUT}/never"
+    STDERR [=[--seed and --seeds]=])
+
+equilibrium_add_runner_test(NAME runner_run_steps_zero EXIT 2
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/one_maker.json" --steps 0
+         --out "${EQUILIBRIUM_RUNNER_OUT}/never"
+    STDERR [=[config error: run\.steps]=])
+
+equilibrium_add_runner_test(NAME runner_run_flag_without_out EXIT 2
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/one_maker.json" --steps 50
+    STDERR [=[--steps requires --out]=])
 
 # Core dependency guard: the core must stay buildable for WebAssembly.
 set(EQUILIBRIUM_GUARD_SCRIPT "${PROJECT_SOURCE_DIR}/cmake/check_core_deps.cmake")

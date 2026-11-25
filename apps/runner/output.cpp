@@ -1,0 +1,264 @@
+#include "output.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <array>
+#include <charconv>
+#include <cstddef>
+#include <optional>
+#include <ostream>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <variant>
+
+#include "equilibrium_io/config_json.hpp"
+
+namespace equilibrium::runner {
+
+namespace {
+
+constexpr std::string_view kMarketHeader =
+    "step,fundamental,regime,best_bid,best_ask,mid,spread,reference_price,bid_depth,ask_depth,"
+    "trades,volume\n";
+constexpr std::string_view kAgentsHeader =
+    "step,agent,inventory,cash,pnl_mid,pnl_fund,volume,fills\n";
+constexpr std::string_view kTradesHeader =
+    "step,seq,price,qty,aggressor,resting_agent,incoming_agent\n";
+constexpr std::string_view kSummaryHeader =
+    "seed,agent,final_inventory,final_cash,final_pnl_mid,final_pnl_fund,max_drawdown_fund,"
+    "mean_sq_inventory,volume,fills,steps,status\n";
+
+template <typename Int>
+void appendInt(std::string& out, Int value) {
+    static_assert(std::is_integral_v<Int>);
+    std::array<char, 24> buffer{};
+    const auto result = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
+    out.append(buffer.data(), result.ptr);
+}
+
+void appendDouble(std::string& out, double value) {
+    std::array<char, 40> buffer{};
+    const auto result = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
+    out.append(buffer.data(), result.ptr);
+}
+
+void appendOptionalInt(std::string& out, const std::optional<Price>& value) {
+    if (value.has_value()) {
+        appendInt(out, *value);
+    }
+}
+
+const char* regimeName(Regime regime) noexcept {
+    return regime == Regime::Quiet ? "quiet" : "stressed";
+}
+
+const char* sideName(Side side) noexcept {
+    return side == Side::Buy ? "buy" : "sell";
+}
+
+const char* seatTypeName(const SeatConfig& seat) {
+    return std::visit(
+        [](const auto& alternative) -> const char* {
+            using T = std::decay_t<decltype(alternative)>;
+            if constexpr (std::is_same_v<T, FixedSpreadMakerConfig>) {
+                return "fixed_spread_maker";
+            } else {
+                static_assert(sizeof(T) == 0, "seatTypeName: unhandled SeatConfig alternative");
+            }
+        },
+        seat);
+}
+
+}  // namespace
+
+std::uint64_t fnv1a64(std::string_view bytes) noexcept {
+    std::uint64_t hash = 0xcbf29ce484222325ULL;
+    for (const char c : bytes) {
+        hash ^= static_cast<std::uint64_t>(static_cast<unsigned char>(c));
+        hash *= 0x100000001b3ULL;
+    }
+    return hash;
+}
+
+std::string hex16(std::uint64_t value) {
+    static constexpr std::string_view kDigits = "0123456789abcdef";
+    std::string text(16, '0');
+    for (std::size_t i = 16; i-- > 0;) {
+        text[i] = kDigits[static_cast<std::size_t>(value & 0xFU)];
+        value >>= 4U;
+    }
+    return text;
+}
+
+std::string configHash(const Config& config) {
+    Config zeroed = config;
+    zeroed.run.seed = 0;
+    return hex16(fnv1a64(io::toJson(zeroed)));
+}
+
+std::string formatDouble(double value) {
+    std::string text;
+    appendDouble(text, value);
+    return text;
+}
+
+std::string_view statusName(EngineStatus status) noexcept {
+    return status == EngineStatus::Running ? "running" : "ledger_overflow";
+}
+
+CsvFullSink::CsvFullSink(std::ostream& market, std::ostream& agents, std::ostream& trades)
+    : market_(market), agents_(agents), trades_(trades) {
+    market_ << kMarketHeader;
+    agents_ << kAgentsHeader;
+    trades_ << kTradesHeader;
+}
+
+void CsvFullSink::onStep(const StepSnapshot& s) {
+    line_.clear();
+    appendInt(line_, s.step);
+    line_ += ',';
+    appendDouble(line_, s.fundamental);
+    line_ += ',';
+    line_ += regimeName(s.regime);
+    line_ += ',';
+    appendOptionalInt(line_, s.best_bid);
+    line_ += ',';
+    appendOptionalInt(line_, s.best_ask);
+    line_ += ',';
+    if (s.best_bid.has_value() && s.best_ask.has_value()) {
+        appendDouble(line_, (static_cast<double>(*s.best_bid) + static_cast<double>(*s.best_ask)) / 2.0);
+        line_ += ',';
+        appendInt(line_, *s.best_ask - *s.best_bid);
+    } else {
+        line_ += ',';
+    }
+    line_ += ',';
+    appendDouble(line_, s.reference_price);
+    line_ += ',';
+    appendInt(line_, s.bid_depth);
+    line_ += ',';
+    appendInt(line_, s.ask_depth);
+    line_ += ',';
+    appendInt(line_, s.trades);
+    line_ += ',';
+    appendInt(line_, s.volume);
+    line_ += '\n';
+    market_ << line_;
+
+    for (const AgentState& a : s.agents) {
+        line_.clear();
+        appendInt(line_, s.step);
+        line_ += ',';
+        appendInt(line_, a.agent.value);
+        line_ += ',';
+        appendInt(line_, a.inventory);
+        line_ += ',';
+        appendInt(line_, a.cash);
+        line_ += ',';
+        appendDouble(line_, a.pnl_mid);
+        line_ += ',';
+        appendDouble(line_, a.pnl_fund);
+        line_ += ',';
+        appendInt(line_, a.volume);
+        line_ += ',';
+        appendInt(line_, a.fills);
+        line_ += '\n';
+        agents_ << line_;
+    }
+
+    for (const TradeRecord& t : s.trade_records) {
+        line_.clear();
+        appendInt(line_, s.step);
+        line_ += ',';
+        appendInt(line_, t.seq);
+        line_ += ',';
+        appendInt(line_, t.price);
+        line_ += ',';
+        appendInt(line_, t.qty);
+        line_ += ',';
+        line_ += sideName(t.aggressor);
+        line_ += ',';
+        appendInt(line_, t.resting_agent.value);
+        line_ += ',';
+        appendInt(line_, t.incoming_agent.value);
+        line_ += '\n';
+        trades_ << line_;
+    }
+}
+
+void writeSummaryHeader(std::ostream& out) {
+    out << kSummaryHeader;
+}
+
+void writeSummaryRows(std::ostream& out, std::uint64_t seed, const SummaryAccumulator& summary,
+                      EngineStatus status) {
+    std::string line;
+    for (const AgentSummary& a : summary.summaries()) {
+        line.clear();
+        appendInt(line, seed);
+        line += ',';
+        appendInt(line, a.agent.value);
+        line += ',';
+        appendInt(line, a.final_inventory);
+        line += ',';
+        appendInt(line, a.final_cash);
+        line += ',';
+        appendDouble(line, a.final_pnl_mid);
+        line += ',';
+        appendDouble(line, a.final_pnl_fund);
+        line += ',';
+        appendDouble(line, a.max_drawdown_fund);
+        line += ',';
+        appendDouble(line, a.mean_sq_inventory);
+        line += ',';
+        appendInt(line, a.volume);
+        line += ',';
+        appendInt(line, a.fills);
+        line += ',';
+        appendInt(line, summary.steps());
+        line += ',';
+        line += statusName(status);
+        line += '\n';
+        out << line;
+    }
+}
+
+std::string runMetaJson(const RunMetaInput& input) {
+    using Json = nlohmann::ordered_json;
+    Json meta = Json::object();
+    meta["seed"] = input.config.run.seed;
+    meta["steps_requested"] = input.config.run.steps;
+    meta["steps_completed"] = input.steps_completed;
+    meta["status"] = std::string(statusName(input.status));
+    meta["log"] = std::string(input.log);
+    meta["config"] = Json::parse(io::toJson(input.config));
+    meta["config_hash"] = configHash(input.config);
+    meta["git_commit"] = std::string(input.git_commit);
+    meta["version"] = std::string(input.version);
+
+    Json seats = Json::array();
+    for (std::size_t i = 0; i < input.config.seats.size(); ++i) {
+        Json seat = Json::object();
+        seat["agent"] = i + 1;
+        seat["type"] = seatTypeName(input.config.seats[i]);
+        seats.push_back(std::move(seat));
+    }
+    meta["seats"] = std::move(seats);
+
+    const EngineStats& s = input.stats;
+    Json stats = Json::object();
+    stats["orders_submitted"] = s.orders_submitted;
+    stats["trades"] = s.trades;
+    stats["noise_orders"] = s.noise_orders;
+    stats["noise_dropped_price"] = s.noise_dropped_price;
+    stats["noise_expired"] = s.noise_expired;
+    stats["rejected_orders"] = s.rejected_orders;
+    stats["rejected_cancels"] = s.rejected_cancels;
+    stats["maker_marketable"] = s.maker_marketable;
+    meta["stats"] = std::move(stats);
+
+    return meta.dump(2) + "\n";
+}
+
+}  // namespace equilibrium::runner
