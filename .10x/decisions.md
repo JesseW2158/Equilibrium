@@ -225,3 +225,4 @@ Started: 2026-11-11
 - **Alternatives considered:** None.
 - **Trade-offs accepted:** None.
 - **Impacts:** The result is appended below this entry and reported in the Phase 2 walkthrough. A failed gate check sends the next attempt to seeds 50,100-50,199 after re-tuning on 1-999.
+- **Result (2026-11-24):** GATE PASS. Runner at 9c43bb6, clean; config hashes N `c4951cdfdc47231f`, M `6f0202a184f839bc`, as recorded above. CONS and MK4 pass in every seed of both configs. ST1 d: N 0.0141 [0.0049, 0.0238], M 0.0050 [0.0003, 0.0097]. ST2 d: N -0.0078 [-0.0188, 0.0034], M -0.0028 [-0.0108, 0.0053]. ST3: N 0.9952 (worst seed 0.9894), M 0.9999. ACT: mean maker fills 1,736. MK1 (not gated): 18,927 [17,470, 20,342]. MK1b S: 19,185 [19,005, 19,362]. MK2: 1.658 [1.532, 1.780] ticks per share, bound 2.5. MK3 I/S: -0.013 [-0.089, 0.059]. Full report: `.10x/sanity/phase-2-attempt-1-report.md`.
