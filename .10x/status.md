@@ -49,7 +49,7 @@
 - [x] T5 SimulationEngine, makeSeats, 14 engine test cases incl. ledger-overflow halt (42878ad). gcc and MSVC 243/243. SummaryAccumulator moved to T8
 - [x] T6 Dependency guard allowlist + agents/ oracle and seed-token rules (advisor item 4). gcc and MSVC 258/258
 - [x] T8a SummaryAccumulator (101dfe8); 264/264. CI green on all 5 jobs incl. ASan+UBSan (run 45544463690, covers T5-T8a)
-- [x] T8b Runner run mode: --seed/--seeds/--steps/--out/--log; market/agents/trades CSV, summary.csv, run_meta.json with config hash and build-time git commit (67a2843); gcc, gcc-release, MSVC 301/301
+- [x] T8b Runner run mode: --seed/--seeds/--steps/--out/--log; market/agents/trades CSV, summary.csv, run_meta.json with config hash and build-time git commit (67a2843); gcc, gcc-release, MSVC 301/301. Spec 4.11 `--seats` (Phase 4a) and `--mode run|learn` (Phase 4c) deferred
 - [x] T9 gcc-release preset + CI job; EQUILIBRIUM_CORE_ONLY; core_smoke under Node in the WebAssembly CI job, emsdk 3.1.74 (99829aa). CI run 45546249078 green on all 7 jobs; under Node the smoke run gave 2,011 trades, as native g++ does for the same seed
 - [x] T10a Python gate analysis `phase2_sanity.py`, 57 tests, checked with four planted bugs (2fc5b09)
 - [x] T10 Exploration seeds 1-300: config N failed ST3 (0.982) at lifetime 20; default -> 30 (9c43bb6, decisions.md). Attempt 1 on 50,000-50,099: GATE PASS (3305ed1, `.10x/sanity/phase-2-attempt-1-report.md`)
