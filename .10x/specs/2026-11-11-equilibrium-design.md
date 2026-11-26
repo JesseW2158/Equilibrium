@@ -112,7 +112,7 @@ Per step:
 ### 4.6 Baseline agents
 
 - **FixedSpreadMaker** (the brief's naive MM): fixed half-spread and size around `bestExcluding` mid (falling back to last trade, then its previous centre). Cancel and repost every step. The research population includes several at different widths; these are the "field".
-- **InformedTrader:** trades only when `|signal - reference|` exceeds an entry threshold; unwinds when mispricing falls below an exit threshold; hard inventory cap. Several instances differ in threshold and in signal freshness: one sees the current fundamental, the others a value lagged by a configured number of steps.
+- **InformedTrader:** trades only when `|signal - reference|` exceeds an entry threshold; unwinds when mispricing falls below an exit threshold; hard inventory cap. Each order takes at most a fraction `max_participation` of the opposite-side liquidity it would accept (ADR-008; default 1, which means no limit). With `max_participation` < 1 an order never empties the side it trades against. This caps each order against standing depth; it is not the out-of-scope volume-participation slicer. Several instances differ in threshold and in signal freshness: one sees the current fundamental, the others a value lagged by a configured number of steps.
 - **InstitutionalTrader:** TWAP parent order sliced into IOC children. An unfilled remainder rolls into the next slice; final shortfall is logged.
 
 ### 4.7 Competitive dealer model (the adaptive maker)

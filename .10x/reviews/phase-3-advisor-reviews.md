@@ -88,3 +88,24 @@ Advisor on `claude-opus-5-5`. Verdict: CHANGES REQUIRED. Called by the step-3 st
 | 3 | If A: exact definition, tests first, one function for explore and gate | if A | not taken |
 | 4 | If B: ADR, spec 4.6 amendment, header field with an inert default, tests and p = 1 REPRO before any grid; grid written first | if B | pending the user's resume |
 | 5 | Record the fourth selection look at 401-500; 501-600 confirmation is the guard | no | recorded |
+
+## 6. ADR-008 participation limit, before code (2026-11-26)
+
+Advisor on `claude-opus-5-5`. Verdict: CHANGES REQUIRED, 5 blocking, 8 non-blocking. Design sound.
+
+| # | Item | Blocking | Where |
+|---|---|---|---|
+| 1 | (1-p)^3 claim false (seats have different limits); per-seat bound instead | yes | ADR-008 |
+| 2 | Spec 4.6 "never empties" false at p = 1 | yes | spec |
+| 3 | p = 1 byte-identity defined exactly; bypass when p = 1; unit tests pin it | yes | ADR-008, decisions.md, code |
+| 4 | Enforce n = 200 and exact seed blocks in phase3_sanity, tests first | yes | python |
+| 5 | Forks: first point only; attempt-1 failure path; void rerun block; 901-999; step 2 override | yes | thresholds revision note |
+| 6 | "Decision depends only on s and r" inaccurate | no | ADR-008 |
+| 7 | Alternatives: helper, per-mille field; floor-of-double hazard | no | ADR-008 |
+| 8 | Block comments in config.hpp, informed_trader.hpp | no | code |
+| 9 | Engine test: p < 1 IOC fills in full, side non-empty, rejected_orders 0 | no | tests |
+| 10 | Seat-consistency of max_participation in explore input checks | no | python |
+| 11 | ST3-F expectation unpaired: paired p = 1 baselines on 601-700 | no | decisions.md |
+| 12 | Effects of n = 200 on per-seed minimum and selection power stated | no | thresholds |
+| 13 | Field last in struct and io table; io tests for omitted key and canonical output | no | code |
+}

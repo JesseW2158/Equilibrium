@@ -1,6 +1,6 @@
 # Phase 3 sanity checks: definitions and thresholds
 
-**Status:** fixed 2026-11-25 after the advisor review (Opus; CHANGES REQUIRED, 5 blocking, all
+**Status:** fixed 2026-11-25, revised 2026-11-26 before any reserved run (revision note at the end), after the advisor review (Opus; CHANGES REQUIRED, 5 blocking, all
 applied; record `.10x/reviews/phase-3-advisor-reviews.md`). The user approved narrowing MK1b/MK3
 gating to config M and gating ANCHOR-F (2026-11-25, decisions.md). Committed on its own before any
 exploration or run on a reserved block. Never edited after a run on a reserved block; a failure is
@@ -13,7 +13,8 @@ detaches from fundamental ... tracking-error check in Phase 3". ADR-003, ADR-006
 ## Seeds and attempts
 
 - **Reserved:** attempt k uses the next free block of the reserved range 50,000-50,999 (ADR-006
-  note). Phase 2 used 50,000-50,099, so attempt 1 is 50,100-50,199, n = 100. All five configs run
+  note). Phase 2 used 50,000-50,099, so attempt 1 is 50,100-50,299, n = 200 (revised before any
+  reserved run, see the revision note at the end). All five configs run
   on the same block in one attempt. A failed attempt sends the next one to the next block. The range
   leaves 9 blocks for every remaining phase, so a failed attempt costs a block later phases need.
 - **Exploration** (choosing the informed and institutional defaults, and re-tuning after a failed
@@ -173,3 +174,24 @@ shortfall is < 20%; CONS, MK4, CAP, INF-PX and PAR pass. The maker's parameters,
 - Any other failure is reported as found; re-tuning only on 401-999 by the procedure above; the next
   attempt takes the next reserved block. A failure not explained in one pass goes to the advisor.
   Thresholds are never changed.
+
+## Revision note, 2026-11-26 (user decision, before any run on a reserved block)
+
+Exploration on seeds 401-500 found no point meeting every target item in three rounds
+(decisions.md 2026-11-25, 2026-11-26; advisor reviews 4 and 5). The user chose a design change
+(ADR-008, informed participation limit) and fixed three things before any of its numbers exist:
+attempt 1 runs on 50,100-50,299 (n = 200) because of ANCHOR-F's power at n = 100; the path-B
+exploration grid runs on seeds 601-700 with confirmation on 701-900 (n = 200); path B is the last
+design attempt, after which a failure is reported as found. No threshold, band or statistic changed.
+
+This note overrides "Procedure, fixed now" step 2 and the last bullet of "Reading, fixed in
+advance" for Phase 3, as follows (advisor review 6):
+- Only the first path-B grid point that meets every item on 601-700 is confirmed (701-900). If its
+  confirmation fails, no other point is tried and config F is reported as failing.
+- If attempt 1 fails a non-integrity item, it is reported as found: no re-tuning and no attempt 2.
+- If attempt 1 is void (a CONS, MK4, CAP, INF-PX, PAR, ACT-OFF or ACT-A0 failure), the bug is fixed
+  and recorded and the attempt reruns on 50,300-50,499 (n = 200).
+- Seeds 901-999 are not used for any Phase 3 statistic; plumbing and debugging only.
+- Stated before the runs: ST3-F's "every seed >= 0.95" is a minimum over 200 seeds in the
+  confirmation and the attempt, stricter than at n = 100; selection at n = 100 has less ANCHOR-F
+  power than the confirmation, so an anchored point may be skipped (conservative).
