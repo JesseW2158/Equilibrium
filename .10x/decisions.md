@@ -340,3 +340,22 @@ Started: 2026-11-11
 - **Recorded now:** the chosen cap is a horizon. Its cap share at 10,000 steps and D3's 50,000-step figure go into the `config.hpp` comment; any later phase running longer re-checks it.
 - **Alternatives considered:** revising ST3-F now (rejected: decided right after seeing the failure); passive informed orders (rejected: breaks INF-PX and the picking-off mechanism of spec 4.6); varying market/noise (forbidden; reopens Phase 2); dropping the population items and gating on P1/P2 only (rejected: a bigger threshold change, and F is the population later phases use).
 - **Trade-offs accepted:** seeds 401-500 are used for a third selection round; the 501-600 confirmation guards against a lucky pick.
+
+### 2026-11-26 — Orchestrator: Phase 3 step-3 grid result; D1 and D3 results; stop rule fires
+- **D1, D3 (548004f, on step-1 and step-2 outputs):** D1 (step-1 point and step-2 points g01-g12): informed-take share of one-sided steps 0.876-0.926 at every point (stop rule did not fire: 0 of 13 below 0.50); stressed one-sided rate exceeds quiet at every point (e.g. S1 quiet 0.0043 vs stressed 0.0774; g12 quiet 0.0878 vs stressed 0.6948); stressed steps are 79,156 of 900,000. Median one-sided run length 1-2 steps, p90 6-7. D3: slope (aggregate informed inventory per tick of V_T - V_0) 1.17 (S1, qty 20 cap 200) to 11.6 (cap 5000); R^2 0.47-0.62 (below 0.5 at g02, g04); q95 aggregate inventory needed at 10k steps up to 8,527, at 50k up to 19,067. Full output: data/sim_results/phase3_diagnostics.md.
+- **Step-3 grid (seeds 401-500, config F, 548004f): NO POINT MEETS EVERY ITEM.**
+| g | qty | cap | off | ST1-F | ST2-F | ST3-F pooled (worst) | ANCHOR-F | capshare 0/5/20 | shortfall |
+|01|10|5000|10|-0.0020 P|0.0062 P|0.9441 (0.9069) F|0.0871 [0.010,0.164] F|0.011/0.006/0.003|0.181 P|
+|02|10|5000|20|-0.0002 P|0.0051 P|0.9376 (0.9044) F|0.0792 [0.005,0.154] F|0.010/0.006/0.002|0.104 P|
+|03|10|10000|10|0.0054 P|0.0005 P|0.9435 (0.9069) F|0.0485 [-0.024,0.122] P|0/0/0|0.182 P|
+|04|10|10000|20|0.0060 P|-0.0000 P|0.9370 (0.9030) F|0.0510 [-0.022,0.124] P|0/0/0|0.105 P|
+|05|5|5000|10|-0.0122 P|0.0148 P|0.9755 (0.9600) F|0.1491 [0.032,0.270] F|0.014/0.013/0.010|0.104 P|
+|06|5|5000|20|-0.0111 P|0.0167 P|0.9723 (0.9574) F|0.1433 [0.027,0.266] F|0.014/0.014/0.011|0.052 P|
+|07|5|10000|10|0.0001 P|0.0046 P|0.9752 (0.9600) F|0.0593 [-0.032,0.149] P|0/0/0|0.106 P|
+|08|5|10000|20|0.0014 P|0.0062 P|0.9719 (0.9574) F|0.0572 [-0.034,0.147] P|0/0/0|0.053 P|
+|09|2|5000|10|-0.0282 P|0.0321 P|0.9927 (0.9874) P|0.1974 [0.014,0.377] F|0.067/0.066/0.065|0.054 P|
+|10|2|5000|20|-0.0234 P|0.0292 P|0.9909 (0.9850) P|0.1689 [-0.007,0.341] F|0.058/0.057/0.056|0.034 P|
+|11|2|10000|10|-0.0042 P|0.0058 P|0.9923 (0.9874) P|-0.0199 [-0.196,0.158] F|0.001/0.001/0.001|0.056 P|
+|12|2|10000|20|-0.0025 P|0.0058 P|0.9905 (0.9850) P|-0.0223 [-0.196,0.151] F|0/0/0|0.035 P|
+Fills >= 3,800 per seat everywhere; integrity (CONS, MK4, CAP, INF-PX, PAR) passes at every point. Runs at 548004f. Config hashes g01-g12: 32badec5da177f46, 1ad5ae6e3c45e955, b74a7593282259fe, 2d01626f50c1dc4d, 5a689d1d36e7874e, 5e0328a499dd651d, 87e963d85ab14576, c29e0962771b6505, 99288c9c3c9788f7, 9fb5e49596159924, 22d4dcfc07d4053d, 671aa2bca4268c6e.
+- **Reading, no action:** g03, g04, g07 and g08 (cap 10,000; order_qty 10 or 5) fail on ST3-F alone (pooled 0.944, 0.937, 0.975, 0.972), which is the condition under which the quiet-regime-only ST3-F argument recorded on 2026-11-25 may be put to the user. g11 and g12 (order_qty 2, cap 10,000) fail on ANCHOR-F alone, by upper CI ends 0.158 and 0.151 against 0.15, with CIs about 0.35 wide. Per the stop rule: no further order_qty/cap grid; advisor and user.
