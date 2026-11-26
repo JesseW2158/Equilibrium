@@ -1,8 +1,8 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 3 — Informed and institutional traders: in progress (pre-Phase-3 drift diagnostic passed 2026-11-25)
-**Last Updated:** 2026-11-25 by orchestrator (Opus)
+**Current Phase:** Phase 3 — Informed and institutional traders: work done, awaiting CI on the final HEAD, final review and user approval (gate result: FAIL on ST3-F alone, declared in advance)
+**Last Updated:** 2026-11-26 by orchestrator (Opus)
 **Health:** On Track
 
 ## Progress
@@ -59,13 +59,20 @@
 - [x] Walkthrough `.10x/reviews/phase-2-walkthrough.md`
 - [x] User approved Phase 2 (2026-11-25); merged into `master`. MK1 stays reported only
 
-### Phase 3 (in progress, branch `phase-3-traders`)
+### Phase 3 (branch `phase-3-traders`; exit pending)
 - [x] Long-horizon ST1 diagnostic (exit-review item 4): pre-registered (c2428d5, advisor review on Opus applied), analysis code fixed before the run (548f5cf, 31 tests). Seeds 301-400, 50,000 steps: NO MATERIAL DRIFT in all four cells (spread N 0.0003 [-0.0011, 0.0017] per 10,000 steps). Report `.10x/sanity/phase-2-st1-long-horizon-report.md`
 - [x] Phase 3 headers and advisor header review (dccf2b8); thresholds fixed (03fd2dd); analysis and configs (a3e8653); REPRO passed
 - [x] Exploration on F, seeds 401-500: defaults, step-2 grid, step-3 grid, D1/D3 (548004f): no point meets every target (decisions.md 2026-11-25/26)
-- [ ] **PAUSED (user, 2026-11-26)**: path B (informed participation limit) chosen; resume only on the user's word
-- [ ] Attempt 1 (50,100-50,199), walkthrough, exit review, final review
-- [ ] Re-check the inventory-price level correlation (reported in M and F by the gate)
+- [x] Path B resumed by the user with three conditions (2026-11-26): ADR-008 informed participation limit (default 1.0, p = 1 byte-identical, REPRO 160/160 files, 1629eca); path-B grid on 601-700 (8 points + 4 p = 1 baselines): no point meets every item; config F fails the population items
+- [x] Attempt 1 on 50,100-50,299 (n = 200, 78bf195), b01 chosen by rule, ST3-F failure declared in advance: **GATE FAIL on ST3-F alone** (pooled 0.9812 < 0.99; worst seed 0.9633). P1 (-170,694 [-208,180, -135,827]) and P2 (d -1.837 [-1.906, -1.769]) pass; ANCHOR-F 0.054 [-0.007, 0.116] passes; config M regression passes. No attempt 2 (decisions.md 2026-11-26)
+- [x] Advisor exit review (review 8, Opus): CHANGES REQUIRED, 5 blocking, 5 non-blocking; no leak or accounting bug. User exit decisions: exit with the failed item reported as found; config F at b01 is the Phase 4a population; ADR-008 Accepted
+- [x] DX-1..DX-3 (ec05bb6): one informed seat does not anchor the price (P-on d 0.581; DX-1 expectation not met); the last taker of an emptied side was never informed (DX-2); mispricing level 6.71 quiet / 33.75 stressed ticks (DX-3). Outputs `data/sim_results/phase3_dx/`
+- [x] Walkthrough `.10x/reviews/phase-3-walkthrough.md` (written, uncommitted)
+- [x] Seed blocks used: reserved 50,000-50,299 (next 50,300); exploration 1-700
+- [x] CI run 45779090154 green on all 7 jobs at ec05bb6 (the last commit touching code; later commits are docs only unless the final review changes code, which then needs a new run). WASM smoke under Node: 2,068 trades, core_smoke OK (exit-review item 1)
+- [ ] final-reviewer pass on the branch, then fixes
+- [ ] User approval and merge of `phase-3-traders` into `master`
+- [ ] Still open from Phase 2: the cause of the positive inventory-price level correlation (corr(q, dref) 0.0042 in M on attempt 1; -0.0015 in F)
 
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
