@@ -141,3 +141,38 @@ def test_generated_config_validates_through_runner(tmp_path: Path) -> None:
         assert done.returncode == 0, done.stderr
         # the runner prints the canonical form of the resolved config
         assert json.loads(done.stdout) == cfg
+
+
+def test_gate_config_files_names_and_contents() -> None:
+    files = pc.gate_configs(16)
+    expected = {
+        "T": [16] * 4,
+        "H": [1, 2, 4, 8],
+        "H-r1": [2, 4, 8, 1],
+        "H-r2": [4, 8, 1, 2],
+        "H-r3": [8, 1, 2, 4],
+        "F1": [2],
+        "F1_star": [16],
+    }
+    for w in (1, 2, 3, 4, 5, 6, 8, 10, 12, 20):
+        expected[f"TC_{w}"] = [w, 16, 16, 16]
+    assert {k: widths_of(v) for k, v in files.items()} == expected
+    for cfg in files.values():
+        assert [s["type"] for s in cfg["seats"][:4]] == TRADER_TYPES
+
+
+def test_write_gate_configs_cli(tmp_path: Path) -> None:
+    out = tmp_path / "gate"
+    assert pc.main(["--w-star", "16", "--out", str(out)]) == 0
+    names = sorted(p.name for p in out.iterdir())
+    assert names == sorted(f"{k}.json" for k in pc.gate_configs(16))
+    for k, cfg in pc.gate_configs(16).items():
+        assert (out / f"{k}.json").read_bytes() == pc.canonical_text(cfg).encode("utf-8")
+
+
+def test_tc_widths_are_the_grid_minus_w_star() -> None:
+    from equilibrium_analysis import phase4a_tune as pt
+
+    for w_star in (4, 16, 20):
+        got = sorted(k for k in pc.gate_configs(w_star) if k.startswith("TC_"))
+        assert got == sorted(f"TC_{w}" for w in pt.GRID if w != w_star)

@@ -12,8 +12,10 @@ and the same bytes as the committed ``configs/phase3_f.json``. A test checks tha
 
 from __future__ import annotations
 
+import argparse
 import copy
 import json
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -111,3 +113,31 @@ def write_config(cfg: Config, path: str | Path) -> Path:
     with out.open("w", encoding="utf-8", newline="\n") as handle:
         handle.write(canonical_text(cfg))
     return out
+
+
+def gate_configs(w_star: int) -> dict[str, Config]:
+    """The committed gate configs by file stem: T, H, H-r1..H-r3, F1, F1_star (F1* in the
+    manifest; no ``*`` in a file name) and TC_<w'> for every tuning-grid width other than
+    ``w_star``."""
+    from equilibrium_analysis import phase4a_tune as pt  # late: phase4a_tune imports this module
+
+    out: dict[str, Config] = {"T": T(w_star), "H": H()}
+    out.update({f"H-r{r}": H_rotation(r) for r in (1, 2, 3)})
+    out["F1"] = F1()
+    out["F1_star"] = F1_star(w_star)
+    out.update({f"TC_{w}": TC(w, w_star) for w in pt.GRID if w != w_star})
+    return out
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="phase4a_configs", description="Write the gate configs.")
+    parser.add_argument("--w-star", type=int, required=True)
+    parser.add_argument("--out", required=True, help="directory (e.g. configs/phase4a)")
+    args = parser.parse_args(argv)
+    for stem, cfg in gate_configs(args.w_star).items():
+        write_config(cfg, Path(args.out) / f"{stem}.json")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
