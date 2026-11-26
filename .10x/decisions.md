@@ -477,3 +477,14 @@ Fills >= 3,800 per seat everywhere; integrity (CONS, MK4, CAP, INF-PX, PAR) pass
 - SEAT at w = 16 is powered: per-seed share SD about 0.005, Bonferroni-4 half-width about 0.001 at n = 200.
 - For the 4b ADR: the fixed field is not an equilibrium (exploitable by about 28k per run against ebar(16,16) = -1.4k). 4b compares the adaptive maker with the focal best response (10), never with the w* field alone.
 - Before exploration on 501-600: POP-T predictions are written down first, and any POP-T failure there goes to the user before the attempt.
+
+### 2026-11-26 — User decision: attempt 1 runs with the TUNE-CONF failure declared in advance
+- Asked after advisor review 4. The user chose: run exploration on 501-600, then attempt 1 on 50,300-50,499, as fixed in the thresholds. The gate is reported as FAIL on TUNE-CONF, predicted and declared before any reserved run (same handling as Phase 3's ST3-F). 4b uses w* = 16 and compares against the focal best response, 10.
+
+### 2026-11-26 — POP-T predictions, written before exploration on 501-600 (advisor review 4, item 4)
+Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4). No exploration data exists yet.
+- **ANCHOR-T: pass, medium confidence.** At +/-16 the makers sit behind the noise orders (mean offset 4) and do not set the centre. Price formation should look like F's (Phase 3 ANCHOR-F 0.054, bound +0.15). The (1,1)-type decoupling should not occur.
+- **ST3-T: pass, medium confidence.** The thresholds file already states this expectation: the makers repost 40 shares a side every step. At 16 ticks an institutional child at offset 10 does not reach them.
+- **ST1-T, ST2-T: pass, low confidence.** Four makers at 16 are not known to change stationarity; there is no direct evidence.
+- **CAPSHARE-T: pass, high confidence.** Informed RMS inventory in (16,16) is about 1.7k against the 10,000 cap.
+- Any POP-T failure in exploration goes to the user before attempt 1. It is declared in advance, and nothing is changed.
