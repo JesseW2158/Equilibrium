@@ -9,6 +9,14 @@
 // All values are per simulation step unless stated otherwise. Prices are in
 // ticks (integers, ADR-001). Default values are provisional placeholders, to be
 // settled at the Phase 2 and Phase 3 sanity gates; tests must not pin them.
+// The informed and institutional defaults are NOT a tested population: they are the
+// Phase 3 step-1 point, which failed every population item. The tested population is
+// configs/phase3_f.json (path-B b01: max_participation 0.5, order_qty 10, inventory_cap
+// 10,000, limit_offset_ticks 10; ADR-008, decisions.md 2026-11-26). It fails ST3-F (pooled
+// 0.981) and is anchored only to 10,000 steps; there its informed seats are at the cap in 0%
+// of steps (F) and one seat in 15.1% (P-on). D3's 50,000-step q95 (up to 19,067) came from
+// earlier parameters (order_qty 20-50, cap <= 5,000, p = 1), not b01. A run longer than
+// 10,000 steps must re-check anchoring and cap share.
 
 #include <cstddef>
 #include <cstdint>
@@ -96,6 +104,7 @@ inline constexpr std::int64_t kMaxLagSteps = 10'000;
 // (e.g. 0.29) can floor one share low.
 // Its IOC orders fill or vanish in the step they are sent, so inventory tracked
 // through onFill is exact at every act().
+// Defaults here are not the tested population (see the note at the top of this file).
 struct InformedTraderConfig {
     double entry_threshold_ticks = 3.0;  // (0, 10'000]
     double exit_threshold_ticks = 1.0;   // [0, entry); 0 means never unwind by threshold
@@ -133,6 +142,7 @@ struct InformedTraderConfig {
 //   At the end of step a_p + duration_steps - 1 the parent closes; its shortfall
 //   parent_qty - filled is recorded (agent.hpp ParentRecord). Quantity still unfilled
 //   at close is abandoned, not carried into the next parent.
+// Defaults here are not the tested population (see the note at the top of this file).
 struct InstitutionalTraderConfig {
     std::int64_t parent_qty = 500;       // shares per parent, [1, kMaxOrderQty] (so every
                                          // child is a valid order size)

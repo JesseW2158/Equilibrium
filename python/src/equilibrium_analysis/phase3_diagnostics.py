@@ -19,6 +19,23 @@ cash, PnL or fill count, and uses no function that does. It reads ``agents.csv``
 informed seats' rows and ``trades.csv`` only for rows whose incoming agent is an informed seat;
 every other row is skipped before any of its fields is parsed. A test enforces it.
 
+DX-1, DX-2, DX-3 (pre-registered in the last entry of ``.10x/decisions.md``, "Phase 3 exit
+review"; report-only, no gate role) are the subcommands ``dx1``, ``dx2`` and ``dx3``:
+
+* DX-1 (P-on batch, seeds 50,100-50,299): per seed, whether the informed seat's |inventory|
+  reached ``inventory_cap`` in steps 1,001-10,000, its cap share in windows A and B, and ANCHOR
+  d = ln(mean |ref - V| in B / the same in A); mean d with the Phase 3 percentile bootstrap for
+  never-capped and capped seeds separately; mean |ref - V| at the cap against off it.
+* DX-2 (config-F exploration batch): D1 plus, for each one-sided step, the class of the incoming
+  agent of the last trade that took the emptied side (a missing ask: the last BUY; a missing
+  bid: the last SELL; both missing: the last trade of either side).
+* DX-3 (config-F batch, seeds 50,100-50,299): per seed mean |ref - V| over steps 1,001-10,000
+  by regime, then the mean over seeds with the same bootstrap.
+
+DX-1 and DX-3 read ``market.csv`` (reference price, fundamental, regime) and, for DX-1, the
+informed seat's inventory rows of ``agents.csv`` only. DX-2 reads the step, aggressor and
+incoming agent of ``trades.csv`` only. None reads a maker field.
+
 ``Settings`` is overridden only by the unit tests; the command line uses ``REAL``.
 """
 
@@ -49,6 +66,10 @@ R2_EXPECTED = 0.5  # D3 expectation
 Z95 = 1.96
 SCALE_50K = math.sqrt(5.0)  # 50,000 / 10,000 steps, sqrt scaling
 REGIMES = ("quiet", "stressed")
+DX1_NEVER_UPPER = 0.15  # DX-1 expectation: never-capped CI upper end <= this
+DX1_ESCALATE = 0.4  # DX-1: never-capped mean d >= this is escalated to the advisor
+NOISE_AGENT = 0
+ATTR_CLASSES = ("noise", "institutional", "informed", "none", "other")
 
 
 # --------------------------------------------------------------------------------------
@@ -119,6 +140,74 @@ class D3Result:
     r2: float
     q95_10k: float
     q95_50k: float
+
+
+@dataclass(frozen=True)
+class SeedCap:
+    """DX-1, one seed."""
+
+    seed: int
+    capped: bool
+    cap_share_a: float
+    cap_share_b: float
+    err_a: float  # mean |ref - V|, window A
+    err_b: float  # mean |ref - V|, window B
+
+
+@dataclass(frozen=True)
+class GroupCI:
+    """Mean of a per-seed statistic over n seeds with its percentile-bootstrap interval."""
+
+    n: int
+    estimate: float
+    low: float
+    high: float
+
+
+@dataclass(frozen=True)
+class Dx1Result:
+    seeds: list[SeedCap]
+    never: GroupCI  # ANCHOR d, never-capped seeds
+    capped: GroupCI  # ANCHOR d, capped seeds
+    at_cap_steps: int
+    at_cap_sum: float
+    off_cap_steps: int
+    off_cap_sum: float
+
+    @property
+    def mean_err_at_cap(self) -> float:
+        return self.at_cap_sum / self.at_cap_steps if self.at_cap_steps else math.nan
+
+    @property
+    def mean_err_off_cap(self) -> float:
+        return self.off_cap_sum / self.off_cap_steps if self.off_cap_steps else math.nan
+
+    @property
+    def never_upper_ok(self) -> bool | None:
+        """Never-capped CI upper end <= 0.15; None with no never-capped seed."""
+        return bool(self.never.high <= DX1_NEVER_UPPER) if self.never.n else None
+
+    @property
+    def escalate(self) -> bool:
+        return dx1_escalate(self.never.estimate)
+
+
+@dataclass(frozen=True)
+class Dx2Result:
+    label: str
+    d1: D1Result
+    attribution: dict[str, dict[str, int]]  # regime -> class -> one-sided steps
+
+    @property
+    def pooled(self) -> dict[str, int]:
+        return {c: sum(self.attribution[r][c] for r in REGIMES) for c in ATTR_CLASSES}
+
+
+@dataclass(frozen=True)
+class Dx3Result:
+    quiet: GroupCI
+    stressed: GroupCI
+    all: GroupCI
 
 
 @dataclass(frozen=True)
@@ -348,6 +437,199 @@ def stop_rule(shares: Sequence[float]) -> tuple[int, bool]:
 
 
 # --------------------------------------------------------------------------------------
+# DX-1, DX-2, DX-3
+# --------------------------------------------------------------------------------------
+
+
+def _load_ref_error(path: Path, steps: int) -> tuple[np.ndarray, np.ndarray]:
+    """(|reference price - fundamental| per step, stressed flag per step) from market.csv."""
+    header = ps.MARKET_HEADER
+    i_step, i_v, i_reg = header.index("step"), header.index("fundamental"), header.index("regime")
+    i_ref = header.index("reference_price")
+    err: list[float] = []
+    stressed: list[bool] = []
+    for n, row in enumerate(_open_rows(path, header), start=1):
+        if _int(row[i_step], path, "step") != n:
+            raise InputError(f"{path}: steps are not 1..N contiguous (line {n + 1})")
+        if row[i_reg] not in REGIMES:
+            raise InputError(f"{path}: unknown regime {row[i_reg]!r}")
+        try:
+            err.append(abs(float(row[i_ref]) - float(row[i_v])))
+        except ValueError:
+            raise InputError(f"{path} line {n + 1}: bad reference price or fundamental") from None
+        stressed.append(row[i_reg] == "stressed")
+    if len(err) != steps:
+        raise InputError(f"{path}: {len(err)} steps, expected {steps}")
+    return np.array(err), np.array(stressed, dtype=bool)
+
+
+def _load_seat_inventory(path: Path, steps: int, agent: int) -> np.ndarray:
+    """One informed seat's inventory at the end of every step; other rows are skipped on the
+    agent column alone."""
+    header = ps.AGENTS_HEADER
+    i_step, i_agent, i_inv = header.index("step"), header.index("agent"), header.index("inventory")
+    wanted = str(agent)
+    inv = np.zeros(steps, dtype=np.int64)
+    seen = np.zeros(steps, dtype=bool)
+    for row in _open_rows(path, header):
+        if row[i_agent] != wanted:
+            continue
+        step = _int(row[i_step], path, "step")
+        if not 1 <= step <= steps or seen[step - 1]:
+            raise InputError(f"{path}: bad or repeated step {step} for account {agent}")
+        inv[step - 1] = _int(row[i_inv], path, "inventory")
+        seen[step - 1] = True
+    if not seen.all():
+        raise InputError(f"{path}: account {agent} is missing {int((~seen).sum())} step rows")
+    return inv
+
+
+def _load_last_takers(path: Path, steps: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Per step, the incoming agent of the last BUY, the last SELL and the last trade of either
+    side (-1: none). Only the step, aggressor and incoming-agent fields are parsed."""
+    header = p3.TRADES_HEADER
+    i_step, i_aggr, i_inc = (header.index(c) for c in ("step", "aggressor", "incoming_agent"))
+    last_buy = np.full(steps, -1, dtype=np.int64)
+    last_sell = np.full(steps, -1, dtype=np.int64)
+    last_any = np.full(steps, -1, dtype=np.int64)
+    for row in _open_rows(path, header):
+        step = _int(row[i_step], path, "step")
+        if not 1 <= step <= steps:
+            raise InputError(f"{path}: trade at step {step} outside 1..{steps}")
+        agent = _int(row[i_inc], path, "incoming agent")
+        if row[i_aggr] == "buy":
+            last_buy[step - 1] = agent
+        elif row[i_aggr] == "sell":
+            last_sell[step - 1] = agent
+        else:
+            raise InputError(f"{path}: unknown aggressor {row[i_aggr]!r}")
+        last_any[step - 1] = agent
+    return last_buy, last_sell, last_any
+
+
+def _window(bounds: tuple[int, int], steps: int) -> slice:
+    lo, hi = bounds
+    if not 1 <= lo <= hi <= steps:
+        raise InputError(f"window {lo}-{hi} is not inside 1..{steps}")
+    return slice(lo - 1, hi)
+
+
+def _group_ci(values: Sequence[float], settings: p3.Settings) -> GroupCI:
+    if not len(values):
+        return GroupCI(0, math.nan, math.nan, math.nan)
+    interval = p3._boot_mean(np.array(values, dtype=float), settings)
+    return GroupCI(len(values), interval.estimate, interval.low, interval.high)
+
+
+def dx1_escalate(never_capped_mean_d: float) -> bool:
+    return bool(never_capped_mean_d >= DX1_ESCALATE)
+
+
+def _anchor_d(seeds: Sequence[SeedCap]) -> list[float]:
+    """d = ln(mean |ref - V| in B / in A) per seed (the ANCHOR definition of phase3_sanity)."""
+    if not seeds:
+        return []
+    d, why = p3._paired_log_ratio([s.err_b for s in seeds], [s.err_a for s in seeds])
+    if d is None:
+        raise InputError(f"DX-1: {why}")
+    return [float(x) for x in d]
+
+
+def analyze_dx1(scan: Scan, settings: p3.Settings = REAL) -> Dx1Result:
+    steps = settings.steps
+    full = _window(settings.window_full, steps)
+    win_a, win_b = _window(settings.window_a, steps), _window(settings.window_b, steps)
+    seeds: list[SeedCap] = []
+    n_on, sum_on, n_off, sum_off = 0, 0.0, 0, 0.0
+    for seed, directory, meta in scan:
+        ids = sorted(_informed_ids(meta))
+        if len(ids) != 1:
+            raise InputError(f"seed {seed}: DX-1 needs exactly one informed seat, found {len(ids)}")
+        seat = next(s for s in p3.seats_of(meta) if s.agent == ids[0])
+        try:
+            cap = int(seat.cfg["inventory_cap"])
+        except (KeyError, TypeError, ValueError):
+            raise InputError(f"seed {seed}: informed seat has no inventory_cap") from None
+        err, _ = _load_ref_error(directory / "market.csv", steps)
+        at_cap = np.abs(_load_seat_inventory(directory / "agents.csv", steps, ids[0])) >= cap
+        seeds.append(
+            SeedCap(
+                seed,
+                bool(at_cap[full].any()),
+                float(at_cap[win_a].mean()),
+                float(at_cap[win_b].mean()),
+                float(err[win_a].mean()),
+                float(err[win_b].mean()),
+            )
+        )
+        on = at_cap[full]
+        n_on += int(on.sum())
+        sum_on += float(err[full][on].sum())
+        n_off += int((~on).sum())
+        sum_off += float(err[full][~on].sum())
+    never = [s for s in seeds if not s.capped]
+    capped = [s for s in seeds if s.capped]
+    return Dx1Result(
+        seeds,
+        _group_ci(_anchor_d(never), settings),
+        _group_ci(_anchor_d(capped), settings),
+        n_on,
+        sum_on,
+        n_off,
+        sum_off,
+    )
+
+
+def analyze_dx2(label: str, scan: Scan, settings: p3.Settings = REAL) -> Dx2Result:
+    """D1 (unchanged) plus the class of the last taker of the emptied side in each one-sided
+    step: noise (account 0), institutional seat, informed seat, other (e.g. a maker), none."""
+    d1 = analyze_batch(label, scan, settings).d1
+    steps = settings.steps
+    full = _window(settings.window_full, steps)
+    counts = {r: {c: 0 for c in ATTR_CLASSES} for r in REGIMES}
+    for _, directory, meta in scan:
+        seats = p3.seats_of(meta)
+        informed_ids = {s.agent for s in seats if s.type == p3.INFORMED_TYPE}
+        inst_ids = {s.agent for s in seats if s.type == p3.INSTITUTIONAL_TYPE}
+        market = _load_market(directory / "market.csv", steps)
+        last_buy, last_sell, last_any = _load_last_takers(directory / "trades.csv", steps)
+        for i in range(full.start, full.stop):
+            ask_m, bid_m = bool(market.ask_missing[i]), bool(market.bid_missing[i])
+            if not (ask_m or bid_m):
+                continue
+            if ask_m and bid_m:
+                agent = int(last_any[i])
+            else:
+                agent = int(last_buy[i] if ask_m else last_sell[i])
+            if agent < 0:
+                cls = "none"
+            elif agent == NOISE_AGENT:
+                cls = "noise"
+            elif agent in inst_ids:
+                cls = "institutional"
+            elif agent in informed_ids:
+                cls = "informed"
+            else:
+                cls = "other"
+            counts["stressed" if market.regime_stressed[i] else "quiet"][cls] += 1
+    return Dx2Result(label, d1, counts)
+
+
+def analyze_dx3(scan: Scan, settings: p3.Settings = REAL) -> Dx3Result:
+    steps = settings.steps
+    full = _window(settings.window_full, steps)
+    values: dict[str, list[float]] = {"quiet": [], "stressed": [], "all": []}
+    for _, directory, _ in scan:
+        err, stressed = _load_ref_error(directory / "market.csv", steps)
+        err, stressed = err[full], stressed[full]
+        values["all"].append(float(err.mean()))
+        for name, mask in (("quiet", ~stressed), ("stressed", stressed)):
+            if mask.any():
+                values[name].append(float(err[mask].mean()))
+    return Dx3Result(*(_group_ci(values[k], settings) for k in ("quiet", "stressed", "all")))
+
+
+# --------------------------------------------------------------------------------------
 # Input validation
 # --------------------------------------------------------------------------------------
 
@@ -355,6 +637,21 @@ def stop_rule(shares: Sequence[float]) -> tuple[int, bool]:
 def input_problems(label: str, scan: Scan, settings: p3.Settings) -> list[str]:
     """Seeds 401-999, one clean commit and config, config F's seat layout."""
     return [f"batch {label}: {p}" for p in p3.explore_input_problems(scan, settings)]
+
+
+def gate_block_problems(label: str, scan: Scan, settings: p3.Settings) -> list[str]:
+    """DX-1 (label "P-on") and DX-3 (label "F"): exactly the attempt block 50,100-50,299, one
+    clean commit and config, and the layout of that config."""
+    block = settings.attempt_seeds if settings.attempt_seeds is not None else p3.ATTEMPT_SEEDS
+    problems = p3.seed_set_problems(label, [s for s, _, _ in scan], block)
+    problems += p3._batch_problems(label, scan, settings, count=len(block))
+    seen: set[str] = set()
+    for _, _, meta in scan:
+        for p in p3.layout_problems(label, meta):
+            if p not in seen:
+                seen.add(p)
+                problems.append(p)
+    return problems
 
 
 # --------------------------------------------------------------------------------------
@@ -435,6 +732,116 @@ def render_markdown(results: Sequence[BatchResult]) -> str:
     return "\n".join(lines)
 
 
+def _ci_cells(g: GroupCI) -> str:
+    return f"{_f(g.estimate)} | [{_f(g.low)}, {_f(g.high)}]"
+
+
+def render_dx1(r: Dx1Result) -> str:
+    lines = ["# DX-1: informed-seat cap and ANCHOR d, P-on batch", ""]
+    lines += [
+        "Steps 1,001-10,000; window A = 1,001-4,000, window B = 7,001-10,000. A seed is capped "
+        "if the informed |inventory| >= inventory_cap at any step 1,001-10,000.",
+        "",
+        "| group | n seeds | mean cap share A | mean cap share B | mean d | 95% CI |",
+        "|---|---|---|---|---|---|",
+    ]
+    for name, group, g in (
+        ("never capped", [s for s in r.seeds if not s.capped], r.never),
+        ("capped", [s for s in r.seeds if s.capped], r.capped),
+        ("all", r.seeds, None),
+    ):
+        a = float(np.mean([s.cap_share_a for s in group])) if group else math.nan
+        b = float(np.mean([s.cap_share_b for s in group])) if group else math.nan
+        tail = _ci_cells(g) if g is not None else "n/a | n/a"
+        lines.append(f"| {name} | {len(group)} | {_f(a)} | {_f(b)} | {tail} |")
+    lines += [
+        "",
+        "Mean |ref - V| (ticks) over steps 1,001-10,000 pooled over seeds.",
+        "",
+        "| informed seat | steps | mean abs(ref - V) |",
+        "|---|---|---|",
+        f"| at the cap | {r.at_cap_steps} | {_f(r.mean_err_at_cap, 2)} |",
+        f"| not at the cap | {r.off_cap_steps} | {_f(r.mean_err_off_cap, 2)} |",
+        "",
+    ]
+    ok = r.never_upper_ok
+    ok_text = "n/a (no never-capped seed)" if ok is None else _yn(ok).lower()
+    lines += [
+        f"Expectation, never-capped CI upper end <= 0.15: {ok_text}",
+        f"ESCALATE: {'YES (never-capped mean d >= 0.4)' if r.escalate else 'no'}",
+        "",
+    ]
+    if len(r.seeds) <= 30:
+        lines += [
+            "| seed | capped | cap share A | cap share B | mean err A | mean err B |",
+            "|---|---|---|---|---|---|",
+        ]
+        for s in r.seeds:
+            lines.append(
+                f"| {s.seed} | {'yes' if s.capped else 'no'} | {_f(s.cap_share_a)} | "
+                f"{_f(s.cap_share_b)} | {_f(s.err_a, 2)} | {_f(s.err_b, 2)} |"
+            )
+        lines.append("")
+    return "\n".join(lines)
+
+
+def render_dx2(results: Sequence[Dx2Result]) -> str:
+    lines = ["# DX-2: one-sided steps and who last took the emptied side", ""]
+    lines += [
+        "Steps 1,001-10,000. For a missing ask the last BUY of the step, for a missing bid the "
+        "last SELL, with both missing the last trade of either side; classified by the incoming "
+        "agent: noise (account 0), institutional seat, informed seat, other (a maker), none (no "
+        "such trade that step).",
+        "",
+        "## D1",
+        "",
+        "| batch | regime | steps | one-sided steps | one-sided rate | informed-take share |",
+        "|---|---|---|---|---|---|",
+    ]
+    for r in results:
+        rows = [(name, r.d1.regimes[name]) for name in REGIMES]
+        rows.append(("all", RegimeStats(r.d1.steps, r.d1.one_sided, r.d1.takes)))
+        for name, s in rows:
+            share = f"{_f(s.take_share)} ({s.takes}/{s.one_sided})"
+            lines.append(
+                f"| {r.label} | {name} | {s.steps} | {s.one_sided} | {_f(s.rate)} | {share} |"
+            )
+    lines += [
+        "",
+        "## Last taker of the emptied side, count (share of one-sided steps)",
+        "",
+        "| batch | regime | one-sided steps | " + " | ".join(ATTR_CLASSES) + " |",
+        "|---|---|---|" + "---|" * len(ATTR_CLASSES),
+    ]
+    for r in results:
+        attr_rows = [(name, r.attribution[name]) for name in REGIMES] + [("all", r.pooled)]
+        for name, counts in attr_rows:
+            total = sum(counts.values())
+            cells = " | ".join(
+                f"{counts[c]} ({_f(counts[c] / total if total else math.nan)})"
+                for c in ATTR_CLASSES
+            )
+            lines.append(f"| {r.label} | {name} | {total} | {cells} |")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_dx3(r: Dx3Result) -> str:
+    lines = ["# DX-3: mean |ref - V| by regime, config F", ""]
+    lines += [
+        "Per seed the mean of |reference price - fundamental| (ticks) over the seed's steps "
+        "1,001-10,000 in the regime, then the mean over seeds; a seed with no step in a regime "
+        "is skipped there (n seeds shows how many were used).",
+        "",
+        "| regime | n seeds | mean | 95% CI |",
+        "|---|---|---|---|",
+    ]
+    for name, g in (("quiet", r.quiet), ("stressed", r.stressed), ("all", r.all)):
+        lines.append(f"| {name} | {g.n} | {_ci_cells(g)} |")
+    lines.append("")
+    return "\n".join(lines)
+
+
 # --------------------------------------------------------------------------------------
 # Command line
 # --------------------------------------------------------------------------------------
@@ -453,18 +860,70 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _dx_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="phase3_diagnostics")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sp1 = sub.add_parser("dx1", help="DX-1 on the attempt P-on batch")
+    sp1.add_argument("--pon", required=True, metavar="DIR")
+    sp2 = sub.add_parser("dx2", help="DX-2 on config-F exploration batches")
+    sp2.add_argument("--batch", action="append", required=True, metavar="LABEL=DIR")
+    sp3 = sub.add_parser("dx3", help="DX-3 on the attempt F batch")
+    sp3.add_argument("--f", required=True, metavar="DIR")
+    for sp in (sp1, sp2, sp3):
+        sp.add_argument("--out", help="also write the result as Markdown to this path")
+    return parser
+
+
+def _split_batches(specs: Sequence[str]) -> list[tuple[str, str]]:
+    batches: list[tuple[str, str]] = []
+    for spec in specs:
+        label, sep, path = spec.partition("=")
+        if not sep or not label or not path:
+            raise InputError(f"--batch {spec!r} is not LABEL=DIR")
+        if any(label == known for known, _ in batches):
+            raise InputError(f"duplicate batch label {label!r}")
+        batches.append((label, path))
+    return batches
+
+
+def _run_dx(args: argparse.Namespace, settings: p3.Settings) -> str:
+    if args.command in ("dx1", "dx3"):
+        label, path = ("P-on", args.pon) if args.command == "dx1" else ("F", args.f)
+        scan = scan_batch(path)
+        problems = gate_block_problems(label, scan, settings)
+        if problems:
+            raise InputError("; ".join(problems))
+        if args.command == "dx1":
+            return render_dx1(analyze_dx1(scan, settings))
+        return render_dx3(analyze_dx3(scan, settings))
+    results = []
+    for label, path in _split_batches(args.batch):
+        scan = scan_batch(path)
+        problems = input_problems(label, scan, settings)
+        if problems:
+            raise InputError("; ".join(problems))
+        results.append(analyze_dx2(label, scan, settings))
+    return render_dx2(results)
+
+
 def main(argv: Sequence[str] | None = None, *, settings: p3.Settings = REAL) -> int:
-    """CLI entry. Exit 0 when the diagnostics ran; 2 on an input error."""
-    args = _parser().parse_args(argv)
+    """CLI entry. Exit 0 when the diagnostics ran; 2 on an input error. ``dx1``, ``dx2`` and
+    ``dx3`` are subcommands; without one, the D1 and D3 diagnostics run as before."""
+    argv_list = list(sys.argv[1:] if argv is None else argv)
+    if argv_list and argv_list[0] in ("dx1", "dx2", "dx3"):
+        dx_args = _dx_parser().parse_args(argv_list)
+        try:
+            dx_text = _run_dx(dx_args, settings)
+        except InputError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        sys.stdout.write(dx_text)
+        if dx_args.out:
+            Path(dx_args.out).write_text(dx_text, encoding="utf-8", newline="\n")
+        return 0
+    args = _parser().parse_args(argv_list)
     try:
-        batches: list[tuple[str, str]] = []
-        for spec in args.batch:
-            label, sep, path = spec.partition("=")
-            if not sep or not label or not path:
-                raise InputError(f"--batch {spec!r} is not LABEL=DIR")
-            if any(label == known for known, _ in batches):
-                raise InputError(f"duplicate batch label {label!r}")
-            batches.append((label, path))
+        batches = _split_batches(args.batch)
         results = []
         for label, path in batches:
             scan = scan_batch(path)
