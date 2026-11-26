@@ -6,9 +6,11 @@
 // Behaviour is specified exactly on InformedTraderConfig (config.hpp): deterministic,
 // no Rng; entry on |s - r| > entry_threshold_ticks with an IOC priced
 // floor(s - entry) (buy) or ceil(s + entry) (sell), so no fill is ever inside the
-// entry threshold; size min(order_qty, room under inventory_cap); unwind toward zero
-// when |s - r| < exit_threshold_ticks. s is oracle.value() and r is
-// view.referencePrice(), both read inside act().
+// entry threshold; size min(order_qty, room under inventory_cap), then, if
+// max_participation < 1, min with floor(p * D) (ADR-008); unwind toward zero when
+// |s - r| < exit_threshold_ticks. s is oracle.value(), r is view.referencePrice() and,
+// only when max_participation < 1, D is the acceptable depth on the opposite side from
+// view.depth(); all are read inside act().
 
 #include "equilibrium/agent.hpp"
 #include "equilibrium/config.hpp"

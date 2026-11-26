@@ -198,7 +198,8 @@ constexpr auto kInformedTraderFields =
                     field("exit_threshold_ticks", &InformedTraderConfig::exit_threshold_ticks),
                     field("inventory_cap", &InformedTraderConfig::inventory_cap),
                     field("order_qty", &InformedTraderConfig::order_qty),
-                    field("lag_steps", &InformedTraderConfig::lag_steps));
+                    field("lag_steps", &InformedTraderConfig::lag_steps),
+                    field("max_participation", &InformedTraderConfig::max_participation));
 static_assert(tableCoversStruct<InformedTraderConfig>(kInformedTraderFields),
               "InformedTraderConfig has a member that is not in kInformedTraderFields (or the "
               "table repeats a key)");

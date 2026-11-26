@@ -27,6 +27,7 @@ SMALL = p3.Settings(
     min_seeds=3,
     n_resamples=200,
     act_mean_fills_min=5.0,
+    attempt_seeds=(50_100, 50_101, 50_102, 50_103),
 )
 FAST = p3.Settings(n_resamples=100)  # real windows, T = 10,000
 
@@ -1158,7 +1159,7 @@ def test_explore_cannot_compute_a_maker_number(monkeypatch, tmp_path, capsys):
     for it in items:
         write_item(d, it)
     _boom_all(monkeypatch)
-    assert p3.main(["explore", "--f", str(d)], settings=SMALL) == 0
+    assert p3.main(["explore", "--f", str(d), "--seeds", "401-403"], settings=SMALL) == 0
     out = capsys.readouterr().out
     for word in ("P1", "P2", "MK2", "MK1", "pnl", "LAG-RATIO"):
         assert word not in out, word
@@ -1227,10 +1228,9 @@ def test_cli_void_attempt_exit_code_1_and_marked(tmp_path, capsys):
 )
 def test_cli_input_errors_exit_2(tmp_path, capsys, problem):
     ids = (50_100, 50_101, 50_102)
+    settings = replace(SMALL, attempt_seeds=ids)
     if problem == "seed_outside_block":
-        ids = (49_999, 50_000, 50_001)
-    elif problem == "dirty":
-        pass
+        ids = (49_999, 50_000, 50_001)  # the block is still 50,100-50,102 for these settings
 
     def tweak(label, data, trades, parents):
         if problem == "dirty" and label == "F":
@@ -1259,7 +1259,7 @@ def test_cli_input_errors_exit_2(tmp_path, capsys, problem):
         meta = json.loads((dirs["M"] / "seed_50109" / "run_meta.json").read_text())
         meta["seed"] = 50_109
         (dirs["M"] / "seed_50109" / "run_meta.json").write_text(json.dumps(meta))
-    code = p3.main(gate_args(dirs), settings=SMALL)
+    code = p3.main(gate_args(dirs), settings=settings)
     err = capsys.readouterr().err
     assert code == 2, err
     assert err.startswith("error:")
@@ -1267,7 +1267,7 @@ def test_cli_input_errors_exit_2(tmp_path, capsys, problem):
 
 def test_cli_input_errors_too_few_seeds_and_missing_dir(tmp_path, capsys):
     dirs = write_world(tmp_path / "w", ids=(50_100, 50_101))
-    assert p3.main(gate_args(dirs), settings=SMALL) == 2  # min_seeds = 3
+    assert p3.main(gate_args(dirs), settings=SMALL) == 2  # the block has 4 seeds
     capsys.readouterr()
     dirs["A"] = tmp_path / "nope"
     assert p3.main(gate_args(dirs), settings=SMALL) == 2
@@ -1275,31 +1275,160 @@ def test_cli_input_errors_too_few_seeds_and_missing_dir(tmp_path, capsys):
 
 def test_cli_real_settings_require_10000_steps(tmp_path, capsys):
     dirs = write_world(tmp_path / "w")
-    assert p3.main(gate_args(dirs)) == 2  # REAL: 10,000 steps, 100 seeds
+    assert p3.main(gate_args(dirs)) == 2  # REAL: 10,000 steps, 200 seeds
     capsys.readouterr()
+
+
+# --- the gate takes exactly one attempt block (ADR-006; thresholds file, revision) ------
+
+
+def test_attempt_blocks_are_the_two_reserved_blocks():
+    assert list(p3.ATTEMPT_SEEDS) == list(range(50_100, 50_300))
+    assert p3.ATTEMPT_BLOCKS["1"] == p3.ATTEMPT_SEEDS
+    assert list(p3.ATTEMPT_BLOCKS["1r"]) == list(range(50_300, 50_500))
+    assert set(p3.ATTEMPT_BLOCKS) == {"1", "1r"}
+    assert p3.MIN_SEEDS == 200
+
+
+@pytest.mark.parametrize(
+    ("seeds", "ok"),
+    [
+        (list(range(50_100, 50_300)), True),
+        (list(range(50_000, 50_100)), False),  # Phase 2's block
+        (list(range(50_100, 50_250)), False),  # a short batch of 150
+        (list(range(50_100, 50_299)), False),  # one short
+        (list(range(50_100, 50_300)) + [50_300], False),  # one extra
+        (list(range(50_101, 50_301)), False),  # shifted by one
+        (list(range(50_300, 50_500)), False),  # the void-rerun block, not asked for
+        ([], False),
+    ],
+)
+def test_seed_set_problems_require_exactly_the_block(seeds, ok):
+    problems = p3.seed_set_problems("A", seeds, p3.ATTEMPT_SEEDS)
+    assert (problems == []) is ok, problems
+    if not ok:
+        assert "50100-50299" in problems[0]
+
+
+def test_seed_set_problems_accept_the_rerun_block_only_when_asked():
+    rerun = p3.ATTEMPT_BLOCKS["1r"]
+    assert p3.seed_set_problems("A", list(rerun), rerun) == []
+    assert p3.seed_set_problems("A", list(p3.ATTEMPT_SEEDS), rerun) != []
+
+
+@pytest.mark.parametrize(("attempt", "block"), [(None, "50100-50299"), ("1r", "50300-50499")])
+def test_cli_gate_names_the_attempt_block(tmp_path, capsys, attempt, block):
+    dirs = write_world(tmp_path / "w")
+    extra = [] if attempt is None else ["--attempt", attempt]
+    assert p3.main([*gate_args(dirs), *extra], settings=p3.REAL) == 2
+    assert block in capsys.readouterr().err
+
+
+def test_cli_gate_rejects_an_unknown_attempt(tmp_path, capsys):
+    dirs = write_world(tmp_path / "w")
+    with pytest.raises(SystemExit):
+        p3.main([*gate_args(dirs), "--attempt", "2"], settings=SMALL)
+    capsys.readouterr()
+
+
+def explore_dir(root: Path, ids, tweak=None, label="F") -> Path:
+    root.mkdir(parents=True)
+    for it in world_items(label, ids=ids, tweak=tweak):
+        write_item(root, it)
+    return root
 
 
 def test_explore_inputs(tmp_path, capsys):
-    ok = tmp_path / "ok"
-    ok.mkdir()
-    for it in world_items("F", ids=(401, 500, 999)):
-        write_item(ok, it)
-    assert p3.main(["explore", "--f", str(ok)], settings=SMALL) == 0
+    ok = explore_dir(tmp_path / "ok", (401, 402, 403))
+    assert p3.main(["explore", "--f", str(ok), "--seeds", "401-403"], settings=SMALL) == 0
     capsys.readouterr()
     # the gate block is not an exploration block, and 400 is already used
     for ids in ((50_100, 50_101, 50_102), (400, 401, 402)):
-        d = tmp_path / f"bad{ids[0]}"
-        d.mkdir()
-        for it in world_items("F", ids=ids):
-            write_item(d, it)
-        assert p3.main(["explore", "--f", str(d)], settings=SMALL) == 2
+        d = explore_dir(tmp_path / f"bad{ids[0]}", ids)
+        spec = f"{ids[0]}-{ids[-1]}"
+        assert p3.main(["explore", "--f", str(d), "--seeds", spec], settings=SMALL) == 2
         capsys.readouterr()
     # the explore seat layout is F's
-    d = tmp_path / "m"
-    d.mkdir()
-    for it in world_items("M", ids=(401, 402, 403)):
-        write_item(d, it)
-    assert p3.main(["explore", "--f", str(d)], settings=SMALL) == 2
+    d = explore_dir(tmp_path / "m", (401, 402, 403), label="M")
+    assert p3.main(["explore", "--f", str(d), "--seeds", "401-403"], settings=SMALL) == 2
+
+
+def test_explore_requires_seeds_and_the_batch_must_equal_them(tmp_path, capsys):
+    d = explore_dir(tmp_path / "F", (401, 402, 403))
+    with pytest.raises(SystemExit):
+        p3.main(["explore", "--f", str(d)], settings=SMALL)  # --seeds is required
+    capsys.readouterr()
+    for spec in ("401-402", "402-403", "401-404", "400-403", "401-1000", "403-401", "401", "a-b"):
+        assert p3.main(["explore", "--f", str(d), "--seeds", spec], settings=SMALL) == 2, spec
+        capsys.readouterr()
+    assert p3.main(["explore", "--f", str(d), "--seeds", "401-403"], settings=SMALL) == 0
+    capsys.readouterr()
+    # a gap inside the range is a different seed set
+    gap = explore_dir(tmp_path / "gap", (401, 403, 404))
+    assert p3.main(["explore", "--f", str(gap), "--seeds", "401-404"], settings=SMALL) == 2
+    capsys.readouterr()
+
+
+def test_explore_seed_bounds_are_401_to_999(tmp_path, capsys):
+    top = explore_dir(tmp_path / "top", (997, 998, 999))
+    assert p3.main(["explore", "--f", str(top), "--seeds", "997-999"], settings=SMALL) == 0
+    capsys.readouterr()
+    over = explore_dir(tmp_path / "over", (998, 999, 1000))
+    assert p3.main(["explore", "--f", str(over), "--seeds", "998-1000"], settings=SMALL) == 2
+    capsys.readouterr()
+
+
+def test_f_informed_seats_share_everything_but_lag():
+    def meta_with(tweak):
+        item = world_items("F", ids=(401,))[0]
+        tweak(item[0].meta["config"]["seats"])
+        return item[0].meta
+
+    assert p3.layout_problems("F", meta_with(lambda seats: None)) == []
+    for key, value in (
+        ("max_participation", 0.5),
+        ("inventory_cap", 7),
+        ("order_qty", 5),
+        ("entry_threshold_ticks", 4.0),
+        ("exit_threshold_ticks", 0.5),
+    ):
+        problems = p3.layout_problems(
+            "F", meta_with(lambda seats, k=key, v=value: seats[3].__setitem__(k, v))
+        )
+        assert any("informed seats" in p for p in problems), (key, problems)
+
+    # the same value on all three seats is fine, and so is a different lag only
+    def all_three(seats):
+        for seat in seats[1:4]:
+            seat["max_participation"] = 0.5
+
+    assert p3.layout_problems("F", meta_with(all_three)) == []
+
+
+def test_config_consistency_rejects_a_differing_max_participation():
+    first = {
+        label: world_items(label, ids=(50_100,))[0][0].meta
+        for label in ("A", "P-on", "P-off", "F", "M")
+    }
+    assert p3._config_consistency(first) == []
+    for label in ("A", "P-on", "P-off", "F"):
+        seats = first[label]["config"]["seats"]
+        informed_seats = [s for s in seats if s["type"] == "informed_trader"]
+        for seat in informed_seats:
+            seat["max_participation"] = 0.5
+        assert p3._config_consistency(first) != [], label
+        for seat in informed_seats:
+            del seat["max_participation"]
+        assert p3._config_consistency(first) == []
+    # all configs sharing one value is consistent
+    for label in ("A", "P-on", "P-off", "F"):
+        for seat in first[label]["config"]["seats"]:
+            if seat["type"] == "informed_trader":
+                seat["max_participation"] = 0.5
+    assert p3._config_consistency(first) == []
+    # one seat of F differing from the others is also caught
+    first["F"]["config"]["seats"][2]["max_participation"] = 0.25
+    assert p3._config_consistency(first) != []
 
 
 def test_explore_accepts_a_modified_informed_parameter_set(tmp_path, capsys):
@@ -1313,7 +1442,7 @@ def test_explore_accepts_a_modified_informed_parameter_set(tmp_path, capsys):
     d.mkdir()
     for it in world_items("F", ids=(401, 402, 403), tweak=tweak):
         write_item(d, it)
-    assert p3.main(["explore", "--f", str(d)], settings=SMALL) == 0
+    assert p3.main(["explore", "--f", str(d), "--seeds", "401-403"], settings=SMALL) == 0
     capsys.readouterr()
 
 
@@ -1323,7 +1452,10 @@ def test_explore_reports_target_text(tmp_path, capsys):
     for it in world_items("F", ids=(401, 402, 403)):
         write_item(d, it)
     out = tmp_path / "e.md"
-    assert p3.main(["explore", "--f", str(d), "--out", str(out)], settings=SMALL) == 0
+    assert (
+        p3.main(["explore", "--f", str(d), "--seeds", "401-403", "--out", str(out)], settings=SMALL)
+        == 0
+    )
     text = capsys.readouterr().out
     assert "TARGET:" in text
     assert out.read_text().startswith("# Phase 3 exploration")

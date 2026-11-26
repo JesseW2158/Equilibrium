@@ -90,6 +90,8 @@ struct SeatChecker {
                    kMaxOrderQty);
         ok.third_ok =
             checkRange(errors, (path + ".lag_steps").c_str(), s.lag_steps, 0, kMaxLagSteps);
+        checkRange(errors, (path + ".max_participation").c_str(), s.max_participation, 0.0, false,
+                   1.0, true);
         return ok;
     }
 

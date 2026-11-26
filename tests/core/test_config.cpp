@@ -597,6 +597,24 @@ TEST_CASE("informed seat: integer fields, bounds are inclusive", "[config]") {
     }
 }
 
+TEST_CASE("informed seat: max_participation is in (0, 1], NaN and infinity rejected",
+          "[config]") {
+    for (const double v : {above(0.0), 0.25, 0.5, below(1.0), 1.0}) {
+        INFO("value " << v);
+        Config c = traderConfig();
+        informedAt(c, 1).max_participation = v;
+        CHECK(validate(c).empty());
+    }
+    for (const double v : {0.0, below(0.0), -0.5, above(1.0), 2.0, kNaN, kInf, -kInf}) {
+        INFO("value " << v);
+        Config c = traderConfig();
+        informedAt(c, 1).max_participation = v;
+        const auto errors = validate(c);
+        REQUIRE(errors.size() == 1);
+        CHECK(errors[0].field == "seats[1].max_participation");
+    }
+}
+
 TEST_CASE("informed seat: exit must be below entry, reported at exit_threshold_ticks",
           "[config]") {
     Config c = traderConfig();

@@ -73,8 +73,10 @@ inline constexpr std::int64_t kMaxLagSteps = 10'000;
 //   r - s > entry:  sell with an IOC limit at ceil(s + entry).
 // (So no fill is ever at a price inside the entry threshold.) Size is
 // min(order_qty, room under the cap): a buy has room cap - q, a sell cap + q, for
-// inventory q, so inventory never leaves [-cap, cap]; no room means no order.
-//   |s - r| < exit and q != 0: unwind, an IOC toward zero of size min(order_qty, |q|),
+// inventory q, so inventory never leaves [-cap, cap]; no room means no order; then, if
+// max_participation < 1, min with floor(p * D) (ADR-008).
+//   |s - r| < exit and q != 0: unwind, an IOC toward zero of size min(order_qty, |q|)
+//   (then, if max_participation < 1, min with floor(p * D), ADR-008),
 //   a sell (q > 0) at ceil(s - exit) or a buy (q < 0) at floor(s + exit): it never
 //   sells below ceil(s - exit) nor buys above floor(s + exit).
 // Otherwise (exit <= |s - r| <= entry) it does nothing. Entry and unwind never both
@@ -83,6 +85,15 @@ inline constexpr std::int64_t kMaxLagSteps = 10'000;
 // before it is cast to Price (a huge or non-finite value never reaches the cast).
 // The "inside the threshold" bound is non-strict: a buy may be priced exactly at
 // s - entry (when s - entry is an integer), never above it.
+// Participation limit (ADR-008), p = max_participation. At p = 1 the trader never reads
+// depth and every order is exactly as above. At p < 1 every IOC (entry or unwind) has
+// size min(q, floor(p * D)), where q is the size above and D is the total resting
+// quantity on the opposite side at prices the IOC accepts (asks <= its limit for a buy,
+// bids >= its limit for a sell), read from BookView::depth in act(); a size below 1
+// means no order. p changes only the size, never the side or the limit price. Since
+// floor(p * D) < D, such an IOC fills in full and leaves at least one share on the
+// side it hits. floor(p * D) is computed in double; a p that is not a binary fraction
+// (e.g. 0.29) can floor one share low.
 // Its IOC orders fill or vanish in the step they are sent, so inventory tracked
 // through onFill is exact at every act().
 struct InformedTraderConfig {
@@ -94,6 +105,7 @@ struct InformedTraderConfig {
                                          // current V_t, k sees V_max(0, t-k). Used by the
                                          // engine to build this seat's FundamentalOracle;
                                          // the trader itself never reads it.
+    double max_participation = 1.0;      // (0, 1]; 1 = no limit (ADR-008, above)
 
     bool operator==(const InformedTraderConfig&) const = default;
 };

@@ -13,8 +13,12 @@ only ``agent`` and ``type``.
 
 Two entry points:
 
-* ``gate``: the full evaluation of configs A, P-on, P-off, F and M on one reserved block.
-* ``explore``: config F only, on seeds 401-999. It computes only the exploration target items,
+* ``gate``: the full evaluation of configs A, P-on, P-off, F and M on one reserved block of 200
+  seeds: exactly 50,100-50,299 (attempt 1, the default) or exactly 50,300-50,499 (``--attempt 1r``,
+  the rerun of a void attempt 1). Any other seed set, Phase 2's 50,000-50,099 or a short batch
+  included, is an input error.
+* ``explore``: config F only, on seeds 401-999; ``--seeds LO-HI`` is required and the batch must
+  hold exactly those seeds. It computes only the exploration target items,
   CONS, MK4, CAP, INF-PX and PAR. It reaches no maker number, P1, P2 or any statistic of A,
   P-on or P-off (a test enforces this): every maker-level function is a separate function that
   ``explore`` never calls.
@@ -56,8 +60,11 @@ STEPS = 10_000
 WINDOW_A = ps.WINDOW_A  # (1,001, 4,000), the Phase 2 windows A and B
 WINDOW_B = ps.WINDOW_B  # (7,001, 10,000)
 WINDOW_FULL = ps.WINDOW_FULL  # burn-in (steps 1 to 1,000) excluded
-MIN_SEEDS = 100
-GATE_SEED_BLOCK = (50_000, 50_999)  # the reserved range; an attempt uses a block inside it
+# The gate takes exactly one of these seed blocks (thresholds file, "Seeds and attempts").
+ATTEMPT_SEEDS = range(50_100, 50_300)  # attempt 1, n = 200
+VOID_RERUN_SEEDS = range(50_300, 50_500)  # the rerun of a void attempt 1, n = 200
+ATTEMPT_BLOCKS = {"1": ATTEMPT_SEEDS, "1r": VOID_RERUN_SEEDS}
+MIN_SEEDS = len(ATTEMPT_SEEDS)
 EXPLORE_SEED_RANGE = (401, 999)
 ANCHOR_MAX = 0.15  # ANCHOR-F: upper end of the CI of mean d must be <= +0.15
 EH_REL_TOL = 1e-6  # E + H = pnl_fund_T to this fraction of max(1, |pnl_fund_T|)
@@ -127,6 +134,8 @@ class Settings:
     window_b: tuple[int, int] = WINDOW_B
     window_full: tuple[int, int] = WINDOW_FULL
     min_seeds: int = MIN_SEEDS
+    # Unit tests only: the exact seed set of a gate batch, in place of --attempt's block.
+    attempt_seeds: tuple[int, ...] | None = None
     n_resamples: int = BOOTSTRAP_RESAMPLES
     act_mean_fills_min: float = ps.ACT_MEAN_FILLS_MIN
     explore_min_fills: float = EXPLORE_MIN_FILLS
@@ -494,7 +503,7 @@ _THIN_COLUMNS = {
 
 def _thin(data: SeedData, label: str) -> SeedData | None:
     """The part of a seed the reused Phase 2 checks need (config F: market only; M: also the
-    accounts), so 100 seeds fit in memory."""
+    accounts), so 200 seeds fit in memory."""
     columns = _THIN_COLUMNS.get(label)
     if columns is None:
         return None
@@ -1646,6 +1655,15 @@ def layout_problems(label: str, meta: dict[str, Any], *, explore: bool = False) 
                 problems.append(f"{where}: entry_threshold_ticks {entry:g} never triggers")
     except InputError as exc:
         problems.append(f"{where}: {exc}")
+    if label == "F":
+        cores = {
+            repr(sorted(_informed_core(s, drop_entry=False).items()))
+            for s in _of_type(seats, INFORMED_TYPE)
+        }
+        if len(cores) > 1:
+            problems.append(
+                f"{where}: the informed seats differ in a parameter other than lag_steps"
+            )
     if label == "A" and noise != 0.0:
         problems.append(f"{where}: A must have noise arrival_rate 0, found {noise:g}")
     if label != "A" and not noise > 0.0:
@@ -1708,15 +1726,28 @@ def _batch_problems(label: str, scan: Scan, settings: Settings, *, count: int) -
     return problems
 
 
-def _range_problem(scans: dict[str, Scan], bounds: tuple[int, int], what: str) -> list[str]:
-    low, high = bounds
-    outside = sorted({s for scan in scans.values() for s, _, _ in scan if not low <= s <= high})
-    return [f"{what} seeds must be in {low}-{high}; found {outside[:5]}"] if outside else []
+def seed_set_problems(label: str, seeds: Sequence[int], block: Sequence[int]) -> list[str]:
+    """The batch's seed set must equal ``block`` exactly: no missing, extra or repeated seed."""
+    want = sorted(block)
+    got = sorted(seeds)
+    if got == want:
+        return []
+    missing = sorted(set(want) - set(got))
+    extra = sorted(set(got) - set(want))
+    return [
+        f"config {label}: seeds must be exactly {want[0]}-{want[-1]} ({len(want)} seeds); "
+        f"found {len(got)}, missing {len(missing)} {missing[:3]}, extra {len(extra)} {extra[:3]}"
+    ]
 
 
-def gate_input_problems(scans: dict[str, Scan], settings: Settings) -> list[str]:
-    problems = _range_problem(scans, GATE_SEED_BLOCK, "gate")
+def gate_input_problems(
+    scans: dict[str, Scan], settings: Settings, block: Sequence[int] = ATTEMPT_SEEDS
+) -> list[str]:
+    if settings.attempt_seeds is not None:
+        block = settings.attempt_seeds
+    problems: list[str] = []
     for label in LABELS:
+        problems += seed_set_problems(label, [s for s, _, _ in scans[label]], block)
         problems += _batch_problems(label, scans[label], settings, count=settings.min_seeds)
         seen: set[str] = set()
         for _, _, meta in scans[label]:
@@ -1736,8 +1767,23 @@ def gate_input_problems(scans: dict[str, Scan], settings: Settings) -> list[str]
     return problems
 
 
-def explore_input_problems(scan: Scan, settings: Settings) -> list[str]:
-    problems = _range_problem({"F": scan}, EXPLORE_SEED_RANGE, "exploration")
+def explore_input_problems(
+    scan: Scan, settings: Settings, seeds: tuple[int, int] | None = None
+) -> list[str]:
+    """Exploration input. With ``seeds`` = (LO, HI) the batch must hold exactly those seeds, and
+    they must lie within 401-999; without it (the diagnostics module's batches) every seed must
+    lie within 401-999."""
+    lo, hi = EXPLORE_SEED_RANGE
+    if seeds is None:
+        outside = sorted({s for s, _, _ in scan if not lo <= s <= hi})
+        problems = (
+            [f"exploration seeds must be in {lo}-{hi}; found {outside[:5]}"] if outside else []
+        )
+    else:
+        low, high = seeds
+        if not lo <= low <= high <= hi:
+            return [f"--seeds {low}-{high} must lie within {lo}-{hi}, low <= high"]
+        problems = seed_set_problems("F", [s for s, _, _ in scan], range(low, high + 1))
     problems += _batch_problems("F", scan, settings, count=2)
     seen: set[str] = set()
     for _, _, meta in scan:
@@ -1778,11 +1824,28 @@ def _parser() -> argparse.ArgumentParser:
         ("m", "config M (regression)"),
     ):
         gate.add_argument(f"--{name}", required=True, help=f"batch directory of {text}")
+    gate.add_argument(
+        "--attempt",
+        choices=sorted(ATTEMPT_BLOCKS),
+        default="1",
+        help="seed block: 1 = 50,100-50,299 (default), 1r = 50,300-50,499 (void-attempt rerun)",
+    )
     gate.add_argument("--out", help="also write the result as Markdown to this path")
     explore = sub.add_parser("explore", help="config F only; seeds 401-999; target items only")
     explore.add_argument("--f", required=True, help="batch directory of config F")
+    explore.add_argument(
+        "--seeds", required=True, help="LO-HI: the exact seed set of the batch, within 401-999"
+    )
     explore.add_argument("--out", help="also write the result as Markdown to this path")
     return parser
+
+
+def _parse_seeds(text: str) -> tuple[int, int]:
+    try:
+        low_text, high_text = text.split("-")
+        return int(low_text), int(high_text)
+    except ValueError:
+        raise InputError(f"--seeds must look like 401-500, got {text!r}") from None
 
 
 def main(argv: Sequence[str] | None = None, *, settings: Settings = REAL) -> int:
@@ -1796,7 +1859,7 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings = REAL) -> int
         if args.command == "gate":
             dirs = {"A": args.a, "P-on": args.pon, "P-off": args.poff, "F": args.f, "M": args.m}
             scans = {label: lh._scan(path) for label, path in dirs.items()}
-            problems = gate_input_problems(scans, settings)
+            problems = gate_input_problems(scans, settings, ATTEMPT_BLOCKS[args.attempt])
             if problems:
                 raise InputError("; ".join(problems))
             cfgs = {
@@ -1806,7 +1869,7 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings = REAL) -> int
             report = evaluate_gate(cfgs, settings)
         else:
             scan = lh._scan(args.f)
-            problems = explore_input_problems(scan, settings)
+            problems = explore_input_problems(scan, settings, _parse_seeds(args.seeds))
             if problems:
                 raise InputError("; ".join(problems))
             report = evaluate_explore(

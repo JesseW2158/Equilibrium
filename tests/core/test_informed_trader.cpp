@@ -448,3 +448,179 @@ TEST_CASE("InformedTrader: the lagged variant sees V at exactly max(0, t - lag)"
         }
     }
 }
+
+// ---- Participation limit (ADR-008) -------------------------------------------------
+
+namespace {
+
+InformedTraderConfig limited(double p, std::int64_t qty = 20, std::int64_t cap = 100) {
+    InformedTraderConfig c = config(3.0, 1.0, cap, qty, 0);
+    c.max_participation = p;
+    return c;
+}
+
+struct Rest {
+    Side side;
+    Price price;
+    Qty qty;
+};
+
+// A book made of the given resting orders (two orders at one price share a level).
+struct DepthBook {
+    explicit DepthBook(const std::vector<Rest>& orders) : book(kOpening) {
+        for (const Rest& o : orders) {
+            const auto result = book.submit(NewOrder{OrderId{next_id++}, kRival, o.side,
+                                                     OrderType::Limit, o.price, o.qty});
+            REQUIRE(result.status == SubmitStatus::Accepted);
+            REQUIRE(result.trades.empty());
+        }
+    }
+    OrderBook book;
+    std::uint64_t next_id = 1;
+};
+
+}  // namespace
+
+TEST_CASE("InformedTrader: p = 1 reads no depth, an empty opposite side still gets the IOC",
+          "[informed_trader][participation]") {
+    // No orders and opening price 9990: r = 9990, s - r = 10 > 3, buy at 9997.
+    Fixture f(limited(1.0));
+    const OrderBook empty(9'990);
+    const AgentAction action = actOn(f.trader, empty);
+    REQUIRE(action.orders.size() == 1);
+    CHECK(action.orders[0] == ioc(Side::Buy, 9'997, 20));
+
+    // Room under the cap still applies: inventory 95, cap 100 -> 5.
+    Fixture g(limited(1.0));
+    giveInventory(g.trader, 95);
+    const AgentAction capped = actOn(g.trader, empty);
+    REQUIRE(capped.orders.size() == 1);
+    CHECK(capped.orders[0] == ioc(Side::Buy, 9'997, 5));
+
+    // The default is 1.0.
+    CHECK(InformedTraderConfig{}.max_participation == 1.0);
+}
+
+TEST_CASE("InformedTrader: p = 1 with less depth than the order still sends the full size",
+          "[informed_trader][participation]") {
+    Fixture f(limited(1.0));
+    const DepthBook book({{Side::Buy, 9'996, 1}, {Side::Sell, 9'997, 3}});  // r = 9996.5, D = 3
+    const AgentAction action = actOn(f.trader, book.book);
+    REQUIRE(action.orders.size() == 1);
+    CHECK(action.orders[0] == ioc(Side::Buy, 9'997, 20));
+}
+
+TEST_CASE("InformedTrader: p = 0.5 entry buy sizes floor(p * D) over acceptable asks only",
+          "[informed_trader][participation]") {
+    // Limit 9997. Acceptable asks: 9997 (6 + 4); 9998 and 9999 are beyond the limit.
+    const DepthBook book({{Side::Buy, 9'996, 1},
+                          {Side::Sell, 9'997, 6},
+                          {Side::Sell, 9'997, 4},
+                          {Side::Sell, 9'998, 100},
+                          {Side::Sell, 9'999, 50}});
+    Fixture f(limited(0.5));
+    const AgentAction action = actOn(f.trader, book.book);
+    REQUIRE(action.orders.size() == 1);
+    CHECK(action.orders[0] == ioc(Side::Buy, 9'997, 5));  // floor(0.5 * 10), not of 160
+
+    // order_qty smaller than floor(p * D) wins.
+    Fixture g(limited(0.5, 4));
+    const AgentAction small = actOn(g.trader, book.book);
+    REQUIRE(small.orders.size() == 1);
+    CHECK(small.orders[0] == ioc(Side::Buy, 9'997, 4));
+
+    // p = 0.25: floor(2.5) = 2.
+    Fixture h(limited(0.25));
+    const AgentAction quarter = actOn(h.trader, book.book);
+    REQUIRE(quarter.orders.size() == 1);
+    CHECK(quarter.orders[0] == ioc(Side::Buy, 9'997, 2));
+
+    // Acceptable depth spread over two levels is summed (limit 9997, bid 9995).
+    const DepthBook two_levels({{Side::Buy, 9'995, 1},
+                                {Side::Sell, 9'996, 3},
+                                {Side::Sell, 9'997, 9},
+                                {Side::Sell, 9'998, 40}});  // r = 9995.5
+    Fixture k(limited(0.5));
+    const AgentAction two = actOn(k.trader, two_levels.book);
+    REQUIRE(two.orders.size() == 1);
+    CHECK(two.orders[0] == ioc(Side::Buy, 9'997, 6));  // D = 12
+}
+
+TEST_CASE("InformedTrader: p = 0.5 entry sell sizes floor(p * D) over acceptable bids only",
+          "[informed_trader][participation]") {
+    // Limit ceil(10003) = 10003. Acceptable bids: 10003 (7 + 5); 10002 is below the limit.
+    const DepthBook book({{Side::Buy, 10'003, 7},
+                          {Side::Buy, 10'003, 5},
+                          {Side::Buy, 10'002, 80},
+                          {Side::Sell, 10'004, 1}});  // r = 10003.5
+    Fixture f(limited(0.5));
+    const AgentAction action = actOn(f.trader, book.book);
+    REQUIRE(action.orders.size() == 1);
+    CHECK(action.orders[0] == ioc(Side::Sell, 10'003, 6));  // floor(0.5 * 12)
+}
+
+TEST_CASE("InformedTrader: p = 0.5 unwinds are limited too, long and short",
+          "[informed_trader][participation]") {
+    // Long 50, |s - r| = 0.5 < 1: sell limit ceil(s - 1) = 9999. Acceptable bids >= 9999.
+    const DepthBook bids({{Side::Buy, 10'000, 9},
+                          {Side::Buy, 9'999, 5},
+                          {Side::Buy, 9'998, 100},
+                          {Side::Sell, 10'001, 1}});  // r = 10000.5
+    Fixture f(limited(0.5));
+    giveInventory(f.trader, 50);
+    const AgentAction sell = actOn(f.trader, bids.book);
+    REQUIRE(sell.orders.size() == 1);
+    CHECK(sell.orders[0] == ioc(Side::Sell, 9'999, 7));  // D = 14
+
+    // |inventory| below floor(p * D): the position caps the size first.
+    Fixture f2(limited(0.5));
+    giveInventory(f2.trader, 3);
+    const AgentAction capped = actOn(f2.trader, bids.book);
+    REQUIRE(capped.orders.size() == 1);
+    CHECK(capped.orders[0] == ioc(Side::Sell, 9'999, 3));
+
+    // Short 50: buy limit floor(s + 1) = 10001. Acceptable asks <= 10001.
+    const DepthBook asks({{Side::Buy, 9'999, 1},
+                          {Side::Sell, 10'000, 3},
+                          {Side::Sell, 10'001, 4},
+                          {Side::Sell, 10'002, 100}});  // r = 9999.5
+    Fixture g(limited(0.5));
+    giveInventory(g.trader, -50);
+    const AgentAction buy = actOn(g.trader, asks.book);
+    REQUIRE(buy.orders.size() == 1);
+    CHECK(buy.orders[0] == ioc(Side::Buy, 10'001, 3));  // floor(0.5 * 7)
+}
+
+TEST_CASE("InformedTrader: a size that floors to zero sends nothing",
+          "[informed_trader][participation]") {
+    const DepthBook thin({{Side::Buy, 9'996, 1}, {Side::Sell, 9'997, 1}, {Side::Sell, 9'998, 99}});
+    Fixture f(limited(0.5));  // D = 1, floor(0.5) = 0
+    CHECK(actOn(f.trader, thin.book).orders.empty());
+
+    // No acceptable depth at all (the only ask is beyond the limit).
+    const DepthBook far({{Side::Buy, 9'996, 1}, {Side::Sell, 9'999, 50}});
+    Fixture g(limited(0.5));
+    CHECK(actOn(g.trader, far.book).orders.empty());
+
+    // An empty opposite side.
+    const OrderBook empty(9'990);
+    Fixture h(limited(0.5));
+    CHECK(actOn(h.trader, empty).orders.empty());
+}
+
+TEST_CASE("InformedTrader: with p < 1 the order never takes the whole acceptable depth",
+          "[informed_trader][participation]") {
+    for (const double p : {0.9, 0.5, 0.25, 0.125}) {
+        for (Qty d = 1; d <= 40; ++d) {
+            const DepthBook book({{Side::Buy, 9'996, 1}, {Side::Sell, 9'997, d}});
+            Fixture f(limited(p, 1'000, 1'000'000));
+            const AgentAction action = actOn(f.trader, book.book);
+            if (action.orders.empty()) {
+                continue;
+            }
+            REQUIRE(action.orders[0].qty ==
+                    static_cast<Qty>(std::floor(p * static_cast<double>(d))));
+            REQUIRE(action.orders[0].qty < d);
+        }
+    }
+}

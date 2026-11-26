@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
+#include <limits>
 
 #include "equilibrium/agent.hpp"
 #include "equilibrium/config.hpp"
@@ -76,7 +78,26 @@ AgentAction InformedTrader::act(const BookView& view) {
         return action;
     }
 
-    const Qty qty = std::min(config_.order_qty, room);
+    Qty qty = std::min(config_.order_qty, room);
+    if (config_.max_participation < 1.0) {
+        // ADR-008: at most floor(p * D), D = resting quantity on the opposite side at
+        // prices this IOC accepts. Read best-first; once p * D >= qty the cap cannot bind.
+        const double p = config_.max_participation;
+        const auto wanted = static_cast<double>(qty);
+        Qty depth = 0;
+        for (const LevelSummary& level :
+             view.depth(opposite(side), std::numeric_limits<std::size_t>::max())) {
+            const bool acceptable = side == Side::Buy ? level.price <= price : level.price >= price;
+            if (!acceptable) {
+                break;
+            }
+            depth += level.qty;
+            if (p * static_cast<double>(depth) >= wanted) {
+                break;
+            }
+        }
+        qty = std::min(qty, static_cast<Qty>(std::floor(p * static_cast<double>(depth))));
+    }
     if (qty < kMinOrderQty) {
         return action;  // no room: no order
     }

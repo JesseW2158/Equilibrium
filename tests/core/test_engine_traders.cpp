@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <memory>
 #include <utility>
@@ -180,6 +181,96 @@ TEST_CASE("engine: informed + institutional + maker + noise conserve and stay cl
             CHECK(record.end_step == step.step);
         }
     }
+}
+
+namespace {
+
+// Wraps a real informed trader and records, per order it sends, the size, the acceptable
+// depth D it was sized against (read here from the same public view) and the quantity
+// filled for it (onFill calls after that act, before the next one).
+class ParticipationProbe final : public Agent {
+public:
+    struct Sent {
+        equilibrium::Qty qty = 0;
+        equilibrium::Qty depth = 0;
+        equilibrium::Qty filled = 0;
+    };
+
+    explicit ParticipationProbe(std::unique_ptr<Agent> inner) : inner_(std::move(inner)) {}
+
+    AgentAction act(const BookView& view) override {
+        AgentAction action = inner_->act(view);
+        for (const equilibrium::OrderRequest& order : action.orders) {
+            Sent sent;
+            sent.qty = order.qty;
+            for (const equilibrium::LevelSummary& level :
+                 view.depth(equilibrium::opposite(order.side),
+                            std::numeric_limits<std::size_t>::max())) {
+                const bool acceptable =
+                    order.side == Side::Buy ? level.price <= order.price : level.price >= order.price;
+                if (!acceptable) {
+                    break;
+                }
+                sent.depth += level.qty;
+            }
+            sent_.push_back(sent);
+        }
+        return action;
+    }
+    void onFill(const Fill& fill) override {
+        inner_->onFill(fill);
+        if (!sent_.empty()) {
+            sent_.back().filled += fill.qty;
+        }
+    }
+
+    [[nodiscard]] const std::vector<Sent>& sent() const { return sent_; }
+
+private:
+    std::unique_ptr<Agent> inner_;
+    std::vector<Sent> sent_;
+};
+
+}  // namespace
+
+TEST_CASE("engine: with max_participation < 1 every informed IOC fills in full and leaves depth",
+          "[engine][traders][participation]") {
+    constexpr std::int64_t kSteps = 3000;
+    Config config = et::makeConfig(75, kSteps);
+    et::addFixedMaker(config, 2, 10);  // AgentId 1
+    for (const std::int64_t lag : {0, 3, 6}) {
+        InformedTraderConfig seat = informed(1.5, 0.5, 150, 20, lag);
+        seat.max_participation = 0.5;
+        et::addInformed(config, seat);  // AgentIds 2, 3, 4
+    }
+    REQUIRE(equilibrium::validate(config).empty());
+
+    std::vector<ParticipationProbe*> probes;
+    const equilibrium::SeatFactory factory = [&](const equilibrium::MarketGenerator& market) {
+        std::vector<Seat> seats = equilibrium::makeSeats(config, market);
+        for (std::size_t i = 1; i < seats.size(); ++i) {
+            auto probe = std::make_unique<ParticipationProbe>(std::move(seats[i].agent));
+            probes.push_back(probe.get());
+            seats[i].agent = std::move(probe);
+        }
+        return seats;
+    };
+    SimulationEngine engine(config, factory);
+    REQUIRE(engine.run(kSteps) == EngineStatus::Running);
+    CHECK(engine.invariantViolation().empty());
+    CHECK(engine.stats().rejected_orders == 0);
+
+    REQUIRE(probes.size() == 3);
+    std::size_t orders = 0;
+    for (const ParticipationProbe* probe : probes) {
+        for (const ParticipationProbe::Sent& sent : probe->sent()) {
+            ++orders;
+            REQUIRE(sent.qty >= 1);
+            REQUIRE(sent.qty < sent.depth);        // at least one share is left
+            REQUIRE(sent.filled == sent.qty);      // the IOC filled in full
+        }
+    }
+    CHECK(orders > 100);  // not vacuous
 }
 
 TEST_CASE("engine: a run with informed and institutional seats is deterministic",

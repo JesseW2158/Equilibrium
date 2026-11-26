@@ -662,7 +662,7 @@ TEST_CASE("toJson always writes seats, after noise", "[config_json]") {
 TEST_CASE("seats: an informed_trader parses, every key", "[config_json]") {
     const auto r = parseConfig(R"({"seats": [{"type": "informed_trader",
         "entry_threshold_ticks": 4.5, "exit_threshold_ticks": 1.25, "inventory_cap": 321,
-        "order_qty": 17, "lag_steps": 9}]})");
+        "order_qty": 17, "lag_steps": 9, "max_participation": 0.375}]})");
     CHECK(r.errors.empty());
     REQUIRE(r.config.has_value());
     REQUIRE(r.config->seats.size() == 1);
@@ -673,6 +673,32 @@ TEST_CASE("seats: an informed_trader parses, every key", "[config_json]") {
     CHECK(seat->inventory_cap == 321);
     CHECK(seat->order_qty == 17);
     CHECK(seat->lag_steps == 9);
+    CHECK(seat->max_participation == 0.375);
+}
+
+TEST_CASE("seats: an informed_trader without max_participation reads 1.0, and toJson writes it",
+          "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [{"type": "informed_trader", "order_qty": 5}]})");
+    CHECK(r.errors.empty());
+    REQUIRE(r.config.has_value());
+    const auto* seat = std::get_if<equilibrium::InformedTraderConfig>(&r.config->seats.at(0));
+    REQUIRE(seat != nullptr);
+    CHECK(seat->max_participation == 1.0);
+    const std::string text = toJson(*r.config);
+    CHECK(text.find("\"max_participation\": 1.0") != std::string::npos);
+    CHECK(text.find("\"lag_steps\": 0,") != std::string::npos);  // max_participation follows it
+}
+
+TEST_CASE("seats: max_participation of the wrong type, and out of range, are reported",
+          "[config_json]") {
+    const auto wrong = parseConfig(R"({"seats": [{"type": "informed_trader",
+        "max_participation": "0.5"}]})");
+    REQUIRE_FALSE(wrong.errors.empty());
+    CHECK(wrong.errors[0].field == "seats[0].max_participation");
+    const auto range = parseConfig(R"({"seats": [{"type": "informed_trader",
+        "max_participation": 0}]})");
+    REQUIRE_FALSE(range.errors.empty());
+    CHECK(range.errors[0].field == "seats[0].max_participation");
 }
 
 TEST_CASE("seats: an institutional_trader parses, every key", "[config_json]") {
@@ -718,6 +744,7 @@ TEST_CASE("toJson: a trader seat names its type first, then its keys in struct o
     informed.inventory_cap = 321;
     informed.order_qty = 17;
     informed.lag_steps = 9;
+    informed.max_participation = 0.25;
     equilibrium::InstitutionalTraderConfig institutional;
     institutional.parent_qty = 750;
     institutional.duration_steps = 60;
@@ -734,7 +761,8 @@ TEST_CASE("toJson: a trader seat names its type first, then its keys in struct o
         "      \"exit_threshold_ticks\": 1.25,\n"
         "      \"inventory_cap\": 321,\n"
         "      \"order_qty\": 17,\n"
-        "      \"lag_steps\": 9\n"
+        "      \"lag_steps\": 9,\n"
+        "      \"max_participation\": 0.25\n"
         "    }";
     const std::string expected_institutional =
         "{\n"
@@ -757,12 +785,14 @@ TEST_CASE("round trip: a mix of all three seat types, awkward doubles", "[config
     informed.inventory_cap = 1'000'000;
     informed.order_qty = 100'000;
     informed.lag_steps = 20;
+    informed.max_participation = 0.29;
     equilibrium::InformedTraderConfig informed2;
     informed2.entry_threshold_ticks = 10'000.0;
     informed2.exit_threshold_ticks = 1.0 / 3.0;
     informed2.inventory_cap = 1;
     informed2.order_qty = 1;
     informed2.lag_steps = 0;
+    informed2.max_participation = 1.0 / 3.0;
     equilibrium::InstitutionalTraderConfig institutional;
     institutional.parent_qty = 100'000;
     institutional.duration_steps = 100;
