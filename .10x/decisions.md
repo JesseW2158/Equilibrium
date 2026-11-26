@@ -387,3 +387,26 @@ Fills >= 3,800 per seat everywhere; integrity (CONS, MK4, CAP, INF-PX, PAR) pass
 ### 2026-11-26 — ADR-008 implemented; p = 1 REPRO passed
 - **Code (this commit):** `InformedTraderConfig::max_participation` (default 1.0, validated (0, 1]); depth read only when p < 1; io key; gate requires exactly 50,100-50,299 (`--attempt 1`; `1r` = void rerun 50,300-50,499); explore requires `--seeds LO-HI` matched exactly, and F's informed seats to share every key but lag_steps. Tests seen failing first (compile errors, then 6 failing p < 1 cases); 378/378 CTest on gcc, gcc-release, MSVC; pytest 283 passed.
 - **p = 1 REPRO:** 548004f against this build, configs F, A, P-on, P-off (548004f files, key omitted), seeds 1-10: `market.csv`, `agents.csv`, `trades.csv`, `parents.csv` and `run_meta.json` (minus config, config_hash, git_commit, version) identical, 160/160 files.
+
+### 2026-11-26 — Path-B grid result: NO POINT MEETS EVERY ITEM; config F fails the population items (condition 3)
+- **Runs (seeds 601-700, config F, 1629eca; reports `data/sim_results/phase3_gridB/<dir>/explore_report.md`, verified by the orchestrator against the reports):**
+
+| dir | p | qty | off | ST3-F pooled (worst) | ANCHOR-F est [CI] | other items | hash |
+|---|---|---|---|---|---|---|---|
+| base_10_10 | 1.0 | 10 | 10 | 0.9446 (0.913) F | -0.008 [-0.082, 0.066] P | pass | c825ce76142b779d |
+| base_10_20 | 1.0 | 10 | 20 | 0.9383 (0.905) F | -0.007 [-0.083, 0.068] P | pass | c48b42eeb13599ce |
+| base_5_10 | 1.0 | 5 | 10 | 0.9759 (0.961) F | 0.034 [-0.053, 0.122] P | pass | 72aacbd6b9880b07 |
+| base_5_20 | 1.0 | 5 | 20 | 0.9729 (0.958) F | 0.031 [-0.057, 0.120] P | pass | 630225636f1c02f4 |
+| b01 | 0.5 | 10 | 10 | 0.9815 (0.973) F | 0.017 [-0.064, 0.098] P | pass | 9211aa76f603bd2d |
+| b02 | 0.5 | 10 | 20 | 0.9779 (0.969) F | 0.013 [-0.067, 0.094] P | pass | 4529845bd157115e |
+| b03 | 0.5 | 5 | 10 | 0.9875 (0.980) F | 0.056 [-0.040, 0.153] F | pass | 6ef34f0343dc5b37 |
+| b04 | 0.5 | 5 | 20 | 0.9849 (0.977) F | 0.049 [-0.048, 0.147] P | pass | cc04a6f7b55a0d64 |
+| b05 | 0.25 | 10 | 10 | 0.9874 (0.981) F | 0.049 [-0.044, 0.141] P | pass | 21ed8c912e07660b |
+| b06 | 0.25 | 10 | 20 | 0.9845 (0.976) F | 0.043 [-0.050, 0.137] P | pass | e498870aab6a6998 |
+| b07 | 0.25 | 5 | 10 | 0.9894 (0.982) F | 0.065 [-0.040, 0.171] F | pass | 68e48bb1a49488ad |
+| b08 | 0.25 | 5 | 20 | 0.9870 (0.980) F | 0.061 [-0.044, 0.166] F | pass | 1bfc65967fe7dcde |
+
+  "Other items": ST1-F, ST2-F, every seat's fills >= 100 and cap share < 0.5 (cap share 0 everywhere), shortfall < 0.20; integrity CONS, MK4, CAP, INF-PX, PAR passes in every run.
+- **Expectations stated in advance:** ST3-F improves against the paired p = 1 baselines: yes (0.938-0.945 to 0.978-0.981 at qty 10; 0.973-0.976 to 0.985-0.989 at qty 5), but no point reaches 0.99 pooled; the per-seed minimum (>= 0.95) holds at every path-B point. ANCHOR-F worsens as participation falls at qty 5: yes (b03, b07, b08 fail).
+- **Also seen:** the p = 1 baselines on 601-700 have ANCHOR-F d of -0.008 to 0.034, against 0.049-0.059 for the same configs on 401-500 (step-3 g03, g04, g07, g08); the near-miss values there were not stable across seed blocks.
+- **Reading, per condition 3 (user, 2026-11-26):** path B was the last design attempt. Config F fails the Phase 3 population items: ST3-F at every point tried; no point meets ST3-F and ANCHOR-F together. No confirmation ran; seeds 701-999 unused. No further grid, design change or threshold change for Phase 3. How Phase 3 closes and how later phases use F is the user's decision.
