@@ -76,3 +76,15 @@ Advisor on `claude-opus-5-5`. Verdict: CHANGES REQUIRED. Called by the step-2 st
 | 6 | Spec C10: the exit rule cannot bound inventory | user: note added |
 | 7 | ANCHOR-F power: about 13% false fail at n = 100 | user: one block, accepted |
 | 8 | Passive orders rejected; per-step participation limit kept in reserve; market/noise not varied; P1/P2-only gate rejected | recorded |
+
+## 5. Phase 3 exploration step-3 failure (2026-11-26)
+
+Advisor on `claude-opus-5-5`. Verdict: CHANGES REQUIRED. Called by the step-3 stop rule.
+
+| # | Item | Blocking | Decision |
+|---|---|---|---|
+| 1 | Present A (quiet-only ST3-F) and B (participation limit) as alternatives, with the cause argument; A's premise covers only the stressed part | yes | done; user chose B |
+| 2 | Give the user the ANCHOR-F power figures (about 60% false fail at qty 2; up to about 50% at g07/g08 if d is about 0.06) | yes | done; user paused |
+| 3 | If A: exact definition, tests first, one function for explore and gate | if A | not taken |
+| 4 | If B: ADR, spec 4.6 amendment, header field with an inert default, tests and p = 1 REPRO before any grid; grid written first | if B | pending the user's resume |
+| 5 | Record the fourth selection look at 401-500; 501-600 confirmation is the guard | no | recorded |

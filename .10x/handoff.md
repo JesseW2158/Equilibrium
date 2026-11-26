@@ -2,6 +2,20 @@
 
 > Each session overwrites "Current Handoff". Earlier handoffs are kept in the History section.
 
+## From: Orchestrator (Opus), Phase 3 session → To: the next Phase 3 session
+**Date:** 2026-11-26
+**State: PAUSED by the user** after exploration step 3 (decisions.md 2026-11-26). Branch `phase-3-traders`, last commit holds this handoff.
+
+### Where Phase 3 stands
+- Done: ST1-LH (no drift); Phase 3 headers and traders (dccf2b8, advisor header review); thresholds fixed (03fd2dd); gate and explore analysis `phase3_sanity` (a3e8653); configs A, P-on, P-off, F; REPRO passed; diagnostics D1/D3 (548004f).
+- Exploration on config F, seeds 401-500, three rounds (defaults; step-2 grid; step-3 grid): no point meets every target. ST3-F (two-sided >= 0.99) fails wherever ANCHOR-F passes; D1: informed takes empty the book in 81-96% of one-sided steps. Advisor reviews 4 and 5.
+- User chose path B (a per-step participation limit for the informed trader) and then **paused** on the ANCHOR-F power figures. Resume only on the user's word; the sketch and the open questions are in decisions.md 2026-11-26.
+- No reserved seed block used in Phase 3. Next free: 50,100-50,199. Exploration seeds 401-500 used three times (four if B runs); 501-999 unused.
+- Not done: attempt 1, walkthrough, exit review, final review, inventory-price correlation re-check (reported in M and F by the gate).
+- Doubt to disclose in the walkthrough: T1's trader unit tests were written with the code, not seen failing first; 7 mutation checks were used as the substitute.
+
+---
+
 ## From: Orchestrator (Opus), Phase 2 session → To: the Phase 3 session
 **Date:** 2026-11-25
 **Phase:** 2 approved by the user and merged into `master` (2026-11-25). Phase 3 starts from a new branch off `master`. Walkthrough: `.10x/reviews/phase-2-walkthrough.md`.

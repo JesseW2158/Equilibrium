@@ -61,8 +61,11 @@
 
 ### Phase 3 (in progress, branch `phase-3-traders`)
 - [x] Long-horizon ST1 diagnostic (exit-review item 4): pre-registered (c2428d5, advisor review on Opus applied), analysis code fixed before the run (548f5cf, 31 tests). Seeds 301-400, 50,000 steps: NO MATERIAL DRIFT in all four cells (spread N 0.0003 [-0.0011, 0.0017] per 10,000 steps). Report `.10x/sanity/phase-2-st1-long-horizon-report.md`
-- [ ] Phase 3 headers and advisor header review (per-seat streams, lagged oracle, OrderId side channel)
-- [ ] Re-check the inventory-price level correlation once informed traders exist
+- [x] Phase 3 headers and advisor header review (dccf2b8); thresholds fixed (03fd2dd); analysis and configs (a3e8653); REPRO passed
+- [x] Exploration on F, seeds 401-500: defaults, step-2 grid, step-3 grid, D1/D3 (548004f): no point meets every target (decisions.md 2026-11-25/26)
+- [ ] **PAUSED (user, 2026-11-26)**: path B (informed participation limit) chosen; resume only on the user's word
+- [ ] Attempt 1 (50,100-50,199), walkthrough, exit review, final review
+- [ ] Re-check the inventory-price level correlation (reported in M and F by the gate)
 
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
