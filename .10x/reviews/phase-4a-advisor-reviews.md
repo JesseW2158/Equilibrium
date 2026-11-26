@@ -1,0 +1,33 @@
+# Phase 4a advisor reviews
+
+## Review 1: ADR-009 pre-phase review (2026-11-26)
+
+**Advisor model:** Opus 5.5 (claude-opus-5-5), stated on its first line.
+**Verdict:** CHANGES REQUIRED, 6 blocking, 10 non-blocking. Every item applied in ADR-009 revision 2.
+
+Code facts the advisor checked: trades.csv has step and both agent ids (output.cpp); V at end of step t is what fills in step t see (engine.cpp, market.step() first); summary.csv has mean_sq_inventory; the institutional stream is seat-index keyed and fixed under traders-first layout; seat index matters only in distribution, not per seed (Fisher-Yates over the seat-ordered list).
+
+| Item | Finding | Disposition |
+|---|---|---|
+| B1 | V is a martingale (drift 0), so s(V_{t+h} - V_t) has mean 0 for every h: it is not the adverse-selection part, and h = 10 only adds variance | Gate on m_0 = s(V_t - p); h > 0 post-fill move is a look-ahead integrity check; reference-price markout at h = 10 reported; decomposition against c_t = end-of-previous-step reference; accounting ties (ADR-009 s6) |
+| B2 | pnl_fund_T = E + H with E[H] = 0; tune on the edge E (same mean, far less variance) | EdgeAccumulator in apps/runner, edge_fund and inventory_fund in summary.csv; matrix on E (s1, s4) |
+| B3 | Informed fill-price claim wrong (unwinds; lags; ADR-008 never empties a side) | Advisor's replacement wording adopted (s6) |
+| B4 | Queue-front premise false: two same-width makers do not always quote the same prices | Conditioned statistic, p_market = 1 config, minimum qualifying count (s9) |
+| B5 | ADR-006 needs a dated note on field tuning, eta, focal re-tune, later seeds | Drafted as ADR-009 s11; to the user for approval |
+| B6 | Reading rules and release-build integrity missing | ADR-009 s10 |
+| N1 | SEAT better powered on T (exchangeable seats), equivalence band; Bonferroni direction | SEAT gated on T volume share, 0.25 +/- delta; H rotations reported |
+| N2 | T can decouple in level without ANCHOR ratio noticing | |ref - V| T vs F1 and informed inventory trend reported, direction stated (s8, s10) |
+| N3 | argmin-g well defined; justify tie-break; max-bias; profitability; edges | All in s4 |
+| N4 | Layout rationale overstated; F not reproduced seed for seed; REPRO | s3 |
+| N5 | Seeds: no conflict; projection must include extension, N = 1, parallelism; seed guard; later exploration range | s7, s11 |
+| N6 | N = 2 matrix is scope creep | Dropped from 4a (to 4c check 5) |
+| N7 | phase3_sanity assumes one maker at seat 0; generalise with regression test | s9 |
+| N8 | WC-FILLS also on shares | s10 |
+| N9 | MK2 heuristic in multi-maker fields | Reported, not gated; accounting ties gate |
+| N10 | Bootstrap details | Thresholds file |
+
+## Review 2: ADR-009 revision 2 re-review (2026-11-26)
+
+**Advisor model:** Opus 5.5 (claude-opus-5-5). **Verdict:** APPROVE, non-blocking notes. B1-B6 and N1-N9 resolved; N10 deferred to the thresholds file (done there).
+
+Notes applied in ADR-009 revision 3 and the thresholds file: accounting tolerance scaled by |cash| + |q_T V_T| + |E| + |H|; account sums of edge_fund and inventory_fund are 0; signs per trade and composite sink; LOOK tests the per-seed numerator (expectation exactly 0), with a mechanical replication rule on 501-600 instead of an open-ended cause search; SEAT delta = 0.01 with a-priori reason and two failure modes; F1* added (number-of-makers contrast) and F1 checked against DX-3; institutional child can exceed 50 shares; queue-front test made implementable (arrival_rate 0 for priority, p_market 1 with large quote_qty for fills); integrity scope line; WC pooled over the four H rotations; Bonferroni family 13 after an extension; ADR-007 cross-reference at the 4b header review.
