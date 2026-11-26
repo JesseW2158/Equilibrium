@@ -4,7 +4,7 @@
 
 ## From: Orchestrator (Opus), Phase 3 session → To: the Phase 4a session
 **Date:** 2026-11-26
-**Phase:** 3 work is done on branch `phase-3-traders`, final review done; pending: CI on the final HEAD after the final-review fixes, then the user's approval and merge. **Gate: FAIL on ST3-F (pooled 0.9812 < 0.99), declared in advance; every check of the spec's Phase 3 sanity text passes (P1, P2).** The user exited Phase 3 with the failed item reported as found. Walkthrough: `.10x/reviews/phase-3-walkthrough.md`. Do not start Phase 4a until Phase 3 is merged.
+**Phase:** 3 approved by the user and merged into `master` (2026-11-26). **Gate: FAIL on ST3-F (pooled 0.9812 < 0.99), declared in advance; every check of the spec's Phase 3 sanity text passes (P1, P2).** The user exited Phase 3 with the failed item reported as found. Phase 4a starts from a new branch off `master`. Walkthrough: `.10x/reviews/phase-3-walkthrough.md`.
 
 ### What Phase 4a inherits (advisor review 8; decisions.md 2026-11-26; ADR-008; `config.hpp` header note)
 1. **Population:** `configs/phase3_f.json` (path-B point b01: three informed seats at lags 0/5/20, entry 3.0, exit 1.0, order_qty 10, inventory_cap 10,000, max_participation 0.5; one institutional TWAP trader, parent 500, duration 100, 10 slices, gap 400, limit offset 10). It fails ST3-F and has the limitations listed below. The `config.hpp` defaults for the informed and institutional traders are not a tested population.
@@ -24,8 +24,7 @@
 8. **Carried from Phase 2, unchanged:** Phase 4a `--seats` and the paired seat swap (CRN tested in `tests/core/test_engine_crn.cpp`); Phase 4b header review: ADR-007's `ref(t)` is not observable through `BookView`, and the same holds for the maker's sigma estimate; Phase 4c: `--mode learn`, fix `lambda` and the pilot for `S` before any learning run, learning runs skip seeds 50,000-50,999; Phase 6: test-seed count n from a power calculation on training seeds; Phase 7: verify Hart & Mas-Colell (2000) section 4(c), Hannan (1957), Moulin & Vial (1978) before citing. MK1 stays reported only.
 
 ### Not done in Phase 3
-- CI: run 45779090154 is green on all 7 jobs at ec05bb6, the last code commit before the final-review fixes. The walkthrough is committed (86d70d7). Pending: CI on the final HEAD after the final-review fixes (they change code).
-- The user's approval and the merge into `master`.
+- CI: run 45783465936 green on all 7 jobs at 6d26ec6 (final Phase 3 HEAD). User approved and merged 2026-11-26.
 - The walkthrough's disclosures cannot name the test cases that caught the 7 T1 mutants (the driver's report gives only counts).
 
 ### Facts learned

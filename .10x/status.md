@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 3 — Informed and institutional traders: work done, final review fixes applied; pending: CI on the final HEAD after the final-review fixes, then user approval (gate result: FAIL on ST3-F alone, declared in advance)
+**Current Phase:** Phase 3 — Informed and institutional traders: approved by the user and merged into `master` (2026-11-26; gate result: FAIL on ST3-F alone, declared in advance, exited by user decision). Next: Phase 4a.
 **Last Updated:** 2026-11-26 by orchestrator (Opus)
 **Health:** On Track
 
@@ -69,9 +69,9 @@
 - [x] DX-1..DX-3 (ec05bb6): one informed seat does not anchor the price (P-on d 0.581; DX-1 expectation not met); informed seats took from the emptied side in 67.8% of one-sided steps, and the last taker was never informed, which holds by construction under ADR-008, so ST3-F's cause is not established (DX-2); mispricing level 6.71 quiet / 33.75 stressed ticks (DX-3). Outputs `data/sim_results/phase3_dx/`
 - [x] Walkthrough `.10x/reviews/phase-3-walkthrough.md` (committed, 86d70d7)
 - [x] Seed blocks used: reserved 50,000-50,299 (next 50,300); exploration 1-500 and 601-700 (501-600 and 701-900 unused; 901-999 plumbing only)
-- [x] CI run 45779090154 green on all 7 jobs at ec05bb6 (the last code commit before the final-review fixes). Pending: CI on the final HEAD after the final-review fixes (they change code). WASM smoke under Node: 2,068 trades, core_smoke OK (exit-review item 1)
+- [x] CI run 45779090154 green on all 7 jobs at ec05bb6 (the last code commit before the final-review fixes). CI run 45783465936 green on all 7 jobs at 6d26ec6, the final HEAD after the final-review fixes. WASM smoke (both runs) under Node: 2,068 trades, core_smoke OK (exit-review item 1)
 - [ ] final-reviewer pass on the branch, then fixes
-- [ ] User approval and merge of `phase-3-traders` into `master`
+- [x] User approved Phase 3 (2026-11-26); merged into `master`
 - [ ] Still open from Phase 2: the cause of the positive inventory-price level correlation (corr(q, dref) 0.0042 in M on attempt 1; -0.0015 in F)
 
 ### Awaiting (Phase 0)
