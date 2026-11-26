@@ -2,7 +2,9 @@
 
 **Status:** Accepted (Phase 4a, 2026-11-26). Revision 2 after advisor pre-phase review (Opus;
 CHANGES REQUIRED, 6 blocking, 10 non-blocking, all applied); revision 3 after re-review (APPROVE,
-non-blocking notes applied). Record `.10x/reviews/phase-4a-advisor-reviews.md`. Sections 2 and 11
+non-blocking notes applied); revision 4 after the thresholds-file review (review 3: the runner
+writes `summary.csv` in both log modes; the replication rule; ST1-T, ST2-T). Record
+`.10x/reviews/phase-4a-advisor-reviews.md`. Sections 2 and 11
 approved by the user 2026-11-26 (spec 4.11 amended; ADR-006 note added).
 **Date:** 2026-11-26
 **Spec:** sections 4.6, 4.10, 4.11, 6, 7 (Phase 4a); ADR-003, ADR-004, ADR-005, ADR-006, ADR-007
@@ -51,6 +53,10 @@ public header, but reviewed as one here):
   the incoming account has s = +1 if the aggressor is Buy, the resting account s = -1. The engine
   takes one `StepSink*`, so the runner composes the two accumulators; a halted run
   (`ledger_overflow`) is excluded by its `status`.
+- The runner writes `summary.csv` in both log modes (revision 4): in `--log full` a composite sink
+  (`CsvFullSink` + `SummaryAccumulator` + `EdgeAccumulator`) writes it beside the per-step files, so
+  the runner's `edge_fund` exists for every run and the runner-vs-Python tie of section 6 can run.
+  Every E used by a gate statistic is the runner's `edge_fund`.
 - Nothing else. Markout at every horizon is computed in Python from full logs.
 
 If 4b or 4c needs the edge inside the core (e.g. for learning payoffs), it moves into
@@ -177,7 +183,7 @@ For a maker fill of q shares at price p in step t, side s:
 ### 7. Seeds
 
 - Tuning matrix and N = 1 (section 4): exploration seeds 701-900, n = 200, `--log summary`.
-- Exploration and analysis checks on real data (H, T at a provisional width): 501-600.
+- Exploration and analysis checks on real data (H and its rotations, T at w*): 501-600.
 - Plumbing and timing only: 901-999.
 - Gate attempt 1: reserved 50,300-50,499 (n = 200, two blocks). A voided attempt (section 10)
   reruns on 50,500-50,699 after a recorded fix.
@@ -265,7 +271,8 @@ conservation from `agents.csv`, an uncrossed book from `market.csv`, `rejected_*
   advantage remains the shuffle tests and the queue-front test; SEAT is their statistical check.
 - **TUNE-CONF** (reserved, field w*): no w' has a paired difference `ebar(w', w*) - ebar(w*, w*)`
   whose Bonferroni-adjusted CI (over the deviations) lies above 0.
-- **POP-T** (T): ANCHOR, cap share and ST3 with Phase 3's definitions and thresholds. Expected,
+- **POP-T** (T): ANCHOR, cap share and ST3 with Phase 3's definitions and thresholds, plus ST1-T and
+  ST2-T with Phase 2's (revision 4: stationarity with four makers is not inherited from F). Expected,
   stated now: ST3-T passes (four makers repost 40 shares a side every step, and an informed IOC at
   p = 0.5 never empties a side); not guaranteed (an institutional child, 50 shares plus any rolled-over
   remainder, at offset 10 can clear a side).
@@ -281,9 +288,13 @@ conservation from `agents.csv`, an uncrossed book from `market.csv`, `rejected_*
 - **Void:** a failed integrity item other than the look-ahead check voids the attempt: the cause is
   found and fixed, recorded in `decisions.md`, and the attempt reruns on 50,500-50,699. A failed
   look-ahead check (a 5% family-wise false-alarm rate by design) or a SEAT CI that excludes 0.25 is
-  handled mechanically: the same statistic is recomputed on the 501-600 exploration runs of H and T;
-  if it replicates there in the same direction at the unadjusted 5% level, or a cause is found and
-  recorded, the attempt is void; otherwise it is recorded as a false alarm and the results stand.
+  handled mechanically: the same statistic for the same unit is recomputed on the 501-600
+  exploration runs (95% CI, no Bonferroni); if it replicates there on the same side the attempt is
+  void (and if no code defect is then found, the void-rerun block is not used and 4a goes to the
+  user); a cause voids it only if it is a code defect shown by a test that fails before the fix and
+  passes after; otherwise it is recorded as a false alarm and the results stand. Exact text in the
+  thresholds file, which also fixes the void path (tuning and exploration rerun at the fixed build;
+  a second void stops 4a and goes to the user).
 - **Everything else is reported as found.** No re-tuning of widths, of H or of F after the reserved
   block is seen, and no attempt 2 (Phase 3's precedent).
 - **TUNE-CONF fails:** 4b still uses w*, with the out-of-sample g(w*) and the not-rejected set
