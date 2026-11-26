@@ -512,3 +512,4 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
   - **ST1-T FAIL: d = ln(mean spread B / A) = -0.031 [-0.053, -0.010] against the band [-0.05, +0.05].** The estimate sits inside the band; the CI's lower end is 0.003 beyond it at n = 100.
 - The prediction (ST1-T pass, low confidence) was wrong at n = 100. At n = 200 the half-width should shrink by about 1/sqrt(2), so the attempt-1 outcome of ST1-T is uncertain, not determined. Nothing is changed.
 - Per the rule written before exploration, this POP-T failure goes to the user before attempt 1.
+- **User decision:** run attempt 1 on 50,300-50,499 now. ST1-T is declared as at risk, next to the predicted TUNE-CONF failure. Nothing is changed.
