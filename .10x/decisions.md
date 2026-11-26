@@ -501,3 +501,14 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
 - **Disclosure:** before the narrowed brief reached it, the driver had already run `run_gate` and `run_explore` in memory on plumbing seeds 901-905 (10,000-step runs of every gate config). It printed only each item's status word and whether each estimate was a number, None or NaN. No value was read, reported or written to a file. The narrowed dry run that followed (input and integrity checks only) completed with 17 of 17 configs passing every integrity item and no input problems.
 - Gate configs: 17 files in `configs/phase4a/` (T, H, H-r1..r3, F1, F1*, TC(w') for w' in {1,2,3,4,5,6,8,10,12,20}), written by `phase4a_configs` with w* = 16.
 - OOS-G reports max(0, max over w' of the mean paired gain) together with its argmax; the argmax was added as a reporting item.
+
+### 2026-11-26 — Exploration on 501-600 (T, H, three rotations), before attempt 1
+- Runner at 874e772, no -dirty; 500 runs, 0 refused or failed. Every integrity item passes in all 5 configs (ACCT 100/100 each).
+- POP-T on T:
+  - ANCHOR-T PASS: -0.078 [-0.129, -0.024].
+  - ST2-T PASS: 0.014 [0.001, 0.027].
+  - ST3-T PASS: pooled 0.9993, worst seed 0.9981.
+  - CAPSHARE-T PASS: 0 for every seat.
+  - **ST1-T FAIL: d = ln(mean spread B / A) = -0.031 [-0.053, -0.010] against the band [-0.05, +0.05].** The estimate sits inside the band; the CI's lower end is 0.003 beyond it at n = 100.
+- The prediction (ST1-T pass, low confidence) was wrong at n = 100. At n = 200 the half-width should shrink by about 1/sqrt(2), so the attempt-1 outcome of ST1-T is uncertain, not determined. Nothing is changed.
+- Per the rule written before exploration, this POP-T failure goes to the user before attempt 1.

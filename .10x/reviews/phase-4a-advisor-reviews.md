@@ -51,3 +51,7 @@ Verdict: CHANGES REQUIRED (2 blocking, 11 non-blocking).
 - Blocking: replication must use exactly 501-600; a test seed override must not let gate mode run on 1-999, or explore mode on 50,000-50,999.
 - Non-blocking: WC-MARKOUT numerator from the runner's edge_fund; the extra inventory_fund tie recorded; an unevaluable replication stays INCOMPLETE; replication checks hash and MK4; VOID wording for a replicated flag; w* and the grid pinned; explore does not read first_edge; log and run_meta mismatch is an input error; a distinct exit code for crashes; explore's lack of LOOK recorded; TC_WIDTHS derived from w*.
 - All except the readings, which are recorded in decisions.md, go to the driver.
+
+### Review 5 confirmation (2026-11-26)
+
+CONFIRMED at 874e772. Both blocking items are fixed and tested. All 11 non-blocking items are present. The 17 gate configs are checked against phase3_f.json and the field definitions, and W_STAR_TUNED = 16. Nothing gated is reachable from explore mode.
