@@ -488,3 +488,16 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
 - **ST1-T, ST2-T: pass, low confidence.** Four makers at 16 are not known to change stationarity; there is no direct evidence.
 - **CAPSHARE-T: pass, high confidence.** Informed RMS inventory in (16,16) is about 1.7k against the 10,000 cap.
 - Any POP-T failure in exploration goes to the user before attempt 1. It is declared in advance, and nothing is changed.
+
+### 2026-11-26 — Advisor review 5 (gate module against thresholds): CHANGES REQUIRED, applied before any exploration
+- Blocking: (1) replication must use exactly 501-600 (n = 100); (2) a test seed override must never let gate mode run on 1-999, or explore mode on 50,000-50,999. Both fixed with tests.
+- **Dry run correction (orchestrator):** the first brief asked for a gate-mode dry run on plumbing seeds 901-905, reporting structure only. Thresholds line 17 gives plumbing no statistic, so it was narrowed: real output from 901-905 goes only through the input checks and integrity items. The gated statistics are exercised on synthetic worlds whose CSV headers and run_meta keys are tested equal to a real runner output.
+- **Implementation readings, recorded before the run:**
+  - (a) the WC-MARKOUT numerator is the runner's `edge_fund` (thresholds line 50: every E in a gate statistic is the runner's). Line 81's "Python E" wording is read as the same quantity; ACCT ties them within 1e-6 relative.
+  - (b) ACCT also requires the runner's `inventory_fund` to equal the Python H. This follows from the listed ties, so it fires only on a logging bug.
+  - (c) explore mode does not compute LOOK, because the 501-600 LOOK values are the replication sample (line 82 forbids markouts in exploration).
+  - (d) an unevaluable replication CI keeps the item flagged and the verdict INCOMPLETE, which goes to the user.
+  - (e) w* = 16 and the base grid are pinned as module constants before the run.
+- **Disclosure:** before the narrowed brief reached it, the driver had already run `run_gate` and `run_explore` in memory on plumbing seeds 901-905 (10,000-step runs of every gate config). It printed only each item's status word and whether each estimate was a number, None or NaN. No value was read, reported or written to a file. The narrowed dry run that followed (input and integrity checks only) completed with 17 of 17 configs passing every integrity item and no input problems.
+- Gate configs: 17 files in `configs/phase4a/` (T, H, H-r1..r3, F1, F1*, TC(w') for w' in {1,2,3,4,5,6,8,10,12,20}), written by `phase4a_configs` with w* = 16.
+- OOS-G reports max(0, max over w' of the mean paired gain) together with its argmax; the argmax was added as a reporting item.

@@ -43,4 +43,11 @@ Confirmation of review 3 (same advisor, Opus 5.5): all five blocking items resol
 
 ## Review 4 — tuning result (2026-11-26, Opus advisor)
 
-Verdict: STOP-ASK-USER (narrow). No bug; the rule was applied correctly; the gate is predicted to fail on TUNE-CONF. Mechanism at narrow widths: the makers centre on each other, each informed IOC is capped at 10 shares, the 40-share wall never clears, and the price decouples from V. Change list: (1, blocking) record the predicted TUNE-CONF failure and get the user's go-ahead for attempt 1; (2) correct "20 + 10 + 5" to "10 + 10 + 10 = 30 of 40"; (3) near-tie, censoring and cap-bound notes; (4) POP-T predictions before exploration, and failures there go to the user; (5) the 4b ADR states the field is not an equilibrium and compares against the focal best response. Items 1-3 applied in decisions.md the same day (2026-11-26); 4 and 5 are pending.
+Verdict: STOP-ASK-USER (narrow). No bug; the rule was applied correctly; the gate is predicted to fail on TUNE-CONF. Mechanism at narrow widths: the makers centre on each other, each informed IOC is capped at 10 shares, the 40-share wall never clears, and the price decouples from V. Change list: (1, blocking) record the predicted TUNE-CONF failure and get the user's go-ahead for attempt 1; (2) correct "20 + 10 + 5" to "10 + 10 + 10 = 30 of 40"; (3) near-tie, censoring and cap-bound notes; (4) POP-T predictions before exploration, and failures there go to the user; (5) the 4b ADR states the field is not an equilibrium and compares against the focal best response. Items 1-4 applied in decisions.md the same day (2026-11-26); item 5 waits for the 4b ADR.
+
+## Review 5 — gate module against the frozen thresholds (2026-11-26, Opus advisor)
+
+Verdict: CHANGES REQUIRED (2 blocking, 11 non-blocking).
+- Blocking: replication must use exactly 501-600; a test seed override must not let gate mode run on 1-999, or explore mode on 50,000-50,999.
+- Non-blocking: WC-MARKOUT numerator from the runner's edge_fund; the extra inventory_fund tie recorded; an unevaluable replication stays INCOMPLETE; replication checks hash and MK4; VOID wording for a replicated flag; w* and the grid pinned; explore does not read first_edge; log and run_meta mismatch is an input error; a distinct exit code for crashes; explore's lack of LOOK recorded; TC_WIDTHS derived from w*.
+- All except the readings, which are recorded in decisions.md, go to the driver.
