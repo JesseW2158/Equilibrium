@@ -42,7 +42,7 @@ These are defects or gaps in `Equilibrium.md`, ordered by how much damage they w
 | C7 | Unit test: "no negative inventory" | Wrong. A market maker is short about half the time. | Replaced by exact conservation: inventories sum to zero, cash sums to zero, every step. |
 | C8 | Code block at the end of sec 4 runs noise before agents | Stale; contradicts the corrected order in the text above it. Passes `nullptr` and `*a` to the same parameter. | Text order is right; see section 4.5. The book takes no agent pointer at all. |
 | C9 | "Regret-matching loop" with no feedback model | Regret matching needs the payoff of strategies that were *not* played. | Counterfactual replay from the same seed (section 4.8). |
-| C10 | Informed trader with an inventory cap | Once capped it stops trading and the price detaches from fundamental value for good. | Entry threshold, exit rule that unwinds when mispricing closes, and the cap (section 4.6). |
+| C10 | Informed trader with an inventory cap | Once capped it stops trading and the price detaches from fundamental value for good. | Entry threshold, exit rule that unwinds when mispricing closes, and the cap (section 4.6). Phase 3 finding (2026-11-25, decisions.md): the exit rule cannot bound inventory in this book. Every informed trade takes liquidity and its price impact is permanent (noise limit orders are priced off the reference price), so an unwind re-triggers entry; the inventory needed to keep the price near V grows like sqrt(t), and a cap only sets the horizon over which the price stays anchored. Informed-light regimes vary activity (order size, entry, number of seats), never the cap. |
 | C11 | "IOC (fill-or-kill the marketable part)" | Mixes up two order types. | IOC only. No FOK. |
 | C12 | Self-trade prevention for all agents | Noise flow is one ledger account standing in for many traders. | Self-trade prevention per agent id, noise account exempt. |
 | C13 | "Log the seed for reproducibility" | `std::normal_distribution` and friends give different numbers on MSVC and libstdc++. | `std::mt19937_64` plus our own small samplers. Determinism guaranteed and tested per platform. Bit-identity across native platforms is *not* promised, because `exp`/`log` differ in the last bit between C libraries. |
@@ -81,7 +81,7 @@ These are defects or gaps in `Equilibrium.md`, ordered by how much damage they w
 - Noise flow each step: Poisson number of orders. Each is a market order with probability `p_market`, otherwise a limit order at `floor(referencePrice - offset)` for a buy and `ceil(referencePrice + offset)` for a sell, `offset ~ Exp(mean 3-5 ticks)`. *(Wording corrected 2026-11-13 to match ADR-002.)* Size lognormal. Each limit order gets a random lifetime and is cancelled when it expires, so depth stays stationary.
 - Noise is priced off the book's reference price, never off the fundamental.
 - All noise orders belong to ledger account 0: exact conservation, and a free "dumb money" PnL line.
-- RNG: one master seed; separate streams for fundamental, noise, each informed trader, institutional, and within-step ordering. The fundamental path must be identical across runs that differ only in who sits in the maker seats. This is tested.
+- RNG: one master seed; separate streams for fundamental, noise, informed and institutional traders (each keyed by seat index), and within-step ordering. The fundamental path must be identical across runs that differ only in who sits in the maker seats. This is tested.
 
 ### 4.4 Information boundary
 
@@ -112,7 +112,7 @@ Per step:
 ### 4.6 Baseline agents
 
 - **FixedSpreadMaker** (the brief's naive MM): fixed half-spread and size around `bestExcluding` mid (falling back to last trade, then its previous centre). Cancel and repost every step. The research population includes several at different widths; these are the "field".
-- **InformedTrader:** trades only when `|signal - reference|` exceeds an entry threshold; unwinds when mispricing falls below an exit threshold; hard inventory cap. Several instances differ in threshold and in signal freshness: one sees the current fundamental, the others a value lagged by a configured number of steps.
+- **InformedTrader:** trades only when `|signal - reference|` exceeds an entry threshold; unwinds when mispricing falls below an exit threshold; hard inventory cap. Each order takes at most a fraction `max_participation` of the opposite-side liquidity it would accept (ADR-008; default 1, which means no limit). With `max_participation` < 1 an order never empties the side it trades against. This caps each order against standing depth; it is not the out-of-scope volume-participation slicer. Several instances differ in threshold and in signal freshness: one sees the current fundamental, the others a value lagged by a configured number of steps.
 - **InstitutionalTrader:** TWAP parent order sliced into IOC children. An unfilled remainder rolls into the next slice; final shortfall is logged.
 
 ### 4.7 Competitive dealer model (the adaptive maker)
@@ -323,7 +323,7 @@ The arc is one idea per phase: adverse selection (3), competition (4a), a model 
 | Learners do not converge | Several no-regret learners can cycle; the theory promises convergence of average play, not of the play itself. | Checks 1-3 measure average strategies. A cycle is reported as a cycle. |
 | The user cannot defend agent-written code | The project exists to be defended in an interview. | Walkthrough and five questions at every gate. |
 | Noise parameters make the book blow up or dry out | Every later result sits on a stationary book. | Phase 2 stationarity check is a gate. |
-| Price detaches from fundamental | Kills the adverse-selection story. | Informed trader exit rule; tracking-error check in Phase 3. |
+| Price detaches from fundamental | Kills the adverse-selection story. | Tracking-error check ANCHOR-F in Phase 3. Anchoring depends on the aggregate informed cap and the horizon, not on the exit rule (C10): config F (three informed seats) is anchored over 10,000 steps; one informed seat (P-on) is not (Phase 3 attempt 1, decisions.md 2026-11-26). Longer runs re-check it. |
 | The demo swallows the project | A web page is a second product. Polish is unbounded. | Phase 8 comes last. Scope is fixed in section 4.12 and the "out" list. Watch-only, no backend. |
 | The core drifts away from being browser-buildable | A stray `<filesystem>` or thread would mean rework in Phase 8. | Dependency-free core rule from Phase 0; WebAssembly CI job from Phase 2. |
 | The demo shows the adaptive maker losing | One live seed is noisy. | The "run 200 markets" panel; no cherry-picked default seed. |

@@ -6,3 +6,4 @@
 #include "equilibrium/ledger.hpp"
 #include "equilibrium/fundamental_oracle.hpp"
 #include "equilibrium/types.hpp"
+#include "equilibrium/agents/informed_trader.hpp"

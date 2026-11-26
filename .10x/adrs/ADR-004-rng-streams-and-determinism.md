@@ -24,13 +24,13 @@ The standard library distributions (`std::normal_distribution` and the rest) are
 
 - fundamental (GBM shocks and regime switches);
 - noise;
-- informed (one per trader, by index);
-- institutional;
+- informed (indexed by **seat index**, the 0-based position in the run's seat list, not by a count of informed traders; the Phase 3 informed trader is deterministic and does not open it);
+- institutional (indexed by seat index);
 - maker order (the engine's per-step shuffle of maker seats);
 - arrival order (the engine's per-step shuffle of the arrival slot list, ADR-003);
 - learner (one per learning seat, seeded from the learning run's own seed because it spans episodes, ADR-005).
 
-Nothing draws from another component's stream. `Rng` is move-only, so a stream cannot be duplicated by an accidental copy.
+Every per-seat stream is keyed by seat index, so putting a different agent in a seat never shifts another seat's draws (advisor item 11). Nothing draws from another component's stream. `Rng` is move-only, so a stream cannot be duplicated by an accidental copy.
 
 The seed derivation is pinned, so golden tests can check it on every platform:
 
@@ -46,7 +46,7 @@ Inputs are chained through `mix`, never xor-ed or summed raw, so structured inpu
 **Common random numbers.** Every random draw is decoupled from the book:
 
 - Each component draws a fixed number of variates per event or per step, whatever the market state, then uses only the ones it needs. A noise market order still draws an offset and a lifetime (ADR-002). A noise order priced out of range is dropped after its draws.
-- An agent that draws randomness draws the same count every step, whether or not it trades.
+- An agent that draws randomness draws a count fixed by its configuration and the step number alone, never by the book or its own fills, whether or not it trades. (The institutional trader draws one coin per parent order, at the parent's first step.)
 - The engine's two shuffles act on lists whose length never depends on the book: maker seats, and the fixed arrival slot list (ADR-003). The arrival shuffle has its own stream for that reason. Sharing one stream with the maker shuffle would let one changed arrival desynchronise every later maker shuffle.
 
 Two runs that differ only in who sits in the maker seats therefore see the same fundamental path, the same noise intentions and the same orderings. Only the prices that book-dependent orders are posted at differ. The fundamental path being identical across seat assignments is a test, not an assumption.
@@ -69,3 +69,11 @@ Two runs that differ only in who sits in the maker seats therefore see the same 
 - **One shared generator:** any change in one component's draw count perturbs every other component, and seat swaps stop being paired.
 - **A counter-based generator (Philox, PCG with streams):** stream splitting is cleaner, but it is a dependency or a hand-rolled implementation to verify. `mt19937_64` plus SplitMix64 seeding is standard and easy to defend.
 - **`std::seed_seq` for stream seeds:** fully specified, but harder to explain than SplitMix64 and with no benefit here.
+
+## Amendment, 2026-11-25 (Phase 3 header review)
+
+**Change.** (1) The informed and institutional streams are keyed by seat index, not by a per-type trader count. (2) "Draws the same count every step" now reads "draws a count fixed by its configuration and the step number alone".
+
+**Why.** (1) A seat swap that changes which seat holds an informed trader would otherwise shift another seat's draws and break the pairing (advisor item 11). (2) The institutional trader draws one coin per parent order, on a schedule fixed by its config; drawing and discarding a coin every step would add nothing to the common-random-numbers property.
+
+**Reviewed by** the advisor at the Phase 3 header review.

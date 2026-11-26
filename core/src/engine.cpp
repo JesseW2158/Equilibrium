@@ -19,6 +19,8 @@
 
 #include "equilibrium/agent.hpp"
 #include "equilibrium/agents/fixed_spread_maker.hpp"
+#include "equilibrium/agents/informed_trader.hpp"
+#include "equilibrium/agents/institutional_trader.hpp"
 #include "equilibrium/config.hpp"
 #include "equilibrium/fundamental_oracle.hpp"
 #include "equilibrium/ledger.hpp"
@@ -36,30 +38,55 @@ namespace {
 template <typename T>
 inline constexpr bool kDependentFalse = false;
 
+// The largest informed lag in `config`: the history the market must retain.
+std::int64_t largestInformedLag(const Config& config) {
+    std::int64_t largest = 0;
+    for (const SeatConfig& seat : config.seats) {
+        if (const auto* informed = std::get_if<InformedTraderConfig>(&seat)) {
+            largest = std::max(largest, informed->lag_steps);
+        }
+    }
+    return largest;
+}
+
 }  // namespace
 
-std::vector<Seat> makeSeats(const Config& config, [[maybe_unused]] const FundamentalOracle& oracle) {
+std::vector<Seat> makeSeats(const Config& config, const MarketGenerator& market) {
     std::vector<Seat> seats;
     seats.reserve(config.seats.size());
-    for (const SeatConfig& seat_config : config.seats) {
+    for (std::size_t seat_index = 0; seat_index < config.seats.size(); ++seat_index) {
         // std::visit, never std::get: a new alternative that is not handled here is a
         // compile error (the static_assert below), not a runtime failure.
         seats.push_back(std::visit(
-            [](const auto& alternative) -> Seat {
+            [&](const auto& alternative) -> Seat {
                 using Alternative = std::decay_t<decltype(alternative)>;
                 if constexpr (std::is_same_v<Alternative, FixedSpreadMakerConfig>) {
                     return Seat{SeatRole::Maker, std::make_unique<FixedSpreadMaker>(alternative)};
+                } else if constexpr (std::is_same_v<Alternative, InformedTraderConfig>) {
+                    // One oracle per informed seat, its lag fixed from this seat's own config.
+                    return Seat{SeatRole::Trader,
+                                std::make_unique<InformedTrader>(
+                                    alternative,
+                                    FundamentalOracle(market, alternative.lag_steps))};
+                } else if constexpr (std::is_same_v<Alternative, InstitutionalTraderConfig>) {
+                    // The stream is keyed by the seat index, never by a count of
+                    // institutional seats (ADR-004), so a swap elsewhere never shifts it.
+                    return Seat{SeatRole::Trader,
+                                std::make_unique<InstitutionalTrader>(
+                                    alternative,
+                                    Rng::forStream(config.run.seed, Stream::Institutional,
+                                                   seat_index))};
                 } else {
                     static_assert(kDependentFalse<Alternative>,
                                   "makeSeats: a SeatConfig alternative is not handled");
                 }
             },
-            seat_config));
+            config.seats[seat_index]));
     }
     return seats;
 }
 
-// Everything the engine owns. Not movable (the oracle points at the market, and
+// Everything the engine owns. Not movable (informed traders' oracles point at the market, and
 // the book holds iterators into itself), which is why it lives behind a unique_ptr.
 struct SimulationEngine::State {
     // What the engine knows about one resting order.
@@ -71,15 +98,15 @@ struct SimulationEngine::State {
     State(const Config& c, StepSink* s)
         : config(c),
           book(c.market.opening_price_ticks),
-          market(c.market, Rng::forStream(c.run.seed, Stream::Fundamental)),
-          oracle(market),
+          market(c.market, Rng::forStream(c.run.seed, Stream::Fundamental),
+                 largestInformedLag(c)),
           noise(c.noise, Rng::forStream(c.run.seed, Stream::Noise)),
           ledger(1),
           maker_rng(Rng::forStream(c.run.seed, Stream::MakerOrder)),
           arrival_rng(Rng::forStream(c.run.seed, Stream::ArrivalOrder)),
           sink(s) {}
 
-    // Called once, after the market and oracle exist: takes the seats and sizes every
+    // Called once, after the market exists: takes the seats and sizes every
     // table that is per account.
     void installSeats(std::vector<Seat> built) {
         seats = std::move(built);
@@ -145,7 +172,18 @@ struct SimulationEngine::State {
 #ifndef NDEBUG
         assert(violation().empty());
 #endif
-        // 6. The snapshot. It only reads; nothing here depends on whether a sink exists.
+        // 6. Every seat reports the parents it closed in this step, in seat order; the
+        // engine attaches the seat's AgentId. Drained whether or not a sink exists, so
+        // that the agents' state never depends on the sink.
+        parent_scratch.clear();
+        for (std::size_t i = 0; i < seats.size(); ++i) {
+            const std::size_t first = parent_scratch.size();
+            seats[i].agent->drainParentRecords(parent_scratch);
+            for (std::size_t k = first; k < parent_scratch.size(); ++k) {
+                parent_scratch[k].agent = AgentId{static_cast<std::uint32_t>(i + 1)};
+            }
+        }
+        // 7. The snapshot. It only reads; nothing here depends on whether a sink exists.
         if (sink != nullptr) {
             deliverSnapshot(t);
         }
@@ -379,6 +417,7 @@ struct SimulationEngine::State {
         snapshot.volume = step_volume;
         snapshot.agents = std::span<const AgentState>(agent_states);
         snapshot.trade_records = std::span<const TradeRecord>(step_records);
+        snapshot.parent_records = std::span<const ParentRecord>(parent_scratch);
         sink->onStep(snapshot);
     }
 
@@ -456,8 +495,7 @@ struct SimulationEngine::State {
 
     Config config;
     OrderBook book;
-    MarketGenerator market;     // declared before the oracle, which points at it
-    FundamentalOracle oracle;
+    MarketGenerator market;     // built first: oracles made by makeSeats point at it
     NoiseFlow noise;
     Ledger ledger;
     Rng maker_rng;
@@ -489,18 +527,19 @@ struct SimulationEngine::State {
     std::vector<std::size_t> slots;
     std::vector<RestingOrder> own_scratch;
     std::vector<AgentState> agent_states;
+    std::vector<ParentRecord> parent_scratch;
 };
 
 SimulationEngine::SimulationEngine(const Config& config, StepSink* sink)
     : SimulationEngine(
           config,
-          SeatFactory([&config](const FundamentalOracle& oracle) { return makeSeats(config, oracle); }),
+          SeatFactory([&config](const MarketGenerator& market) { return makeSeats(config, market); }),
           sink) {}
 
 SimulationEngine::SimulationEngine(const Config& config, const SeatFactory& make_seats,
                                    StepSink* sink)
     : state_(std::make_unique<State>(config, sink)) {
-    state_->installSeats(make_seats(state_->oracle));
+    state_->installSeats(make_seats(state_->market));
 }
 
 SimulationEngine::~SimulationEngine() = default;

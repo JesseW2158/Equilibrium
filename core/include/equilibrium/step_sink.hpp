@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 
+#include "equilibrium/agent.hpp"
 #include "equilibrium/market.hpp"
 #include "equilibrium/types.hpp"
 
@@ -56,6 +57,9 @@ struct StepSnapshot {
     std::span<const AgentState> agents;
     // This step's trades in execution order. Valid only during the onStep call.
     std::span<const TradeRecord> trade_records;
+    // TWAP parents that closed in this step (usually empty), with `agent` set. Valid
+    // only during the onStep call. Appended last so existing aggregate use is unchanged.
+    std::span<const ParentRecord> parent_records;
 };
 
 class StepSink {

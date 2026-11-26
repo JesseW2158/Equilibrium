@@ -9,6 +9,14 @@
 // All values are per simulation step unless stated otherwise. Prices are in
 // ticks (integers, ADR-001). Default values are provisional placeholders, to be
 // settled at the Phase 2 and Phase 3 sanity gates; tests must not pin them.
+// The informed and institutional defaults are NOT a tested population: they are the
+// Phase 3 step-1 point, which failed every population item. The tested population is
+// configs/phase3_f.json (path-B b01: max_participation 0.5, order_qty 10, inventory_cap
+// 10,000, limit_offset_ticks 10; ADR-008, decisions.md 2026-11-26). It fails ST3-F (pooled
+// 0.981) and is anchored only to 10,000 steps; there its informed seats are at the cap in 0%
+// of steps (F) and one seat in 15.1% (P-on). D3's 50,000-step q95 (up to 19,067) came from
+// earlier parameters (order_qty 20-50, cap <= 5,000, p = 1), not b01. A run longer than
+// 10,000 steps must re-check anchoring and cap share.
 
 #include <cstddef>
 #include <cstdint>
@@ -61,11 +69,99 @@ struct FixedSpreadMakerConfig {
     bool operator==(const FixedSpreadMakerConfig&) const = default;
 };
 
+// Largest informed-trader lag, in steps. Bounds the market generator's history
+// ring buffer (market.hpp). Decision: 10'000 (a 10'000-step lag is already a stale
+// signal at the default horizon). Alternative considered: tie it to run.steps only.
+inline constexpr std::int64_t kMaxLagSteps = 10'000;
+
+// Spec 4.6, Phase 3. Trades only on a signal s = the fundamental seen through its own
+// lagged FundamentalOracle, against the reference price r = BookView::referencePrice().
+// Deterministic: draws no random numbers. Acts in its arrival slot.
+//   s - r > entry:  buy  with an IOC limit at floor(s - entry);
+//   r - s > entry:  sell with an IOC limit at ceil(s + entry).
+// (So no fill is ever at a price inside the entry threshold.) Size is
+// min(order_qty, room under the cap): a buy has room cap - q, a sell cap + q, for
+// inventory q, so inventory never leaves [-cap, cap]; no room means no order; then, if
+// max_participation < 1, min with floor(p * D) (ADR-008).
+//   |s - r| < exit and q != 0: unwind, an IOC toward zero of size min(order_qty, |q|)
+//   (then, if max_participation < 1, min with floor(p * D), ADR-008),
+//   a sell (q > 0) at ceil(s - exit) or a buy (q < 0) at floor(s + exit): it never
+//   sells below ceil(s - exit) nor buys above floor(s + exit).
+// Otherwise (exit <= |s - r| <= entry) it does nothing. Entry and unwind never both
+// apply, since exit < entry. An order whose price falls outside
+// [kMinPriceTicks, kMaxPriceTicks] is not sent; the range is checked on the double
+// before it is cast to Price (a huge or non-finite value never reaches the cast).
+// The "inside the threshold" bound is non-strict: a buy may be priced exactly at
+// s - entry (when s - entry is an integer), never above it.
+// Participation limit (ADR-008), p = max_participation. At p = 1 the trader never reads
+// depth and every order is exactly as above. At p < 1 every IOC (entry or unwind) has
+// size min(q, floor(p * D)), where q is the size above and D is the total resting
+// quantity on the opposite side at prices the IOC accepts (asks <= its limit for a buy,
+// bids >= its limit for a sell), read from BookView::depth in act(); a size below 1
+// means no order. p changes only the size, never the side or the limit price. Since
+// floor(p * D) < D, such an IOC fills in full and leaves at least one share on the
+// side it hits. floor(p * D) is computed in double; a p that is not a binary fraction
+// (e.g. 0.29) can floor one share low.
+// Its IOC orders fill or vanish in the step they are sent, so inventory tracked
+// through onFill is exact at every act().
+// Defaults here are not the tested population (see the note at the top of this file).
+struct InformedTraderConfig {
+    double entry_threshold_ticks = 3.0;  // (0, 10'000]
+    double exit_threshold_ticks = 1.0;   // [0, entry); 0 means never unwind by threshold
+    std::int64_t inventory_cap = 200;    // shares, [1, 1'000'000]; the upper bound is a chosen limit
+    std::int64_t order_qty = 20;         // shares per step, [1, kMaxOrderQty]
+    std::int64_t lag_steps = 0;          // [0, kMaxLagSteps], <= run.steps; 0 sees the
+                                         // current V_t, k sees V_max(0, t-k). Used by the
+                                         // engine to build this seat's FundamentalOracle;
+                                         // the trader itself never reads it.
+    double max_participation = 1.0;      // (0, 1]; 1 = no limit (ADR-008, above)
+
+    bool operator==(const InformedTraderConfig&) const = default;
+};
+
+// Spec 4.6, Phase 3. TWAP parent orders sliced into IOC children. Acts in its
+// arrival slot. Parent p occupies steps [a_p, a_p + duration_steps - 1]; the first
+// has a_0 = gap_steps + 1 and a_{p+1} = a_p + duration_steps + gap_steps, so the first
+// parent does not execute into the empty book at the start of the run and the schedule
+// is fixed by this config alone. Decision: first parent at gap_steps + 1. Alternatives considered:
+// step 1, or a start_step config key.
+//   interval = duration_steps / slices (exact: duration_steps % slices == 0, so a
+//   TWAP has equal gaps; a non-divisible duration is rejected rather than rounded). Slice j = 0 .. slices-1
+//   is sent at step a_p + j * interval.
+//   Parent side: one fair coin from the seat's Institutional stream at step a_p
+//   (true = buy). One draw per parent, on a schedule fixed by this config alone,
+//   never by the book (ADR-003, ADR-004).
+//   Scheduled cumulative target after slice j: floor(parent_qty * (j + 1) / slices),
+//   so the last is parent_qty. Child size = target_j - filled so far, so an unfilled
+//   remainder rolls into the next slice; a child of size 0 is not sent.
+//   Reference price r = BookView::referencePrice() at the child's act: a buy child is
+//   an IOC at floor(r + limit_offset_ticks), a sell child an IOC at
+//   ceil(r - limit_offset_ticks). A price outside [kMinPriceTicks, kMaxPriceTicks] means
+//   no child that step (the remainder rolls on); the range is checked on the double
+//   before the cast to Price.
+//   At the end of step a_p + duration_steps - 1 the parent closes; its shortfall
+//   parent_qty - filled is recorded (agent.hpp ParentRecord). Quantity still unfilled
+//   at close is abandoned, not carried into the next parent.
+// Defaults here are not the tested population (see the note at the top of this file).
+struct InstitutionalTraderConfig {
+    std::int64_t parent_qty = 500;       // shares per parent, [1, kMaxOrderQty] (so every
+                                         // child is a valid order size)
+    std::int64_t duration_steps = 100;   // [1, 100'000]
+    std::int64_t slices = 10;            // [1, duration_steps]; duration_steps % slices == 0
+    std::int64_t gap_steps = 400;        // idle steps between one parent's close and the
+                                         // next's first step; [0, 1'000'000]
+    double limit_offset_ticks = 2.0;     // [0, 1'000]; larger crosses the spread more often
+
+    bool operator==(const InstitutionalTraderConfig&) const = default;
+};
+
 // One seat of the run (ADR-003): the agent type that sits in it and its
 // parameters. The alternative held is the type. Later phases add alternatives
-// (informed, institutional, competitive maker) through a reviewed header change.
-// JSON: an object with a "type" key ("fixed_spread_maker") plus that type's keys.
-using SeatConfig = std::variant<FixedSpreadMakerConfig>;
+// (competitive maker) through a reviewed header change.
+// JSON: an object with a "type" key ("fixed_spread_maker", "informed_trader",
+// "institutional_trader") plus that type's keys.
+using SeatConfig =
+    std::variant<FixedSpreadMakerConfig, InformedTraderConfig, InstitutionalTraderConfig>;
 
 inline constexpr std::size_t kMaxSeats = 64;
 
@@ -94,6 +190,11 @@ struct ConfigError {
 // Checks every value against the ranges documented above, plus cross-field
 // rules:
 //  - market.sigma_stressed >= market.sigma_quiet
+//  - for every informed seat: exit_threshold_ticks < entry_threshold_ticks, and
+//    lag_steps <= run.steps (a lag longer than the run is meaningless; reported at
+//    "seats[i].exit_threshold_ticks" and "seats[i].lag_steps")
+//  - for every institutional seat: duration_steps % slices == 0 (reported at
+//    "seats[i].slices")
 //  - 4 * sigma_stressed * sqrt(run.steps) + |drift_per_step| * run.steps <= ln(10)
 //    (a four-sigma path moves V by about a factor of ten at most over the run;
 //    with GBM's -sigma^2/2 drift term the downside bound is ln(10) + 0.17, a

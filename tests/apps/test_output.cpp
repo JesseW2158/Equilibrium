@@ -23,6 +23,9 @@ using equilibrium::AgentState;
 using equilibrium::Config;
 using equilibrium::EngineStatus;
 using equilibrium::FixedSpreadMakerConfig;
+using equilibrium::InformedTraderConfig;
+using equilibrium::InstitutionalTraderConfig;
+using equilibrium::ParentRecord;
 using equilibrium::Regime;
 using equilibrium::SimulationEngine;
 using equilibrium::StepSnapshot;
@@ -83,6 +86,7 @@ struct FullRun {
     std::string market;
     std::string agents;
     std::string trades;
+    std::string parents;
     std::int64_t steps_completed = 0;
     equilibrium::EngineStats stats;
     std::size_t accounts = 0;
@@ -92,13 +96,15 @@ FullRun runFull(const Config& config) {
     std::ostringstream market;
     std::ostringstream agents;
     std::ostringstream trades;
-    er::CsvFullSink sink(market, agents, trades);
+    std::ostringstream parents;
+    er::CsvFullSink sink(market, agents, trades, parents);
     SimulationEngine engine(config, &sink);
     REQUIRE(engine.run(config.run.steps) == EngineStatus::Running);
     FullRun run;
     run.market = market.str();
     run.agents = agents.str();
     run.trades = trades.str();
+    run.parents = parents.str();
     run.steps_completed = engine.stepsCompleted();
     run.stats = engine.stats();
     run.accounts = config.seats.size() + 1;
@@ -111,6 +117,9 @@ constexpr const char* kMarketHeader =
 constexpr const char* kAgentsHeader = "step,agent,inventory,cash,pnl_mid,pnl_fund,volume,fills\n";
 constexpr const char* kTradesHeader =
     "step,seq,price,qty,aggressor,resting_agent,incoming_agent\n";
+constexpr const char* kParentsHeader =
+    "agent,start_step,end_step,side,parent_qty,filled_qty,filled_notional,arrival_reference,"
+    "unfilled_qty\n";
 
 }  // namespace
 
@@ -155,7 +164,9 @@ TEST_CASE("CsvFullSink writes the exact headers", "[output]") {
     std::ostringstream market;
     std::ostringstream agents;
     std::ostringstream trades;
-    const er::CsvFullSink sink(market, agents, trades);
+    std::ostringstream parents;
+    const er::CsvFullSink sink(market, agents, trades, parents);
+    CHECK(parents.str() == kParentsHeader);
     CHECK(market.str() == kMarketHeader);
     CHECK(agents.str() == kAgentsHeader);
     CHECK(trades.str() == kTradesHeader);
@@ -227,7 +238,8 @@ TEST_CASE("CsvFullSink leaves the empty fields of a one-sided book empty", "[out
     std::ostringstream market;
     std::ostringstream agents;
     std::ostringstream trades;
-    er::CsvFullSink sink(market, agents, trades);
+    std::ostringstream parents;
+    er::CsvFullSink sink(market, agents, trades, parents);
 
     const std::vector<AgentState> accounts = {
         {AgentId{0}, -3, 1000, 12.5, -0.25, 7, 2},
@@ -265,7 +277,8 @@ TEST_CASE("CsvFullSink writes mid and spread when both sides exist", "[output]")
     std::ostringstream market;
     std::ostringstream agents;
     std::ostringstream trades;
-    er::CsvFullSink sink(market, agents, trades);
+    std::ostringstream parents;
+    er::CsvFullSink sink(market, agents, trades, parents);
     StepSnapshot snapshot;
     snapshot.step = 1;
     snapshot.fundamental = 10000.0;
@@ -277,6 +290,86 @@ TEST_CASE("CsvFullSink writes mid and spread when both sides exist", "[output]")
           std::string(kMarketHeader) + "1,10000,quiet,9998,10003,10000.5,5,10000.5,0,0,0,0\n");
 }
 
+TEST_CASE("CsvFullSink writes one parents.csv row per ParentRecord, with unfilled_qty",
+          "[output]") {
+    std::ostringstream market;
+    std::ostringstream agents;
+    std::ostringstream trades;
+    std::ostringstream parents;
+    er::CsvFullSink sink(market, agents, trades, parents);
+
+    ParentRecord first;
+    first.agent = AgentId{3};
+    first.start_step = 101;
+    first.end_step = 160;
+    first.side = equilibrium::Side::Buy;
+    first.parent_qty = 500;
+    first.filled_qty = 430;
+    first.filled_notional = 4'300'215;
+    first.arrival_reference = 9'999.5;
+    ParentRecord second = first;
+    second.agent = AgentId{4};
+    second.side = equilibrium::Side::Sell;
+    second.filled_qty = 500;
+    second.filled_notional = 5'000'000;
+    second.arrival_reference = 10'000.0;
+    const std::vector<ParentRecord> records = {first, second};
+
+    StepSnapshot quiet;  // no parents: no rows
+    quiet.step = 1;
+    sink.onStep(quiet);
+    StepSnapshot snapshot;
+    snapshot.step = 160;
+    snapshot.parent_records = records;
+    sink.onStep(snapshot);
+
+    CHECK(parents.str() == std::string(kParentsHeader) +
+                               "3,101,160,buy,500,430,4300215,9999.5,70\n"
+                               "4,101,160,sell,500,500,5000000,10000,0\n");
+}
+
+TEST_CASE("CsvFullSink on an engine run with an institutional seat: parents.csv matches the "
+          "records",
+          "[output]") {
+    Config config = makerConfig(61, 700);
+    InformedTraderConfig informed;
+    informed.entry_threshold_ticks = 3.0;
+    informed.exit_threshold_ticks = 1.0;
+    informed.inventory_cap = 100;
+    informed.order_qty = 10;
+    informed.lag_steps = 0;
+    InstitutionalTraderConfig inst;
+    inst.parent_qty = 200;
+    inst.duration_steps = 40;
+    inst.slices = 4;
+    inst.gap_steps = 60;
+    inst.limit_offset_ticks = 2.0;
+    config.seats.emplace_back(informed);  // AgentId 2
+    config.seats.emplace_back(inst);      // AgentId 3
+
+    const FullRun run = runFull(config);
+    REQUIRE(run.steps_completed == 700);
+    const auto rows = lines(run.parents);
+    CHECK(rows.front() + "\n" == kParentsHeader);
+    // Parent p starts at 61 + 100p and ends 39 steps later: 61..100, 161..200, ... 661..700.
+    REQUIRE(rows.size() == 1 + 7);
+    for (std::size_t p = 0; p < 7; ++p) {
+        const auto fields = split(rows[1 + p], ',');
+        REQUIRE(fields.size() == 9);
+        CHECK(toInt(fields[0]) == 3);
+        CHECK(toInt(fields[1]) == static_cast<std::int64_t>(61 + 100 * p));
+        CHECK(toInt(fields[2]) == static_cast<std::int64_t>(100 + 100 * p));
+        CHECK((fields[3] == "buy" || fields[3] == "sell"));
+        CHECK(toInt(fields[4]) == 200);
+        const std::int64_t filled = toInt(fields[5]);
+        CHECK(filled >= 0);
+        CHECK(filled <= 200);
+        CHECK((filled == 0) == (toInt(fields[6]) == 0));
+        CHECK(toDouble(fields[7]) > 0.0);
+        CHECK(toInt(fields[8]) == 200 - filled);
+    }
+}
+
 TEST_CASE("Two runs with one seed write byte-identical CSV text", "[output]") {
     const Config config = makerConfig(23, 200);
     const FullRun first = runFull(config);
@@ -284,6 +377,7 @@ TEST_CASE("Two runs with one seed write byte-identical CSV text", "[output]") {
     CHECK(first.market == second.market);
     CHECK(first.agents == second.agents);
     CHECK(first.trades == second.trades);
+    CHECK(first.parents == second.parents);
     const FullRun other = runFull(makerConfig(24, 200));
     CHECK(first.market != other.market);
 }
@@ -374,6 +468,30 @@ TEST_CASE("runMetaJson has every key and the config reads back", "[output]") {
     CHECK(stats.at("rejected_cancels").get<std::int64_t>() == input.stats.rejected_cancels);
     CHECK(stats.at("maker_marketable").get<std::int64_t>() == input.stats.maker_marketable);
     CHECK(input.stats.trades > 0);
+}
+
+TEST_CASE("runMetaJson names the type of every seat", "[output]") {
+    Config config = makerConfig(42, 10);
+    config.seats.emplace_back(InformedTraderConfig{});
+    config.seats.emplace_back(InstitutionalTraderConfig{});
+    er::RunMetaInput input;
+    input.config = config;
+    input.log = "full";
+    input.git_commit = "unknown";
+    input.version = "0.1.0";
+    const nlohmann::json meta = nlohmann::json::parse(er::runMetaJson(input));
+    const auto& seats = meta.at("seats");
+    REQUIRE(seats.size() == 3);
+    const std::vector<std::string> expected = {"fixed_spread_maker", "informed_trader",
+                                               "institutional_trader"};
+    for (std::size_t i = 0; i < 3; ++i) {
+        CHECK(seats[i].at("agent").get<std::size_t>() == i + 1);
+        CHECK(seats[i].at("type").get<std::string>() == expected[i]);
+    }
+    // The config in the file reads back, trader seats included.
+    const auto parsed = equilibrium::io::parseConfig(meta.at("config").dump());
+    REQUIRE(parsed.config.has_value());
+    CHECK(*parsed.config == config);
 }
 
 TEST_CASE("runMetaJson names a halted run and the largest seed", "[output]") {

@@ -100,14 +100,14 @@ struct Replica {
 TEST_CASE("MarketGenerator starts at the opening price, quiet, at step 0", "[market]") {
     MarketConfig c = makeConfig(0.0, 0.01, 0.1);
     c.opening_price_ticks = 12'345;
-    MarketGenerator g(c, Rng(11));
+    MarketGenerator g(c, Rng(11), 0);
     CHECK(g.fundamental() == 12'345.0);
     CHECK(g.regime() == Regime::Quiet);
     CHECK(g.stepsTaken() == 0);
 }
 
 TEST_CASE("MarketGenerator::stepsTaken counts steps", "[market]") {
-    MarketGenerator g(makeConfig(0.0, 0.01, 0.1), Rng(12));
+    MarketGenerator g(makeConfig(0.0, 0.01, 0.1), Rng(12), 0);
     for (std::int64_t i = 1; i <= 25; ++i) {
         g.step();
         CHECK(g.stepsTaken() == i);
@@ -122,7 +122,7 @@ TEST_CASE("MarketGenerator draws exactly uniform01 then normal per step, bit for
     const MarketConfig c = makeConfig(3e-6, 0.05, 0.2);
     requireValid(c, 1'000);
     constexpr std::uint64_t kSeed = 101;
-    MarketGenerator g(c, Rng(kSeed));
+    MarketGenerator g(c, Rng(kSeed), 0);
     Replica replica(c, kSeed);
 
     std::int64_t to_stressed = 0;
@@ -150,7 +150,7 @@ TEST_CASE("MarketGenerator consumes three engine outputs per step in every state
     // count without relying on the sampler code.
     const MarketConfig c = makeConfig(0.0, 0.3, 0.3);
     constexpr std::uint64_t kSeed = 102;
-    MarketGenerator g(c, Rng(kSeed));
+    MarketGenerator g(c, Rng(kSeed), 0);
     Rng raw(kSeed);
     double value = static_cast<double>(c.opening_price_ticks);
     Regime regime = Regime::Quiet;
@@ -177,9 +177,9 @@ TEST_CASE("MarketGenerator consumes three engine outputs per step in every state
 
 TEST_CASE("MarketGenerator: same seed gives the same path, different seeds differ", "[market]") {
     const MarketConfig c = makeConfig(0.0, 0.01, 0.1);
-    MarketGenerator a(c, Rng(13));
-    MarketGenerator b(c, Rng(13));
-    MarketGenerator other(c, Rng(14));
+    MarketGenerator a(c, Rng(13), 0);
+    MarketGenerator b(c, Rng(13), 0);
+    MarketGenerator other(c, Rng(14), 0);
     bool differs = false;
     for (int i = 0; i < 100; ++i) {
         a.step();
@@ -203,7 +203,7 @@ struct LogReturnStats {
 
 LogReturnStats logReturnStats(const MarketConfig& c, std::size_t n, std::uint64_t seed,
                               Regime expected) {
-    MarketGenerator g(c, Rng(seed));
+    MarketGenerator g(c, Rng(seed), 0);
     std::vector<double> r;
     r.reserve(n);
     for (std::size_t i = 0; i < n; ++i) {
@@ -267,28 +267,28 @@ TEST_CASE("GBM log returns, stressed regime (forced), negative drift", "[market]
 
 TEST_CASE("Regime switch probabilities of 0 never switch and of 1 always switch", "[market]") {
     SECTION("p = 0 in both states") {
-        MarketGenerator g(makeConfig(0.0, 0.0, 0.0), Rng(31));
+        MarketGenerator g(makeConfig(0.0, 0.0, 0.0), Rng(31), 0);
         for (int i = 0; i < 1'000; ++i) {
             g.step();
             REQUIRE(g.regime() == Regime::Quiet);
         }
     }
     SECTION("p_quiet_to_stressed = 1 and p_stressed_to_quiet = 0 is absorbing") {
-        MarketGenerator g(makeConfig(0.0, 1.0, 0.0), Rng(32));
+        MarketGenerator g(makeConfig(0.0, 1.0, 0.0), Rng(32), 0);
         for (int i = 0; i < 1'000; ++i) {
             g.step();
             REQUIRE(g.regime() == Regime::Stressed);
         }
     }
     SECTION("p = 1 in both states alternates every step") {
-        MarketGenerator g(makeConfig(0.0, 1.0, 1.0), Rng(33));
+        MarketGenerator g(makeConfig(0.0, 1.0, 1.0), Rng(33), 0);
         for (int i = 1; i <= 1'000; ++i) {
             g.step();
             REQUIRE(g.regime() == (i % 2 == 1 ? Regime::Stressed : Regime::Quiet));
         }
     }
     SECTION("p_quiet_to_stressed = 0 stays quiet even when p_stressed_to_quiet = 1") {
-        MarketGenerator g(makeConfig(0.0, 0.0, 1.0), Rng(34));
+        MarketGenerator g(makeConfig(0.0, 0.0, 1.0), Rng(34), 0);
         for (int i = 0; i < 1'000; ++i) {
             g.step();
             REQUIRE(g.regime() == Regime::Quiet);
@@ -304,7 +304,7 @@ TEST_CASE("Regime switch rates and the long-run share of stressed time", "[marke
     const MarketConfig c = makeConfig(0.0, kPqs, kPsq);
     requireValid(c, static_cast<std::int64_t>(kN));
 
-    MarketGenerator g(c, Rng(41));
+    MarketGenerator g(c, Rng(41), 0);
     std::int64_t quiet_steps = 0, quiet_switches = 0;
     std::int64_t stressed_steps = 0, stressed_switches = 0;
     std::int64_t stressed_after = 0;
@@ -349,8 +349,8 @@ TEST_CASE("Regime switch rates and the long-run share of stressed time", "[marke
 }
 
 TEST_CASE("FundamentalOracle reads the market's current value", "[market]") {
-    MarketGenerator g(makeConfig(0.0, 0.05, 0.2), Rng(51));
-    const FundamentalOracle oracle(g);
+    MarketGenerator g(makeConfig(0.0, 0.05, 0.2), Rng(51), 0);
+    const FundamentalOracle oracle(g, 0);
     CHECK(oracle.value() == g.fundamental());
     CHECK(oracle.value() == 10'000.0);
     double previous = oracle.value();

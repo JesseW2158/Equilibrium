@@ -112,8 +112,8 @@ RunResult runWith(std::int64_t seat1_half_spread, std::uint64_t seed, std::int64
     et::addFixedMaker(config, 3, 10);
 
     Shared shared;
-    const equilibrium::SeatFactory factory = [&](const equilibrium::FundamentalOracle& oracle) {
-        std::vector<Seat> built = equilibrium::makeSeats(config, oracle);
+    const equilibrium::SeatFactory factory = [&](const equilibrium::MarketGenerator& market) {
+        std::vector<Seat> built = equilibrium::makeSeats(config, market);
         std::vector<Seat> seats;
         int tag = 1;
         for (Seat& seat : built) {

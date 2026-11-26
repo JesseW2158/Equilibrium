@@ -130,21 +130,23 @@ SeedResult runSeed(const Config& config, LogMode log, const fs::path& seed_dir,
         std::ofstream market;
         std::ofstream agents;
         std::ofstream trades;
+        std::ofstream parents;
         const fs::path market_path = seed_dir / "market.csv";
         const fs::path agents_path = seed_dir / "agents.csv";
         const fs::path trades_path = seed_dir / "trades.csv";
+        const fs::path parents_path = seed_dir / "parents.csv";
         if (!openForWrite(market, market_path) || !openForWrite(agents, agents_path) ||
-            !openForWrite(trades, trades_path)) {
+            !openForWrite(trades, trades_path) || !openForWrite(parents, parents_path)) {
             result.io_ok = false;
             return result;
         }
-        equilibrium::runner::CsvFullSink sink(market, agents, trades);
+        equilibrium::runner::CsvFullSink sink(market, agents, trades, parents);
         equilibrium::SimulationEngine engine(config, &sink);
         result.status = engine.run(config.run.steps);
         result.steps_completed = engine.stepsCompleted();
         stats = engine.stats();
         result.io_ok = closeChecked(market, market_path) && closeChecked(agents, agents_path) &&
-                       closeChecked(trades, trades_path);
+                       closeChecked(trades, trades_path) && closeChecked(parents, parents_path);
     } else {
         equilibrium::SummaryAccumulator summary;
         equilibrium::SimulationEngine engine(config, &summary);

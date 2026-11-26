@@ -15,6 +15,9 @@
 using equilibrium::Config;
 using equilibrium::ConfigError;
 using equilibrium::FixedSpreadMakerConfig;
+using equilibrium::InformedTraderConfig;
+using equilibrium::InstitutionalTraderConfig;
+using equilibrium::kMaxLagSteps;
 using equilibrium::kMaxOrderQty;
 using equilibrium::kMaxSeats;
 using equilibrium::kMinOrderQty;
@@ -460,5 +463,333 @@ TEST_CASE("seat errors come after noise errors and before cross-field errors", "
         "market.sigma_stressed",
         "market.sigma_stressed",
     };
+    CHECK(fieldsOf(validate(c)) == expected);
+}
+
+// ---- Phase 3 seats: informed and institutional traders -----------------------------
+
+namespace {
+
+// Every field set explicitly; no test depends on the defaults.
+InformedTraderConfig informed(double entry, double exit, std::int64_t cap, std::int64_t qty,
+                              std::int64_t lag) {
+    InformedTraderConfig c;
+    c.entry_threshold_ticks = entry;
+    c.exit_threshold_ticks = exit;
+    c.inventory_cap = cap;
+    c.order_qty = qty;
+    c.lag_steps = lag;
+    return c;
+}
+
+InstitutionalTraderConfig institutional(std::int64_t parent, std::int64_t duration,
+                                        std::int64_t slices, std::int64_t gap, double offset) {
+    InstitutionalTraderConfig c;
+    c.parent_qty = parent;
+    c.duration_steps = duration;
+    c.slices = slices;
+    c.gap_steps = gap;
+    c.limit_offset_ticks = offset;
+    return c;
+}
+
+// baseConfig() with a maker in seat 0, an informed seat in seat 1 and an institutional
+// seat in seat 2, all valid; the run (2000 steps) is long enough for the lag.
+Config traderConfig() {
+    Config c = baseConfig();
+    c.seats = {FixedSpreadMakerConfig{5, 25}, informed(4.0, 1.0, 300, 15, 7),
+               institutional(600, 120, 12, 300, 1.5)};
+    REQUIRE(validate(c).empty());
+    return c;
+}
+
+InformedTraderConfig& informedAt(Config& c, std::size_t i) {
+    return std::get<InformedTraderConfig>(c.seats.at(i));
+}
+
+InstitutionalTraderConfig& institutionalAt(Config& c, std::size_t i) {
+    return std::get<InstitutionalTraderConfig>(c.seats.at(i));
+}
+
+}  // namespace
+
+TEST_CASE("trader seats: valid informed and institutional seats are accepted", "[config]") {
+    CHECK(validate(traderConfig()).empty());
+}
+
+TEST_CASE("informed seat: entry_threshold_ticks is above 0 and at most 10000",
+          "[config]") {
+    for (const double v : {above(0.0), 1.0, 10'000.0}) {
+        INFO("value " << v);
+        Config c = traderConfig();
+        informedAt(c, 1).entry_threshold_ticks = v;
+        informedAt(c, 1).exit_threshold_ticks = 0.0;  // keep exit < entry
+        CHECK(validate(c).empty());
+    }
+    for (const double v : {0.0, below(0.0), above(10'000.0), kNaN, kInf, -kInf}) {
+        INFO("value " << v);
+        Config c = traderConfig();
+        informedAt(c, 1).entry_threshold_ticks = v;
+        informedAt(c, 1).exit_threshold_ticks = 0.0;
+        const auto errors = validate(c);
+        REQUIRE(errors.size() == 1);
+        CHECK(errors[0].field == "seats[1].entry_threshold_ticks");
+    }
+}
+
+TEST_CASE("informed seat: exit_threshold_ticks is 0 to 10000, NaN and infinity rejected",
+          "[config]") {
+    for (const double v : {0.0, above(0.0), 3.5}) {
+        INFO("value " << v);
+        Config c = traderConfig();
+        informedAt(c, 1).exit_threshold_ticks = v;
+        CHECK(validate(c).empty());
+    }
+    for (const double v : {below(0.0), -1.0, above(10'000.0), kNaN, kInf, -kInf}) {
+        INFO("value " << v);
+        Config c = traderConfig();
+        informedAt(c, 1).exit_threshold_ticks = v;
+        const auto errors = validate(c);
+        REQUIRE(errors.size() == 1);  // its own range error only, never also exit >= entry
+        CHECK(errors[0].field == "seats[1].exit_threshold_ticks");
+    }
+}
+
+TEST_CASE("informed seat: integer fields, bounds are inclusive", "[config]") {
+    struct F {
+        const char* key;
+        std::int64_t lo;
+        std::int64_t hi;
+        std::function<void(InformedTraderConfig&, std::int64_t)> set;
+    };
+    const std::vector<F> fields = {
+        {"inventory_cap", 1, 1'000'000,
+         [](InformedTraderConfig& s, std::int64_t v) { s.inventory_cap = v; }},
+        {"order_qty", kMinOrderQty, kMaxOrderQty,
+         [](InformedTraderConfig& s, std::int64_t v) { s.order_qty = v; }},
+        {"lag_steps", 0, kMaxLagSteps,
+         [](InformedTraderConfig& s, std::int64_t v) { s.lag_steps = v; }},
+    };
+    for (const auto& f : fields) {
+        const std::string path = std::string("seats[1].") + f.key;
+        for (const std::int64_t v : {f.lo, f.hi}) {
+            INFO("field " << path << " value " << v);
+            // lag_steps = kMaxLagSteps needs a run at least that long (and a tame path).
+            Config c = crossFieldConfig(10'000, 0.0, 0.0001, 0.0001);
+            c.seats = {FixedSpreadMakerConfig{5, 25}, informed(4.0, 1.0, 300, 15, 7)};
+            f.set(informedAt(c, 1), v);
+            CHECK(validate(c).empty());
+        }
+        for (const std::int64_t v : {f.lo - 1, f.hi + 1, std::int64_t{-5},
+                                     std::numeric_limits<std::int64_t>::min(),
+                                     std::numeric_limits<std::int64_t>::max()}) {
+            if (v >= f.lo && v <= f.hi) {
+                continue;
+            }
+            INFO("field " << path << " value " << v);
+            Config c = traderConfig();
+            f.set(informedAt(c, 1), v);
+            const auto errors = validate(c);
+            REQUIRE(errors.size() == 1);
+            CHECK(errors[0].field == path);
+            CHECK(errors[0].message.find(std::to_string(v)) != std::string::npos);
+        }
+    }
+}
+
+TEST_CASE("informed seat: max_participation is in (0, 1], NaN and infinity rejected",
+          "[config]") {
+    for (const double v : {above(0.0), 0.25, 0.5, below(1.0), 1.0}) {
+        INFO("value " << v);
+        Config c = traderConfig();
+        informedAt(c, 1).max_participation = v;
+        CHECK(validate(c).empty());
+    }
+    for (const double v : {0.0, below(0.0), -0.5, above(1.0), 2.0, kNaN, kInf, -kInf}) {
+        INFO("value " << v);
+        Config c = traderConfig();
+        informedAt(c, 1).max_participation = v;
+        const auto errors = validate(c);
+        REQUIRE(errors.size() == 1);
+        CHECK(errors[0].field == "seats[1].max_participation");
+    }
+}
+
+TEST_CASE("informed seat: exit must be below entry, reported at exit_threshold_ticks",
+          "[config]") {
+    Config c = traderConfig();
+    informedAt(c, 1).entry_threshold_ticks = 4.0;
+    informedAt(c, 1).exit_threshold_ticks = below(4.0);
+    CHECK(validate(c).empty());
+
+    for (const double exit : {4.0, above(4.0), 5.0}) {
+        INFO("exit " << exit);
+        informedAt(c, 1).exit_threshold_ticks = exit;
+        const auto errors = validate(c);
+        REQUIRE(errors.size() == 1);
+        CHECK(errors[0].field == "seats[1].exit_threshold_ticks");
+    }
+
+    // exit = 0 is allowed ("never unwind by threshold").
+    informedAt(c, 1).exit_threshold_ticks = 0.0;
+    CHECK(validate(c).empty());
+}
+
+TEST_CASE("informed seat: a bad entry is reported once, not again as exit >= entry",
+          "[config]") {
+    for (const double entry : {kNaN, -2.0}) {
+        Config c = traderConfig();
+        informedAt(c, 1).entry_threshold_ticks = entry;
+        informedAt(c, 1).exit_threshold_ticks = 1.0;
+        const auto errors = validate(c);
+        REQUIRE(errors.size() == 1);
+        CHECK(errors[0].field == "seats[1].entry_threshold_ticks");
+    }
+}
+
+TEST_CASE("informed seat: lag_steps may not exceed run.steps", "[config]") {
+    Config c = traderConfig();  // run.steps = 2000
+    informedAt(c, 1).lag_steps = 2'000;
+    CHECK(validate(c).empty());
+    informedAt(c, 1).lag_steps = 2'001;
+    auto errors = validate(c);
+    REQUIRE(errors.size() == 1);
+    CHECK(errors[0].field == "seats[1].lag_steps");
+    CHECK(errors[0].message.find("2001") != std::string::npos);
+    CHECK(errors[0].message.find("2000") != std::string::npos);
+
+    // An invalid run.steps is reported once, at its own path.
+    c = traderConfig();
+    c.run.steps = 0;
+    errors = validate(c);
+    REQUIRE(errors.size() == 1);
+    CHECK(errors[0].field == "run.steps");
+
+    // So is an invalid lag.
+    c = traderConfig();
+    informedAt(c, 1).lag_steps = -1;
+    errors = validate(c);
+    REQUIRE(errors.size() == 1);
+    CHECK(errors[0].field == "seats[1].lag_steps");
+}
+
+TEST_CASE("institutional seat: limit_offset_ticks in [0, 1000]", "[config]") {
+    for (const double v : {0.0, 0.25, 1000.0}) {
+        INFO("value " << v);
+        Config c = traderConfig();
+        institutionalAt(c, 2).limit_offset_ticks = v;
+        CHECK(validate(c).empty());
+    }
+    for (const double v : {below(0.0), above(1000.0), kNaN, kInf, -kInf}) {
+        INFO("value " << v);
+        Config c = traderConfig();
+        institutionalAt(c, 2).limit_offset_ticks = v;
+        const auto errors = validate(c);
+        REQUIRE(errors.size() == 1);
+        CHECK(errors[0].field == "seats[2].limit_offset_ticks");
+    }
+}
+
+TEST_CASE("institutional seat: integer fields, bounds are inclusive", "[config]") {
+    struct F {
+        const char* key;
+        std::int64_t lo;
+        std::int64_t hi;
+        std::function<void(InstitutionalTraderConfig&, std::int64_t)> set;
+        std::function<void(InstitutionalTraderConfig&)> prep;
+    };
+    // duration_steps at its bounds needs slices to stay a divisor of it: slices = 1.
+    const std::vector<F> fields = {
+        {"parent_qty", kMinOrderQty, kMaxOrderQty,
+         [](InstitutionalTraderConfig& s, std::int64_t v) { s.parent_qty = v; },
+         [](InstitutionalTraderConfig&) {}},
+        {"duration_steps", 1, 100'000,
+         [](InstitutionalTraderConfig& s, std::int64_t v) { s.duration_steps = v; },
+         [](InstitutionalTraderConfig& s) { s.slices = 1; }},
+        {"gap_steps", 0, 1'000'000,
+         [](InstitutionalTraderConfig& s, std::int64_t v) { s.gap_steps = v; },
+         [](InstitutionalTraderConfig&) {}},
+    };
+    for (const auto& f : fields) {
+        const std::string path = std::string("seats[2].") + f.key;
+        for (const std::int64_t v : {f.lo, f.hi}) {
+            INFO("field " << path << " value " << v);
+            Config c = traderConfig();
+            f.prep(institutionalAt(c, 2));
+            f.set(institutionalAt(c, 2), v);
+            CHECK(validate(c).empty());
+        }
+        for (const std::int64_t v : {f.lo - 1, f.hi + 1, std::int64_t{-5},
+                                     std::numeric_limits<std::int64_t>::min(),
+                                     std::numeric_limits<std::int64_t>::max()}) {
+            if (v >= f.lo && v <= f.hi) {
+                continue;
+            }
+            INFO("field " << path << " value " << v);
+            Config c = traderConfig();
+            f.prep(institutionalAt(c, 2));  // slices = 1 never errors on its own
+            f.set(institutionalAt(c, 2), v);
+            const auto errors = validate(c);
+            REQUIRE(errors.size() == 1);
+            CHECK(errors[0].field == path);
+            CHECK(errors[0].message.find(std::to_string(v)) != std::string::npos);
+        }
+    }
+}
+
+TEST_CASE("institutional seat: slices in [1, duration_steps] and a divisor of it", "[config]") {
+    Config c = traderConfig();  // duration 120
+    for (const std::int64_t slices : {std::int64_t{1}, std::int64_t{12}, std::int64_t{120}}) {
+        institutionalAt(c, 2).slices = slices;
+        CHECK(validate(c).empty());
+    }
+    for (const std::int64_t slices : {std::int64_t{0}, std::int64_t{-3}, std::int64_t{121}}) {
+        institutionalAt(c, 2).slices = slices;
+        const auto errors = validate(c);
+        REQUIRE(errors.size() == 1);
+        CHECK(errors[0].field == "seats[2].slices");
+    }
+    // In range but not a divisor: the cross-field rule, at slices.
+    institutionalAt(c, 2).slices = 7;
+    const auto errors = validate(c);
+    REQUIRE(errors.size() == 1);
+    CHECK(errors[0].field == "seats[2].slices");
+    CHECK(errors[0].message.find("120") != std::string::npos);
+
+    // A bad duration is reported once at its own path, and the divisibility rule does
+    // not run on it.
+    Config d = traderConfig();
+    institutionalAt(d, 2).duration_steps = 0;
+    institutionalAt(d, 2).slices = 1;
+    const auto derrors = validate(d);
+    REQUIRE(derrors.size() == 1);
+    CHECK(derrors[0].field == "seats[2].duration_steps");
+}
+
+TEST_CASE("trader seats: cross-field rules sit between the sigma and the path rule",
+          "[config]") {
+    // sigma_stressed below sigma_quiet and a path far beyond ln(10): two market errors.
+    Config c = crossFieldConfig(10'000, 0.0, 0.05, 0.01);
+    c.noise.size_log_sigma = 3.0;
+    c.seats = {informed(4.0, 4.0, 300, 15, 7), institutional(600, 120, 7, 300, 1.5),
+               informed(4.0, 1.0, 0, 15, 7)};
+    const std::vector<std::string> expected = {
+        "noise.size_log_sigma",
+        "seats[2].inventory_cap",
+        "market.sigma_stressed",        // sigma_stressed < sigma_quiet
+        "seats[0].exit_threshold_ticks",
+        "seats[1].slices",
+        "market.sigma_stressed",        // bounded path
+    };
+    CHECK(fieldsOf(validate(c)) == expected);
+}
+
+TEST_CASE("trader seat errors use the seat's own index among mixed seats", "[config]") {
+    Config c = traderConfig();
+    c.seats.push_back(informed(4.0, 1.0, 300, 15, 7));
+    c.seats.push_back(institutional(600, 120, 12, 300, 1.5));
+    informedAt(c, 3).order_qty = 0;
+    institutionalAt(c, 4).parent_qty = kMaxOrderQty + 1;
+    const std::vector<std::string> expected = {"seats[3].order_qty", "seats[4].parent_qty"};
     CHECK(fieldsOf(validate(c)) == expected);
 }
