@@ -1,6 +1,6 @@
 # ADR-008: Informed trader participation limit
 
-**Status:** Proposed (Phase 3, 2026-11-26; user chose this path on 2026-11-26)
+**Status:** Accepted (user, 2026-11-26, at the Phase 3 exit; outcome at the end)
 **Date:** 2026-11-26
 **Spec:** sections 4.6, 7 (Phase 3), 8 (C10)
 
@@ -35,3 +35,9 @@ Three exploration rounds on config F (seeds 401-500; decisions.md 2026-11-25 and
 - **A `BookView::quantityAtOrBetter(side, limit)` helper:** cleaner, but a public header change; `depth` with SIZE_MAX suffices.
 - **An integer participation field (per mille):** removes the floor-of-double hazard (`floor(0.29 * 100) == 28`); rejected to keep the config style. The grid values 0.5 and 0.25 are exact binary fractions, so the grid is not affected.
 - **Not a volume-participation slicer** (out of scope, spec section 2): this caps each order against standing depth, not against traded volume.
+
+## Outcome (2026-11-26)
+
+- p = 0.5 lives in the committed configs (`configs/phase3_*.json`, path-B point b01), not as the `config.hpp` default, which stays 1.0 (no limit).
+- The participation limit raised ST3-F against paired p = 1 baselines (0.938-0.976 to 0.978-0.989 on seeds 601-700) but did not reach 0.99: Phase 3 attempt 1 fails ST3-F (pooled 0.981). The limit alone did not close the gap.
+- "ST3-F then mostly tests noise and institutional flow" is a hypothesis until diagnostic DX-2 reports (decisions.md 2026-11-26).

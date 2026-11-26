@@ -323,7 +323,7 @@ The arc is one idea per phase: adverse selection (3), competition (4a), a model 
 | Learners do not converge | Several no-regret learners can cycle; the theory promises convergence of average play, not of the play itself. | Checks 1-3 measure average strategies. A cycle is reported as a cycle. |
 | The user cannot defend agent-written code | The project exists to be defended in an interview. | Walkthrough and five questions at every gate. |
 | Noise parameters make the book blow up or dry out | Every later result sits on a stationary book. | Phase 2 stationarity check is a gate. |
-| Price detaches from fundamental | Kills the adverse-selection story. | Informed trader exit rule; tracking-error check in Phase 3. |
+| Price detaches from fundamental | Kills the adverse-selection story. | Tracking-error check ANCHOR-F in Phase 3. Anchoring depends on the aggregate informed cap and the horizon, not on the exit rule (C10): config F (three informed seats) is anchored over 10,000 steps; one informed seat (P-on) is not (Phase 3 attempt 1, decisions.md 2026-11-26). Longer runs re-check it. |
 | The demo swallows the project | A web page is a second product. Polish is unbounded. | Phase 8 comes last. Scope is fixed in section 4.12 and the "out" list. Watch-only, no backend. |
 | The core drifts away from being browser-buildable | A stray `<filesystem>` or thread would mean rework in Phase 8. | Dependency-free core rule from Phase 0; WebAssembly CI job from Phase 2. |
 | The demo shows the adaptive maker losing | One live seed is noisy. | The "run 200 markets" panel; no cherry-picked default seed. |

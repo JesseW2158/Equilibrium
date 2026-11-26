@@ -112,3 +112,20 @@ Advisor on `claude-opus-5-5`. Verdict: CHANGES REQUIRED, 5 blocking, 8 non-block
 ## 7. Pre-attempt-1 check (2026-11-26)
 
 Advisor on `claude-opus-5-5`. Verdict: APPROVE. Non-blocking: stray `}` removed; F hash checked by hand against 9211aa76f603bd2d; commit before the build; P1 and P2 reported as for an informed trader at p = 0.5.
+
+## 8. Phase 3 exit review (2026-11-26)
+
+Advisor on `claude-opus-5-5`. Verdict: CHANGES REQUIRED, 5 blocking, 5 non-blocking. No leak, accounting bug or UB.
+
+| # | Item | Blocking | Where |
+|---|---|---|---|
+| 1 | CI green on the approved HEAD, run id recorded; status.md updated | yes | status.md |
+| 2 | P-on not anchored (0.581); spec 8 row; DX-1 | yes | decisions.md, spec, walkthrough |
+| 3 | User decision record: exit with the FAIL; F as the 4a population; ADR-008 status and outcome | yes | decisions.md, ADR-008 |
+| 4 | config.hpp defaults are not the tested population; promised cap-share and D3 note | yes | config.hpp comment |
+| 5 | Forking-paths table in the walkthrough; statements (a)-(c) in decisions.md | yes | walkthrough, decisions.md |
+| 6 | ST3-F mechanism after ADR-008 unexplained: DX-2 | no | diagnostics |
+| 7 | F's mispricing level: DX-3 | no | diagnostics |
+| 8 | M pnl_fund no longer about 2 x pnl_mid, confirming the Phase 2 D2 reading | no | walkthrough |
+| 9 | Depth copied per act; helper if profiling flags it | no | none now |
+| 10 | Phase 4a inheritance list in handoff.md | no | handoff.md |
