@@ -111,8 +111,7 @@ struct SeedResult {
     bool io_ok = true;
 };
 
-// Runs one seed and writes its files. `summary_file` is the batch's summary.csv in
-// summary mode, else null.
+// Runs one seed and writes its files. `summary_file` is the batch's summary.csv (both modes).
 SeedResult runSeed(const Config& config, LogMode log, const fs::path& seed_dir,
                    std::ofstream* summary_file, const fs::path& summary_path) {
     SeedResult result;
@@ -125,7 +124,12 @@ SeedResult runSeed(const Config& config, LogMode log, const fs::path& seed_dir,
         return result;
     }
 
+    // summary.csv gets a row in both log modes (ADR-009 s1): the summary and the edge
+    // accumulators run beside the per-step CSV sink in full mode.
     equilibrium::EngineStats stats;
+    equilibrium::SummaryAccumulator summary;
+    equilibrium::runner::EdgeAccumulator edge(
+        static_cast<double>(config.market.opening_price_ticks));
     if (log == LogMode::Full) {
         std::ofstream market;
         std::ofstream agents;
@@ -140,7 +144,8 @@ SeedResult runSeed(const Config& config, LogMode log, const fs::path& seed_dir,
             result.io_ok = false;
             return result;
         }
-        equilibrium::runner::CsvFullSink sink(market, agents, trades, parents);
+        equilibrium::runner::CsvFullSink csv(market, agents, trades, parents);
+        equilibrium::runner::FanOutSink sink({&csv, &summary, &edge});
         equilibrium::SimulationEngine engine(config, &sink);
         result.status = engine.run(config.run.steps);
         result.steps_completed = engine.stepsCompleted();
@@ -148,17 +153,20 @@ SeedResult runSeed(const Config& config, LogMode log, const fs::path& seed_dir,
         result.io_ok = closeChecked(market, market_path) && closeChecked(agents, agents_path) &&
                        closeChecked(trades, trades_path) && closeChecked(parents, parents_path);
     } else {
-        equilibrium::SummaryAccumulator summary;
-        equilibrium::SimulationEngine engine(config, &summary);
+        equilibrium::runner::FanOutSink sink({&summary, &edge});
+        equilibrium::SimulationEngine engine(config, &sink);
         result.status = engine.run(config.run.steps);
         result.steps_completed = engine.stepsCompleted();
         stats = engine.stats();
-        equilibrium::runner::writeSummaryRows(*summary_file, config.run.seed, summary,
-                                              result.status);
-        if (!*summary_file) {
-            std::cerr << "runner: error writing " << summary_path.string() << '\n';
-            result.io_ok = false;
-        }
+    }
+    if (!equilibrium::runner::writeSummaryRows(*summary_file, config.run.seed, summary, edge,
+                                               result.status)) {
+        std::cerr << "runner: internal error: summary and edge accumulators disagree for seed "
+                  << config.run.seed << '\n';
+        result.io_ok = false;
+    } else if (!*summary_file) {
+        std::cerr << "runner: error writing " << summary_path.string() << '\n';
+        result.io_ok = false;
     }
     result.trades = stats.trades;
     if (!result.io_ok) {
@@ -228,12 +236,10 @@ int runBatch(const equilibrium::runner::CliOptions& options) {
 
     std::ofstream summary_file;
     const fs::path summary_path = out_dir / "summary.csv";
-    if (log == LogMode::Summary) {
-        if (!openForWrite(summary_file, summary_path)) {
-            return kExitUsage;
-        }
-        equilibrium::runner::writeSummaryHeader(summary_file);
+    if (!openForWrite(summary_file, summary_path)) {
+        return kExitUsage;
     }
+    equilibrium::runner::writeSummaryHeader(summary_file);
 
     bool overflow = false;
     // `seed` is unsigned and `last` may be the maximum value: stop after the last
@@ -259,7 +265,7 @@ int runBatch(const equilibrium::runner::CliOptions& options) {
         }
     }
 
-    if (log == LogMode::Summary && !closeChecked(summary_file, summary_path)) {
+    if (!closeChecked(summary_file, summary_path)) {
         return kExitUsage;
     }
     return overflow ? kExitOverflow : 0;
