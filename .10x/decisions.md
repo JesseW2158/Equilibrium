@@ -513,3 +513,39 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
 - The prediction (ST1-T pass, low confidence) was wrong at n = 100. At n = 200 the half-width should shrink by about 1/sqrt(2), so the attempt-1 outcome of ST1-T is uncertain, not determined. Nothing is changed.
 - Per the rule written before exploration, this POP-T failure goes to the user before attempt 1.
 - **User decision:** run attempt 1 on 50,300-50,499 now. ST1-T is declared as at risk, next to the predicted TUNE-CONF failure. Nothing is changed.
+
+### 2026-11-26 — Phase 4a attempt 1 (50,300-50,499): GATE FAIL on TUNE-CONF (predicted) and WC-MARKOUT; not void
+- Runner at b3a5d95, no -dirty; 3,400 runs (17 configs x 200 seeds), all status running, 0 refused or halted. Gate CLI exit 1. Report: `data/sim_results/phase4a_attempt1/report/gate.md` and `.json` (gitignored); the result tables are copied into `.10x/sanity/phase-4a-attempt1-report.md`.
+- **Integrity: all PASS** (CONS, BOOK, MK4, CAP, INF-PX, PAR, ACCT, CONS-T, LOOK on 8 seats; no flag, so no replication). Not void.
+- **WC-FILLS PASS:** the width-1 maker gets about 8.9k-13.9k more fills and 75k-106k more shares per seed than widths 2, 4 and 8.
+- **WC-MARKOUT FAIL (all three):** m_0(1) - m_0(w) = +6.26 [5.93, 6.59] (w = 2), +13.30 [12.19, 14.39] (w = 4), +9.27 [7.90, 10.59] (w = 8). Pooled m_0 per share by width is -3.70 / -9.95 / -17.00 / -12.96, so the narrowest maker has the *least* adverse per-share markout, the opposite of the winner's-curse hypothesis. The pre-stated explanation (ADR-009 s6), offered and not a pass, is the decomposition s(c_t - p) + s(V_t - c_t) by width:
+
+  | Width | Spread part | Adverse part |
+  |---|---|---|
+  | 1 | +1.13 | -4.83 |
+  | 2 | +2.15 | -12.10 |
+  | 4 | +4.27 | -21.26 |
+  | 8 | +8.23 | -21.19 |
+
+  The spread part grows with the width, as built. The adverse part grows faster, up to w = 4. A wider maker is filled only when flow sweeps through the inner levels, and those fills are selected on a large |V - c|. The width-1 maker also absorbs the uninformed flow, which dilutes its per-share adverse selection. This is depth-dependent adverse selection: per share, the narrow quote is not the most picked-off.
+- **SEAT PASS:** every seat CI is inside [0.24, 0.26], within about +/-0.0012 of 0.25.
+- **TUNE-CONF FAIL, as predicted:** w' = 8: +20,477 [17,835, 23,027]; 10: +28,038 [25,625, 30,207]; 12: +27,817 [25,524, 29,982]. Every other w' is negative, or about 0 at w' = 20. **Out-of-sample g(w*) = 28,038 at argmax 10**, against in-sample 27,914 at best response 10: it replicates.
+- **POP-T: all PASS.**
+  - ANCHOR-T: -0.010 [-0.043, 0.024].
+  - **ST1-T: -0.006 [-0.020, 0.008].** The exploration failure at n = 100 did not recur.
+  - ST2-T, ST3-T and CAPSHARE-T pass.
+- **Reported:**
+  - REF-V T against F1*: quiet -0.006 [-0.009, -0.003], stressed +0.050 [0.042, 0.059]. The prediction "d >= 0" holds stressed and is slightly wrong in quiet.
+  - REF-V T against F1: quiet +0.070, stressed -0.294.
+  - Levels:
+
+    | Config | Quiet | Stressed |
+    |---|---|---|
+    | T | 7.14 | 25.55 |
+    | F1 | 6.68 | 35.21 |
+    | F1* | 7.18 | 24.24 |
+
+    Phase 3's F was 6.71 / 33.75.
+  - MK2 in T: about -0.8 to +0.9 ticks per share; T breaks even.
+  - SEAT-EDGE in T: about -0.3 to -0.46 ticks per share, similar across seats.
+- Per the reading rules: no attempt 2, and no void rerun (50,500-50,699 unused). TUNE-CONF fails, so 4b uses w* = 16 with the out-of-sample g(w*) beside it. Thresholds are unchanged.
