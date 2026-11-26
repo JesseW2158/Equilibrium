@@ -108,4 +108,7 @@ Advisor on `claude-opus-5-5`. Verdict: CHANGES REQUIRED, 5 blocking, 8 non-block
 | 11 | ST3-F expectation unpaired: paired p = 1 baselines on 601-700 | no | decisions.md |
 | 12 | Effects of n = 200 on per-seed minimum and selection power stated | no | thresholds |
 | 13 | Field last in struct and io table; io tests for omitted key and canonical output | no | code |
-}
+
+## 7. Pre-attempt-1 check (2026-11-26)
+
+Advisor on `claude-opus-5-5`. Verdict: APPROVE. Non-blocking: stray `}` removed; F hash checked by hand against 9211aa76f603bd2d; commit before the build; P1 and P2 reported as for an informed trader at p = 0.5.

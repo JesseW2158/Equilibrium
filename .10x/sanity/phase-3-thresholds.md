@@ -195,3 +195,8 @@ advance" for Phase 3, as follows (advisor review 6):
 - Stated before the runs: ST3-F's "every seed >= 0.95" is a minimum over 200 seeds in the
   confirmation and the attempt, stricter than at n = 100; selection at n = 100 has less ANCHOR-F
   power than the confirmation, so an anchored point may be skipped (conservative).
+
+Addendum, 2026-11-26 (user decision, before attempt 1): attempt 1 runs although config F failed the
+exploration target. The informed and institutional parameters are those of path-B point b01 (first in
+the written order meeting every item but ST3-F), set in the committed configs rather than as the
+`config.hpp` defaults; ST3-F is declared in advance as expected to fail. Nothing else changes.

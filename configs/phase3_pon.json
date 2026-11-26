@@ -30,9 +30,10 @@
       "type": "informed_trader",
       "entry_threshold_ticks": 3.0,
       "exit_threshold_ticks": 1.0,
-      "inventory_cap": 200,
-      "order_qty": 20,
-      "lag_steps": 0
+      "inventory_cap": 10000,
+      "order_qty": 10,
+      "lag_steps": 0,
+      "max_participation": 0.5
     }
   ]
 }
