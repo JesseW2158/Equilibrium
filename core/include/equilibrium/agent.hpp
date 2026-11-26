@@ -36,7 +36,7 @@ struct PublicTrade {
 // of its own submissions. That is a small information leak about other participants'
 // activity (the noise flow and the other agents) that the public tape does not give.
 // No agent uses it; the engine does not hide it. Fixing it would mean per-agent opaque
-// ids. DRAFT: document only; alternative: give agents an engine-side per-agent id that
+// ids. Decision: document only. Alternative considered: give agents an engine-side per-agent id that
 // is dense in the agent's own submissions.
 struct Fill {
     std::uint64_t seq = 0;   // the trade's PublicTrade::seq on the tape
@@ -68,8 +68,8 @@ struct ParentRecord {
     double arrival_reference = 0.0;  // the referencePrice() the trader saw at its own
                                      // act in start_step, i.e. after any arrivals ahead
                                      // of it in that step's shuffled slot order
-                                     // (DRAFT: extra fields beyond quantity; drop them
-                                     // if only quantity is wanted)
+                                     // (extra fields beyond quantity are kept
+                                     // so analysis can use them)
 
     [[nodiscard]] Qty unfilledQty() const noexcept { return parent_qty - filled_qty; }
 
@@ -165,8 +165,8 @@ public:
     // on its outcome: the completed parents are an unbiased sample. The trader's PnL
     // still includes the partial parent, through the ledger. An analysis reports the
     // number of completed parents.
-    // DRAFT: a non-pure virtual on Agent, delivered to sinks as
-    // StepSnapshot::parent_records. Alternatives: (a) an engine accessor
+    // Decision: a non-pure virtual on Agent, delivered to sinks as
+    // StepSnapshot::parent_records. Alternatives considered: (a) an engine accessor
     // parentRecords(seat), which still needs this virtual, and which the runner cannot
     // call per step; (b) a per-seat shortfall counter in AgentState, which loses the
     // per-parent detail and still needs the virtual. Chosen: the event list reuses the

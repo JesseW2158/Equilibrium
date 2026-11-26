@@ -411,7 +411,8 @@ def test_input_errors_exit_2(tmp_path, capsys):
         return d.main(["--batch", f"x={dd}"], settings=SMALL)
 
     assert code_for(D3_SPECS) == 0
-    assert code_for(D3_SPECS, first_seed=1000) == 2  # outside 401-999
+    assert code_for(D3_SPECS, first_seed=1000) == 2  # outside 401-900
+    assert code_for(D3_SPECS, first_seed=901) == 2  # 901-999 are plumbing only
     assert code_for(D3_SPECS, first_seed=398) == 2  # 398-401: seeds below 401
     assert code_for([dict(commit="abc-dirty", **s) for s in D3_SPECS]) == 2
     no_inst = [dict(seats=SEATS_F[:4], **s) for s in D3_SPECS]
@@ -778,7 +779,7 @@ def test_dx1_dx3_input_checks(tmp_path, capsys):
 
 def test_dx2_input_checks(tmp_path, capsys):
     b = make_batch(tmp_path / "b", [DX2_SPEC, FILL], first_seed=1000)
-    assert d.main(["dx2", "--batch", f"x={b}"], settings=SMALL) == 2  # outside 401-999
+    assert d.main(["dx2", "--batch", f"x={b}"], settings=SMALL) == 2  # outside 401-900
     dirty = make_batch(tmp_path / "d", [dict(commit="x-dirty", **s) for s in (DX2_SPEC, FILL)])
     assert d.main(["dx2", "--batch", f"x={dirty}"], settings=SMALL) == 2
     assert d.main(["dx2", "--batch", "nolabel"], settings=SMALL) == 2

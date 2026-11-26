@@ -28,7 +28,7 @@ public:
     // does not change the path: step() draws exactly what it drew before.
     // Precondition, asserted: max_lag_steps >= 0. There is no default: every caller
     // states it (0 keeps only the current value).
-    // DRAFT: constructor argument; alternative: a separate retainHistory(n) call
+    // Decision: constructor argument. Alternatives considered: a separate retainHistory(n) call
     // before the first step (a window that can be forgotten), or keeping the whole
     // path (unbounded; rejected for the demo).
     MarketGenerator(const MarketConfig& config, Rng rng, std::int64_t max_lag_steps);

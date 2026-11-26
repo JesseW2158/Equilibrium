@@ -28,7 +28,7 @@ Earlier user decisions that shaped the phase: ST3-F left unchanged after the ste
 | Guard | `cmake/check_core_deps.cmake` | `fundamental_oracle.hpp` and `informed_trader.hpp` are includable only from `informed_trader.*`, with a self-test. |
 | Python | `python/src/equilibrium_analysis/phase3_sanity.py`, `phase3_diagnostics.py` (D1, D3, DX-1..DX-3) and `phase2_long_horizon.py` (ST1-LH) | The gate (`--attempt 1` enforces exactly seeds 50,100-50,299; `1r` is the void rerun block), the explore mode, DX-1..DX-3. The explore mode cannot compute a maker number, and a test enforces that. |
 
-Tests at the ADR-008 commit (1629eca): 378/378 CTest on gcc, gcc-release and MSVC; 283 pytest. Catch2 listed 314 test cases when the traders were first written. CI on the final HEAD is not yet recorded (section 9).
+Tests at the ADR-008 commit (1629eca): 378/378 CTest on gcc, gcc-release and MSVC; 283 pytest. Catch2 listed 314 test cases when the traders were first written. CI run 45779090154 is green on all 7 jobs at ec05bb6, the last code commit before the final-review fixes; a new run on the final HEAD is pending (section 9).
 
 ## 2. Design choices and how to defend them
 
@@ -53,7 +53,7 @@ Tests at the ADR-008 commit (1629eca): 378/378 CTest on gcc, gcc-release and MSV
 
 ## 4. Seeds and the forking paths
 
-Every look at data that fed a decision is listed. Reserved seeds (50,000-50,999, ADR-006 note) are used for attempts only; exploration used 1-700.
+Every look at data that fed a decision is listed. Reserved seeds (50,000-50,999, ADR-006 note) are used for attempts only; exploration used 1-500 and 601-700.
 
 | Look | Seeds | What was evaluated | Outcome | Decision made after it |
 |---|---|---|---|---|
@@ -67,7 +67,7 @@ Every look at data that fed a decision is listed. Reserved seeds (50,000-50,999,
 | Attempt 1 | 50,100-50,299 | Gate, 5 configs | GATE FAIL on ST3-F alone | No attempt 2 |
 | DX-2 | b01 outputs on 601-700 | Re-read of exploration data | See section 6 | Diagnostic only |
 
-Counts: 37 evaluations of config F in total (1 + 12 + 12 + 8 + 4), on 401-500 (25) and 601-700 (12). Seeds 401-500 were used in three selection rounds (steps 1, 2 and 3). Seeds 501-600 and 701-999 were never used: the planned confirmations on 501-600 (step 2/3) and 701-900 (path B) never ran because no point reached the stage of being confirmed. Seeds 90,001-90,002 were used once for a plumbing smoke of the gate with no values read.
+Counts: 37 evaluations of config F in total (1 + 12 + 12 + 8 + 4), on 401-500 (25) and 601-700 (12). Seeds 401-500 were used in three selection rounds (steps 1, 2 and 3). Seeds 501-600 and 701-900 were never used (901-999 are plumbing only): the planned confirmations on 501-600 (step 2/3) and 701-900 (path B) never ran because no point reached the stage of being confirmed. Seeds 90,001-90,002 were used once for a plumbing smoke of the gate with no values read.
 
 Decisions taken after seeing data:
 
@@ -85,7 +85,7 @@ Statements the record lacked, from the exit-review decisions entry:
 - (c) P1 and P2 were blind: explore mode cannot read A, P-on or P-off. ANCHOR-F, ST1-F and ST2-F at b01 were seen once on 601-700, so their attempt values are confirmations.
 - (d) The move from n = 100 to n = 200 was motivated after seeing ANCHOR-F near-misses on exploration seeds; the bar is unchanged.
 
-Reserved seeds used: 50,000-50,299 (Phase 2 50,000-50,099; Phase 3 attempt 1 50,100-50,299). Next free: 50,300. Exploration seeds used: 1-700.
+Reserved seeds used: 50,000-50,299 (Phase 2 50,000-50,099; Phase 3 attempt 1 50,100-50,299). Next free: 50,300. Exploration seeds used: 1-500 and 601-700 (501-600 and 701-900 unused; 901-999 plumbing only).
 
 ## 5. Results: attempt 1, seeds 50,100-50,299 (n = 200), commit 78bf195
 
@@ -120,7 +120,7 @@ Reported against expectations stated in advance:
 ## 6. What the mechanism diagnostics found
 
 ### Where this stands for the user
-ST3-F is a sanity check of the population (a book that is two-sided at the end of 99% of steps), not a spec check. With config F it is 98.1%. The diagnostics below say what produces the other 1.9%, and that part is not the informed traders.
+ST3-F is a sanity check of the population (a book that is two-sided at the end of 99% of steps), not a spec check. With config F it is 98.1%. The diagnostics below do not establish what produces the other 1.9%. They show that informed seats thin the side that later empties, and that the two-sided share falls as informed seats are added (M 0.9999 with none, P-on 0.9961 with one, F 0.9812 with three), which suggests most of the gap comes with informed flow. ST3-F's cause is not established.
 
 ### The cap is a horizon (spec C10)
 The exit rule cannot bound inventory in this book. Every informed trade takes liquidity and its price impact is permanent (noise limit orders are priced off the reference price, not V), so an unwind re-triggers entry. Holding the price near V needs aggregate informed inventory of about (V_t - V_0) / lambda plus the noise flow's cumulative imbalance; that grows like sqrt(t), so an inventory cap only sets the horizon over which the price stays anchored. D3 (earlier parameters, p = 1): slope 1.17 to 11.6 shares per tick; q95 of required aggregate |inventory| up to 8,527 at 10,000 steps and 19,067 at 50,000. Those D3 numbers came from order_qty 20-50, cap <= 5,000, p = 1, not from b01. At b01 the cap share is 0 for each F seat. Spec section 8 row and C10 are updated.
@@ -139,11 +139,11 @@ Mean abs(ref - V) is 168.7 ticks on steps with the informed seat at the cap and 
 - Reading: the cap carries most of P-on's detachment, but one seat at p = 0.5 and order_qty 10 does not fully anchor the price even below its cap.
 - **Selection caveat:** "never capped" is selected on the path (seeds whose V wandered less, so the seat had less to absorb). The split is descriptive, not causal.
 
-### DX-2: the last taker of an emptied side was never informed (b01, seeds 601-700)
-One-sided end-of-step rate: 0.0140 quiet, 0.0633 stressed (stressed above quiet, as expected), 0.0185 overall (16,679 of 900,000 steps). An informed seat took the emptied side in 67.8% of one-sided steps (down from 81-96% before ADR-008, as expected). But the last taker of the emptied side was never informed (0 of 16,679): noise market orders 88.2%, institutional children 11.8%. ADR-008's per-seat bound holds in the data: the informed seats thin a side, and noise or institutional flow empties it. This is the support for ADR-008's statement that ST3-F "then mostly tests noise and institutional flow".
+### DX-2: who took the emptied side (b01, seeds 601-700)
+One-sided end-of-step rate: 0.0140 quiet, 0.0633 stressed (stressed above quiet, as expected), 0.0185 overall (16,679 of 900,000 steps). An informed seat took the emptied side in 67.8% of one-sided steps (down from 81-96% before ADR-008, as expected). The last taker of the emptied side was never informed (0 of 16,679): noise market orders 88.2%, institutional children 11.8%. That zero is not a finding about cause. It holds by construction under ADR-008: an informed IOC at p < 1 takes floor(p x D) < D, makers act before arrivals, and informed and institutional traders never cancel, so no informed seat can be the last taker. The table checks ADR-008's per-seat guarantee in the data. What it does show is that informed seats took from the emptied side in 67.8% of one-sided steps, so they thin the side and noise (88%) or institutional (12%) flow takes the last share. DX-2 does not apportion the one-sided steps by cause. The two-sided share falls with informed seats (M 0.9999 with none, P-on 0.9961 with one, F 0.9812 with three), which suggests most of the gap comes with informed flow. ST3-F's cause is therefore not established.
 
 ### DX-3: the level of mispricing (F, attempt seeds)
-Mean abs(ref - V) over steps 1,001-10,000: 6.71 [6.59, 6.84] ticks in quiet steps, 33.75 [32.67, 34.86] in stressed steps, 9.37 [9.11, 9.65] overall. With entry 3, the mispricing a lag-5 seat sees (V moves about 4.5 ticks in 5 quiet steps) is small next to the level of 6.7 ticks. That explains why lag 5 earns 86% of lag 0's per-share profit (12.00 against 13.99), and the maker's loss of 4.4 ticks per share in F (DX-3's reading; the arithmetic linking the two is not computed here).
+Mean abs(ref - V) over steps 1,001-10,000: 6.71 [6.59, 6.84] ticks in quiet steps, 33.75 [32.67, 34.86] in stressed steps, 9.37 [9.11, 9.65] overall. With entry 3, the mispricing a lag-5 seat sees (V moves about 4.5 ticks in 5 quiet steps) is small next to the level of 6.7 ticks. That is consistent with lag 5 earning 86% of lag 0's per-share profit (12.00 against 13.99) and with the maker's loss of 4.4 ticks per share in F (the arithmetic linking them is not computed here).
 
 ## 7. Config M regression and the open Phase 2 items
 
@@ -180,7 +180,7 @@ Mean abs(ref - V) over steps 1,001-10,000: 6.71 [6.59, 6.84] ticks in quiet step
 3. Anchoring is verified to 10,000 steps only, and only for three informed seats; one informed seat does not anchor the price (P-on d 0.581, DX-1). Longer runs must re-check ANCHOR and CAPSHARE.
 4. P1 and P2 are shown for p = 0.5 only. P1's magnitude depends on p (config A fills floor(10p) shares).
 5. In stressed steps the informed seats lag V by design: mean abs(ref - V) 33.75 ticks stressed against 6.71 quiet.
-6. The one-sided book occurs in about 2% of steps (1.9% in the attempt, 1.85% in DX-2), almost always emptied by noise market orders or institutional children.
+6. The one-sided book occurs in about 2% of steps (1.9% in the attempt, 1.85% in DX-2). The last taker is always noise or institutional flow (by construction under ADR-008), after informed seats have thinned the side; the cause of the 1.9% is not established.
 7. The fixed-spread maker (half-spread 2) loses 4.42 ticks per share in F (MK2-F), so any maker result in F needs that baseline (section 9).
 8. The institutional trader's mean shortfall is 0.158 over 20 parents per seed. Open parents at run end are censored (documented in `agent.hpp`).
 9. The `OrderId` gap side channel (section 3).
@@ -191,7 +191,7 @@ Mean abs(ref - V) over steps 1,001-10,000: 6.71 [6.59, 6.84] ticks in quiet step
 
 ## 9. What is not done, and what Phase 4a inherits
 
-Not done: CI on the final HEAD (run id to be recorded in `status.md`), the final-reviewer pass, user approval and merge into `master`.
+Done: this walkthrough is committed (86d70d7); CI run 45779090154 is green on all 7 jobs at ec05bb6, the last code commit before the final-review fixes. Not done: pending: CI on the final HEAD after the final-review fixes (those fixes change code, so a new run is required before merge), user approval and merge into `master`.
 
 Phase 4a inherits (also in `handoff.md`):
 
@@ -199,13 +199,13 @@ Phase 4a inherits (also in `handoff.md`):
 - **Horizon:** anchoring was verified to 10,000 steps only. Longer runs re-check ANCHOR and CAPSHARE.
 - **Baseline:** the half-spread-2 maker loses 4.4 ticks per share in F, so a 4b win over an untuned maker is too good by construction. In 4a, tune the widths on training seeds first.
 - **One-sided book:** about 2% of steps, so the 4b no-rival fallback is exercised.
-- **Seeds:** reserved 50,000-50,299 used, next block 50,300; exploration 1-700 used.
+- **Seeds:** reserved 50,000-50,299 used, next block 50,300; exploration 1-500 and 601-700 used (501-600 and 701-900 unused; 901-999 plumbing only).
 
 ## 10. Interview questions
 
 1. **"Your gate failed. Why is this a Phase 3 you can defend?"**
 
-   The failure is one item, ST3-F, and it was declared before the run. Every check of the spec's Phase 3 sanity text passes: the maker loses to an informed trader with no noise (P1: -170,694 [-208,180, -135,827]) and |mid - V| is smaller with informed traders on (P2: 42 against 210 ticks). I did not change a threshold to make it pass, and declaring the failure first does not make it a pass. DX-2 says why it fails: informed seats at p = 0.5 never took the last share of an emptied side; noise market orders and institutional children did.
+   The failure is one item, ST3-F, and it was declared before the run. Every check of the spec's Phase 3 sanity text passes: the maker loses to an informed trader with no noise (P1: -170,694 [-208,180, -135,827]) and |mid - V| is smaller with informed traders on (P2: 42 against 210 ticks). I did not change a threshold to make it pass, and declaring the failure first does not make it a pass. I do not know why it fails. DX-2's zero (informed seats never took the last share of an emptied side) is ADR-008's per-seat guarantee checked in the data, not a cause. What the data suggest is that informed seats thin a side and noise or institutional flow takes the last share, and that the two-sided share falls as informed seats are added (M 0.9999, P-on 0.9961, F 0.9812). ST3-F's cause is not established.
 
 2. **"How do you know the informed trader doesn't leak?"**
 
@@ -213,7 +213,7 @@ Phase 4a inherits (also in `handoff.md`):
 
 3. **"You ran several exploration rounds and then a reserved block. Isn't that tuning?"**
 
-   There were 37 evaluations of config F on 401-700, listed in section 4. They produced a participation limit and a parameter set, not a passing gate. The attempt-1 rule picked the first grid point that met every item but ST3-F, and ST3-F failed anyway. What I cannot claim is that b01 was confirmed: its 701-900 confirmation never ran, so the attempt is its only out-of-sample test.
+   There were 37 evaluations of config F on 401-500 and 601-700, listed in section 4. They produced a participation limit and a parameter set, not a passing gate. The attempt-1 rule picked the first grid point that met every item but ST3-F, and ST3-F failed anyway. What I cannot claim is that b01 was confirmed: its 701-900 confirmation never ran, so the attempt is its only out-of-sample test.
 
 4. **"Why did you change n from 100 to 200 after seeing the data?"**
 

@@ -635,7 +635,7 @@ def analyze_dx3(scan: Scan, settings: p3.Settings = REAL) -> Dx3Result:
 
 
 def input_problems(label: str, scan: Scan, settings: p3.Settings) -> list[str]:
-    """Seeds 401-999, one clean commit and config, config F's seat layout."""
+    """Seeds 401-900, one clean commit and config, config F's seat layout."""
     return [f"batch {label}: {p}" for p in p3.explore_input_problems(scan, settings)]
 
 

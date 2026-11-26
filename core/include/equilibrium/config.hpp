@@ -70,8 +70,8 @@ struct FixedSpreadMakerConfig {
 };
 
 // Largest informed-trader lag, in steps. Bounds the market generator's history
-// ring buffer (market.hpp). DRAFT: 10'000 (a 10'000-step lag is already a stale
-// signal at the default horizon); alternative: tie it to run.steps only.
+// ring buffer (market.hpp). Decision: 10'000 (a 10'000-step lag is already a stale
+// signal at the default horizon). Alternative considered: tie it to run.steps only.
 inline constexpr std::int64_t kMaxLagSteps = 10'000;
 
 // Spec 4.6, Phase 3. Trades only on a signal s = the fundamental seen through its own
@@ -108,7 +108,7 @@ inline constexpr std::int64_t kMaxLagSteps = 10'000;
 struct InformedTraderConfig {
     double entry_threshold_ticks = 3.0;  // (0, 10'000]
     double exit_threshold_ticks = 1.0;   // [0, entry); 0 means never unwind by threshold
-    std::int64_t inventory_cap = 200;    // shares, [1, 1'000'000]. DRAFT upper bound
+    std::int64_t inventory_cap = 200;    // shares, [1, 1'000'000]; the upper bound is a chosen limit
     std::int64_t order_qty = 20;         // shares per step, [1, kMaxOrderQty]
     std::int64_t lag_steps = 0;          // [0, kMaxLagSteps], <= run.steps; 0 sees the
                                          // current V_t, k sees V_max(0, t-k). Used by the
@@ -123,10 +123,10 @@ struct InformedTraderConfig {
 // arrival slot. Parent p occupies steps [a_p, a_p + duration_steps - 1]; the first
 // has a_0 = gap_steps + 1 and a_{p+1} = a_p + duration_steps + gap_steps, so the first
 // parent does not execute into the empty book at the start of the run and the schedule
-// is fixed by this config alone. DRAFT: first parent at gap_steps + 1; alternatives:
+// is fixed by this config alone. Decision: first parent at gap_steps + 1. Alternatives considered:
 // step 1, or a start_step config key.
 //   interval = duration_steps / slices (exact: duration_steps % slices == 0, so a
-//   TWAP has equal gaps; DRAFT: reject rather than round). Slice j = 0 .. slices-1
+//   TWAP has equal gaps; a non-divisible duration is rejected rather than rounded). Slice j = 0 .. slices-1
 //   is sent at step a_p + j * interval.
 //   Parent side: one fair coin from the seat's Institutional stream at step a_p
 //   (true = buy). One draw per parent, on a schedule fixed by this config alone,

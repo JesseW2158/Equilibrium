@@ -4,14 +4,14 @@
 
 ## From: Orchestrator (Opus), Phase 3 session → To: the Phase 4a session
 **Date:** 2026-11-26
-**Phase:** 3 work is done on branch `phase-3-traders`, awaiting CI on the final HEAD, the final-reviewer, and the user's approval and merge. **Gate: FAIL on ST3-F (pooled 0.9812 < 0.99), declared in advance; every check of the spec's Phase 3 sanity text passes (P1, P2).** The user exited Phase 3 with the failed item reported as found. Walkthrough: `.10x/reviews/phase-3-walkthrough.md`. Do not start Phase 4a until Phase 3 is merged.
+**Phase:** 3 work is done on branch `phase-3-traders`, final review done; pending: CI on the final HEAD after the final-review fixes, then the user's approval and merge. **Gate: FAIL on ST3-F (pooled 0.9812 < 0.99), declared in advance; every check of the spec's Phase 3 sanity text passes (P1, P2).** The user exited Phase 3 with the failed item reported as found. Walkthrough: `.10x/reviews/phase-3-walkthrough.md`. Do not start Phase 4a until Phase 3 is merged.
 
 ### What Phase 4a inherits (advisor review 8; decisions.md 2026-11-26; ADR-008; `config.hpp` header note)
 1. **Population:** `configs/phase3_f.json` (path-B point b01: three informed seats at lags 0/5/20, entry 3.0, exit 1.0, order_qty 10, inventory_cap 10,000, max_participation 0.5; one institutional TWAP trader, parent 500, duration 100, 10 slices, gap 400, limit offset 10). It fails ST3-F and has the limitations listed below. The `config.hpp` defaults for the informed and institutional traders are not a tested population.
 2. **Horizon:** anchoring was verified to 10,000 steps only, and only with three informed seats (one seat, P-on, is not anchored: d 0.581). A longer run must re-check ANCHOR and CAPSHARE before relying on F.
 3. **Baseline:** the half-spread-2 fixed-spread maker loses 4.4 ticks per share in F (MK2-F -4.42 [-5.81, -3.13]). A 4b win over an untuned maker is therefore too good by construction. In 4a, tune the widths on training seeds first.
-4. **One-sided book:** about 2% of steps (1.9% in the attempt), almost always emptied by noise market orders or institutional children (DX-2), so 4b's no-rival fallback is exercised.
-5. **Seeds:** reserved 50,000-50,299 used (Phase 2 50,000-50,099; Phase 3 attempt 1 50,100-50,299); next block 50,300. Exploration 1-700 used; 701-999 unused (901-999 for plumbing only, per the thresholds revision note).
+4. **One-sided book:** about 2% of steps (1.9% in the attempt), the last taker is always noise or institutional flow (by construction under ADR-008; DX-2 does not establish the cause of the one-sided steps), so 4b's no-rival fallback is exercised.
+5. **Seeds:** reserved 50,000-50,299 used (Phase 2 50,000-50,099; Phase 3 attempt 1 50,100-50,299); next block 50,300. Exploration seeds used: 1-500 and 601-700 (501-600 and 701-900 unused; 901-999 plumbing only, per the thresholds revision note).
 6. **Limitations of F:**
    - ST3-F fails (pooled 0.9812; per-seed minimum 0.9633, seed 50176).
    - b01's only out-of-sample test is attempt 1 (its 701-900 confirmation never ran).
@@ -24,8 +24,7 @@
 8. **Carried from Phase 2, unchanged:** Phase 4a `--seats` and the paired seat swap (CRN tested in `tests/core/test_engine_crn.cpp`); Phase 4b header review: ADR-007's `ref(t)` is not observable through `BookView`, and the same holds for the maker's sigma estimate; Phase 4c: `--mode learn`, fix `lambda` and the pilot for `S` before any learning run, learning runs skip seeds 50,000-50,999; Phase 6: test-seed count n from a power calculation on training seeds; Phase 7: verify Hart & Mas-Colell (2000) section 4(c), Hannan (1957), Moulin & Vial (1978) before citing. MK1 stays reported only.
 
 ### Not done in Phase 3
-- CI: run 45779090154 green on all 7 jobs at ec05bb6 (last code commit). Any code change from the final review needs a new green run before merge.
-- The final-reviewer pass and fixes.
+- CI: run 45779090154 is green on all 7 jobs at ec05bb6, the last code commit before the final-review fixes. The walkthrough is committed (86d70d7). Pending: CI on the final HEAD after the final-review fixes (they change code).
 - The user's approval and the merge into `master`.
 - The walkthrough's disclosures cannot name the test cases that caught the 7 T1 mutants (the driver's report gives only counts).
 

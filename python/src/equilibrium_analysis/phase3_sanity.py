@@ -17,7 +17,7 @@ Two entry points:
   seeds: exactly 50,100-50,299 (attempt 1, the default) or exactly 50,300-50,499 (``--attempt 1r``,
   the rerun of a void attempt 1). Any other seed set, Phase 2's 50,000-50,099 or a short batch
   included, is an input error.
-* ``explore``: config F only, on seeds 401-999; ``--seeds LO-HI`` is required and the batch must
+* ``explore``: config F only, on seeds 401-900; ``--seeds LO-HI`` is required and the batch must
   hold exactly those seeds. It computes only the exploration target items,
   CONS, MK4, CAP, INF-PX and PAR. It reaches no maker number, P1, P2 or any statistic of A,
   P-on or P-off (a test enforces this): every maker-level function is a separate function that
@@ -65,7 +65,7 @@ ATTEMPT_SEEDS = range(50_100, 50_300)  # attempt 1, n = 200
 VOID_RERUN_SEEDS = range(50_300, 50_500)  # the rerun of a void attempt 1, n = 200
 ATTEMPT_BLOCKS = {"1": ATTEMPT_SEEDS, "1r": VOID_RERUN_SEEDS}
 MIN_SEEDS = len(ATTEMPT_SEEDS)
-EXPLORE_SEED_RANGE = (401, 999)
+EXPLORE_SEED_RANGE = (401, 900)  # 901-999 are plumbing only (thresholds revision note)
 ANCHOR_MAX = 0.15  # ANCHOR-F: upper end of the CI of mean d must be <= +0.15
 EH_REL_TOL = 1e-6  # E + H = pnl_fund_T to this fraction of max(1, |pnl_fund_T|)
 MAKER_HALF_SPREAD = 2
@@ -1755,6 +1755,11 @@ def gate_input_problems(
                 if p not in seen:
                     seen.add(p)
                     problems.append(p)
+    all_commits = sorted({str(m["git_commit"]) for lab in LABELS for _, _, m in scans[lab]})
+    if len(all_commits) > 1:
+        problems.append(
+            f"configs have different git_commit values across the attempt {all_commits}"
+        )
     reference = [s for s, _, _ in scans["A"]]
     for label in LABELS[1:]:
         if [s for s, _, _ in scans[label]] != reference:
@@ -1771,8 +1776,8 @@ def explore_input_problems(
     scan: Scan, settings: Settings, seeds: tuple[int, int] | None = None
 ) -> list[str]:
     """Exploration input. With ``seeds`` = (LO, HI) the batch must hold exactly those seeds, and
-    they must lie within 401-999; without it (the diagnostics module's batches) every seed must
-    lie within 401-999."""
+    they must lie within 401-900; without it (the diagnostics module's batches) every seed must
+    lie within 401-900."""
     lo, hi = EXPLORE_SEED_RANGE
     if seeds is None:
         outside = sorted({s for s, _, _ in scan if not lo <= s <= hi})
@@ -1831,10 +1836,10 @@ def _parser() -> argparse.ArgumentParser:
         help="seed block: 1 = 50,100-50,299 (default), 1r = 50,300-50,499 (void-attempt rerun)",
     )
     gate.add_argument("--out", help="also write the result as Markdown to this path")
-    explore = sub.add_parser("explore", help="config F only; seeds 401-999; target items only")
+    explore = sub.add_parser("explore", help="config F only; seeds 401-900; target items only")
     explore.add_argument("--f", required=True, help="batch directory of config F")
     explore.add_argument(
-        "--seeds", required=True, help="LO-HI: the exact seed set of the batch, within 401-999"
+        "--seeds", required=True, help="LO-HI: the exact seed set of the batch, within 401-900"
     )
     explore.add_argument("--out", help="also write the result as Markdown to this path")
     return parser

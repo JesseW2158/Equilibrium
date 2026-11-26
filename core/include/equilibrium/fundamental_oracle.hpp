@@ -23,7 +23,8 @@ public:
     // Preconditions, asserted: 0 <= lag_steps <= market.maxLagSteps(), i.e. the market
     // was built to retain at least `lag_steps` steps of history. There is no default
     // lag: every caller states it (0 = the current value).
-    // DRAFT: lag as a constructor argument; alternative: a separate LaggedOracle type.
+    // Decision: lag as a constructor argument. Alternative considered: a separate
+    // LaggedOracle type.
     FundamentalOracle(const MarketGenerator& market, std::int64_t lag_steps) noexcept;
 
     // The fundamental value, in ticks (a double; never a book price), at step

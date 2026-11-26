@@ -1216,6 +1216,7 @@ def test_cli_void_attempt_exit_code_1_and_marked(tmp_path, capsys):
         "seed_outside_block",
         "seeds_differ",
         "dirty",
+        "commit_differs_across_configs",
         "two_hashes",
         "wrong_steps",
         "a_has_noise",
@@ -1235,6 +1236,8 @@ def test_cli_input_errors_exit_2(tmp_path, capsys, problem):
     def tweak(label, data, trades, parents):
         if problem == "dirty" and label == "F":
             data.meta["git_commit"] = "abc-dirty"
+        if problem == "commit_differs_across_configs" and label == "M":
+            data.meta["git_commit"] = "def5678"  # uniform within M, unlike the other configs
         if problem == "two_hashes" and label == "M" and data.seed == 50_101:
             data.meta["config_hash"] = "other"
         if problem == "wrong_steps" and label == "A":
@@ -1369,12 +1372,16 @@ def test_explore_requires_seeds_and_the_batch_must_equal_them(tmp_path, capsys):
     capsys.readouterr()
 
 
-def test_explore_seed_bounds_are_401_to_999(tmp_path, capsys):
-    top = explore_dir(tmp_path / "top", (997, 998, 999))
-    assert p3.main(["explore", "--f", str(top), "--seeds", "997-999"], settings=SMALL) == 0
+def test_explore_seed_bounds_are_401_to_900(tmp_path, capsys):
+    # 901-999 are plumbing only (thresholds revision note): explore refuses them
+    top = explore_dir(tmp_path / "top", (898, 899, 900))
+    assert p3.main(["explore", "--f", str(top), "--seeds", "898-900"], settings=SMALL) == 0
     capsys.readouterr()
-    over = explore_dir(tmp_path / "over", (998, 999, 1000))
-    assert p3.main(["explore", "--f", str(over), "--seeds", "998-1000"], settings=SMALL) == 2
+    over = explore_dir(tmp_path / "over", (899, 900, 901))
+    assert p3.main(["explore", "--f", str(over), "--seeds", "899-901"], settings=SMALL) == 2
+    capsys.readouterr()
+    plumbing = explore_dir(tmp_path / "plumbing", (997, 998, 999))
+    assert p3.main(["explore", "--f", str(plumbing), "--seeds", "997-999"], settings=SMALL) == 2
     capsys.readouterr()
 
 

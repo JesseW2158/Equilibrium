@@ -129,3 +129,18 @@ Advisor on `claude-opus-5-5`. Verdict: CHANGES REQUIRED, 5 blocking, 5 non-block
 | 8 | M pnl_fund no longer about 2 x pnl_mid, confirming the Phase 2 D2 reading | no | walkthrough |
 | 9 | Depth copied per act; helper if profiling flags it | no | none now |
 | 10 | Phase 4a inheritance list in handoff.md | no | handoff.md |
+
+## 9. Final review of the branch (final-reviewer, 2026-11-26)
+
+Final reviewer on Opus 5.5 at 86d70d7. Verdict: FIX FIRST (records only). No code defect found. Its own gcc build: 376/376 non-slow tests; pytest 304; every number in walkthrough sections 5-7 and in status/handoff matches its source report.
+
+| # | Item | Blocking | Fix (T7) |
+|---|---|---|---|
+| 1 | DX-2's "informed never the last taker" is true by construction under ADR-008, yet the records presented it as a cause (the orchestrator's wording) | yes | reworded in walkthrough, ADR-008, handoff, status; correction appended in decisions.md. ST3-F's cause is not established |
+| 2 | CI and walkthrough state disagree across status, handoff, walkthrough | no | aligned |
+| 3 | "Exploration 1-700 used" is wrong: 501-600 unused | no | 1-500 and 601-700 |
+| 4 | DRAFT markers left in public headers | no | comment-only rewrite, orchestrator-approved |
+| 5 | DX-3 "explains" overclaims | no | "is consistent with" (correction appended) |
+| 6 | config_json.hpp key list misses max_participation | no | added |
+| 7 | Explore accepted 901-999; gate did not require one commit across configs | no | 401-900; one commit; tests first; attempt-1 gate report reproduced byte-identical |
+| 8 | No release-build test of lag wiring in makeSeats | no | engine test, caught a lag-0 mutation; 379 CTest tests |

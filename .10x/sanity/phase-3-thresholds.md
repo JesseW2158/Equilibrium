@@ -200,3 +200,5 @@ Addendum, 2026-11-26 (user decision, before attempt 1): attempt 1 runs although 
 exploration target. The informed and institutional parameters are those of path-B point b01 (first in
 the written order meeting every item but ST3-F), set in the committed configs rather than as the
 `config.hpp` defaults; ST3-F is declared in advance as expected to fail. Nothing else changes.
+
+- (2026-11-26, final review) The code now enforces the line above: explore mode accepts only seeds 401-900 (`phase3_sanity.py` EXPLORE_SEED_RANGE). Where this file says 401-999 for exploration, read 401-900.

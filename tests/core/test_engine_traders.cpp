@@ -273,6 +273,47 @@ TEST_CASE("engine: with max_participation < 1 every informed IOC fills in full a
     CHECK(orders > 100);  // not vacuous
 }
 
+TEST_CASE("engine: makeSeats gives each informed seat its own configured lag",
+          "[engine][traders][lag]") {
+    // V drifts up 5 ticks a step while the book's reference price stays near the opening
+    // price (nothing here pulls it up quickly). A seat enters when |s - r| > entry, with s
+    // its own signal. The lag-0 seat has s = V_t and starts trading within a few steps;
+    // the lag-20 seat has s = V_max(0, t - 20) = V_0 for t <= 20, which is inside the entry
+    // threshold, so it must not trade until step 21. If makeSeats built every oracle with
+    // lag 0, both seats would start together.
+    constexpr std::int64_t kSteps = 300;
+    constexpr std::int64_t kLag = 20;
+    constexpr double kEntry = 10.0;
+    Config config = et::makeConfig(77, kSteps);
+    config.market.drift_per_step = 0.0005;
+    et::addFixedMaker(config, 2, 10);                                          // AgentId 1
+    et::addInformed(config, informed(kEntry, 0.0, 1'000'000, 20, 0));          // AgentId 2
+    et::addInformed(config, informed(kEntry, 0.0, 1'000'000, 20, kLag));       // AgentId 3
+    REQUIRE(equilibrium::validate(config).empty());
+
+    et::RecordingSink sink;
+    SimulationEngine engine(config, &sink);
+    REQUIRE(engine.run(kSteps) == EngineStatus::Running);
+    REQUIRE(sink.steps.size() == static_cast<std::size_t>(kSteps));
+
+    std::int64_t first_current = 0;  // first step with a fill by the lag-0 seat; 0 = none
+    std::int64_t first_lagged = 0;   // the same for the lag-20 seat
+    for (const et::RecordedStep& step : sink.steps) {
+        for (const equilibrium::TradeRecord& trade : step.trade_records) {
+            if (trade.incoming_agent.value == 2 && first_current == 0) {
+                first_current = step.step;
+            }
+            if (trade.incoming_agent.value == 3 && first_lagged == 0) {
+                first_lagged = step.step;
+            }
+        }
+    }
+    REQUIRE(first_current > 0);
+    REQUIRE(first_lagged > 0);
+    CHECK(first_current <= 10);       // V_t has left the entry band within a few steps
+    CHECK(first_lagged > kLag);       // V_0 is inside it for the first kLag steps
+}
+
 TEST_CASE("engine: a run with informed and institutional seats is deterministic",
           "[engine][traders]") {
     const auto run = [] {

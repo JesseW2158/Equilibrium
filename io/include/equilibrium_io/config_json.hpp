@@ -11,7 +11,8 @@
 // "seats" is an array; each element is an object whose "type" names the
 // SeatConfig alternative, plus that alternative's keys (missing keys keep their
 // defaults). The types are "fixed_spread_maker", "informed_trader" (keys
-// entry_threshold_ticks, exit_threshold_ticks, inventory_cap, order_qty, lag_steps)
+// entry_threshold_ticks, exit_threshold_ticks, inventory_cap, order_qty, lag_steps,
+// max_participation)
 // and "institutional_trader" (keys parent_qty, duration_steps, slices, gap_steps,
 // limit_offset_ticks); see config.hpp for ranges and cross-field rules. A missing or unknown "type" is an error reported at "seats[i].type";
 // other errors in an element at "seats[i].<key>".
