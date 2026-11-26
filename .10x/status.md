@@ -79,10 +79,10 @@
 - [x] ADR-009 (competing makers, tuned field as minimum-epsilon symmetric width equilibrium at eta = 0, markout at h = 0 against V, runner edge accounting). Advisor pre-phase review CHANGES REQUIRED (6 blocking), re-review APPROVE; Accepted (975f062, b5d893a)
 - [x] User approved: spec 4.11 drops `--seats`; ADR-006 note on field tuning and later seeds (975f062)
 - [x] Thresholds fixed and committed alone before any run (e503dc0), after advisor review 3 (5 blocking) and confirmation
-- [ ] T1 runner EdgeAccumulator, summary.csv in both log modes; T2 many-seats and queue-front engine tests (driver)
-- [ ] T3 Python config generator, markout/edge metrics, role-based Phase 3 definitions, tuning harness (driver)
+- [x] T1 runner EdgeAccumulator, summary.csv in both log modes; T2 many-seats and queue-front engine tests (27005b7)
+- [x] T3 Python config generator, markout/edge metrics, role-based Phase 3 definitions, tuning harness (38db762)
 - [ ] T4 gate analysis `phase4a_sanity` (explore and gate modes)
-- [ ] Timing on 901-999; tuning matrix on 701-900; w* recorded
+- [x] Timing on 901-999 (4e2da08); tuning matrix on 701-900: **w* = 16**, no symmetric pure equilibrium on the grid (Edgeworth-cycle pattern); recorded
 - [ ] Exploration on 501-600; REPRO; gate configs committed
 - [ ] Attempt 1 on 50,300-50,499
 - [ ] Exit review, final-reviewer, walkthrough, user approval
