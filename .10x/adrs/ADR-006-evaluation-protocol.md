@@ -1,6 +1,6 @@
 # ADR-006: Evaluation protocol
 
-**Status:** Accepted (Phase 0, advisor review 2026-11-12); note added 2026-11-13 (reserved sanity seeds)
+**Status:** Accepted (Phase 0, advisor review 2026-11-12); notes added 2026-11-13 (reserved sanity seeds) and 2026-11-26 (field tuning, ADR-009)
 **Date:** 2026-11-11, revised 2026-11-12 after advisor review
 **Spec:** sections 1, 2 (C2, C3), 6
 
@@ -65,3 +65,22 @@ check uses a fresh block of 100 seeds from this range, recorded in `decisions.md
 after re-tuning never reuses a block. Exploration before an attempt uses seeds 1 to 999.
 Phase 2's blocks start at 50,000 (`.10x/sanity/phase-2-thresholds.md`); later phases take
 the next free block.
+
+## Note, 2026-11-26 (Phase 4a, ADR-009; approved by the user): the tuned fixed field
+
+- **The fixed field** is N = 4 fixed-spread makers at w*, the symmetric half-spread with the smallest
+  best-deviation gain on the grid (the minimum-epsilon symmetric equilibrium), tuned at eta = 0, in
+  population F only (ADR-009 section 4). Tuned on the edge E, an unbiased estimate of the same mean
+  as `pnl_fund_T` with less variance.
+- **Phase 4b's focal fixed-spread baseline** is the eta = 0 best response to that field on the grid,
+  labelled as such.
+- **Once Phase 4c fixes `lambda`**, the focal baseline is re-tuned on `u` at eta(lambda) by
+  recomputation from the Phase 4a tuning data (seeds 701-900, using `mean_sq_inventory`), with no
+  new seeds, and recorded. The field itself stays as tuned at eta = 0.
+- **Stated with every result:** the fixed field is tuned at eta = 0 while the learned field learns at
+  eta(lambda).
+- **Seeds:** after Phase 4a the 1-999 exploration pool is used up except 901-999 (plumbing only).
+  Later phases' tuning and exploration use 1,000-49,999. The reserved range and test seeds are
+  unchanged.
+- **Open, to settle before Phase 6's first test run:** an informed-light population. P-on (one
+  informed seat) is not anchored (Phase 3, DX-1).

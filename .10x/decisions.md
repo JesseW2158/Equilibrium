@@ -442,3 +442,164 @@ Fills >= 3,800 per seat everywhere; integrity (CONS, MK4, CAP, INF-PX, PAR) pass
 - **DX-2 (b01, seeds 601-700):** one-sided rate 0.0140 quiet, 0.0633 stressed (stressed above quiet, as expected). An informed seat took the emptied side in 67.8% of one-sided steps (down from 81-96% before ADR-008, as expected), but **the last taker was never informed** (0 of 16,679): noise market orders 88.2%, institutional children 11.8%. ADR-008's per-seat bound holds in the data; the informed seats thin a side, and noise or institutional flow empties it. This confirms ADR-008's "ST3-F then mostly tests noise and institutional flow". Correction (final review, 2026-11-26): the zero (0 of 16,679) is true by construction under ADR-008 (an informed IOC at p < 1 takes floor(p x D) < D, makers act before arrivals, informed and institutional traders never cancel), so it is ADR-008's per-seat guarantee checked in the data, not a finding about cause and not support for "ST3-F then mostly tests noise and institutional flow". Informed seats took from the emptied side in 67.8% of one-sided steps, so they thin the side and noise (88%) or institutional (12%) flow takes the last share; DX-2 does not apportion the one-sided steps by cause. The two-sided share falls with informed seats (M 0.9999 with none, P-on 0.9961 with one, F 0.9812 with three), which suggests most of the gap comes with informed flow. ST3-F's cause is not established.
 - **DX-3 (F, attempt seeds):** mean |ref - V| 6.71 [6.59, 6.84] ticks in quiet steps, 33.75 [32.67, 34.86] in stressed steps, 9.37 [9.11, 9.65] overall. With entry 3, the mispricing a lag-5 seat sees (V moves about 4.5 ticks in 5 quiet steps) is small next to the level, which explains why lag 5 earns 86% of lag 0's per-share profit, and the maker's -4.4 ticks per share in F. Correction (final review): "is consistent with", not "explains"; the arithmetic is not computed.
 - **Also (exit-review item 4):** `config.hpp` comment now says the informed and institutional defaults are not a tested population and points to `configs/phase3_f.json`.
+
+### 2026-11-26 — Phase 4a start (branch `phase-4a` off master 3120adb)
+- **ADR-009 drafted** (competing fixed-spread makers, tuned field, markout). Advisor pre-phase review (Opus 5.5): CHANGES REQUIRED, 6 blocking, 10 non-blocking, all applied in revision 2; record `.10x/reviews/phase-4a-advisor-reviews.md`. Main changes: the markout gate is at h = 0 (V is a martingale with drift 0, so the post-fill move against V has mean 0 and h > 0 adds only variance; h > 0 becomes a look-ahead check); the field is tuned on the edge E (pnl_fund_T = E + H, E[H] = 0), computed by a runner-side EdgeAccumulator; the N = 2 matrix is dropped from 4a.
+- **User decisions:** (1) spec 4.11 `--seats` dropped; configs come from one tested Python generator. (2) ADR-006 note approved: field tuned at eta = 0 (minimum-epsilon symmetric width, N = 4, population F); focal baseline re-tuned on u once 4c fixes lambda, from the 4a data; later exploration on 1,000-49,999.
+- **Seeds allocated** (ADR-009 s7): tuning 701-900; exploration 501-600; plumbing 901-999; gate attempt 1 reserved 50,300-50,499 (void rerun 50,500-50,699).
+
+### 2026-11-26 — Phase 4a T1-T3 (drivers), before any run
+- **T1/T2 (C++):** runner `EdgeAccumulator` + `FanOutSink`; `summary.csv` in both log modes with `edge_fund,inventory_fund` last; many-seats and queue-front engine tests (bands and minimum counts written before first run: priority n_min 1,500, 0.5 +/- 0.0516; fills n_min 1,000, 0.5 +/- 0.0632). Queue tests identify owners through `RestingOrder::agent`. Fill test qualifies a step with exactly one trade at a level still holding both makers' orders (driver's reading of ADR-009 s9). Mutants: maker shuffle disabled -> both queue tests fail; edge at V_{t-1}, H with q_t, resting sign flipped, fan-out dropping a sink -> caught.
+- **T3 (Python):** `phase4a_configs` (canonical text = runner `dump(2)` + newline, reproduces `configs/phase3_f.json` byte for byte), `phase4a_metrics`, `phase4a_roles`, `phase4a_tune`. Role-based code reproduces the Phase 3 attempt F values (ANCHOR 0.0538, ST3 0.9812, INF-PX 0, MK2-F -4.42). 10 mutants: 9 caught; the survivor (reserved-range refusal masked by the per-use range) now has its own test.
+- **Implementation readings, recorded:** (a) in summary mode the ACCT tolerance term `|q_T V_T|` is `final_pnl_fund - final_cash`, exact since `pnl_fund = cash + inventory * fundamental`; (b) "any best response to w*" includes every exact maximiser; (c) a deviation whose CI is unevaluable does not count as rejecting in the not-rejected set (reported with a count); (d) the 14 x 14 extension is a full rerun of 196 cells.
+
+### 2026-11-26 — Phase 4a timing (plumbing seeds 901-999), before the tuning matrix
+- Release runner built from the clean tree at 7d3175b (run_meta git_commit without -dirty). Machine: 16 logical CPUs.
+- 0.0455 s per seed-run single-process (99 seeds x 1 cell). Projection of the whole tuning workload at n = 200 (11 x 11 matrix 24,200 seed-runs; possible full 14 x 14 extension 39,200; N = 1 2,200; total 65,600): 0.83 h at 1 process, 0.13 h at 8, about 0.1 h at 16 (14 concurrent cells). Below 6 h at every count: **the ADR-009 s7 fallback does not fire; tuning uses seeds 701-900, n = 200, at 16 processes.**
+- Plumbing: the harness's run and analyze path ran end to end against the real runner on a 2 x 2 sub-grid, seeds 901-905 (Python API; the CLI refuses 901-999 for the matrix by design). Numbers meaningless (n = 5), not used.
+
+### 2026-11-26 — Phase 4a tuning result (seeds 701-900, n = 200), recorded before any exploration or reserved run
+- Runs: 11 x 11 matrix (24,200 seed-runs, 2m41s at 16 processes) and N = 1 (2,200). Runner at 7d3175b, no -dirty. 0 refused or failed runs; MK4 and summary ACCT passed on every run. Edge rule did not fire (w* = 16, best response to w* = 10); no extension. Report: `.10x/sanity/phase-4a-tuning-report.md`.
+- **w* = 16** (ADR-009 s4 rule: argmin g). g(16) = 27,914 (best response 10); next g(12) = 28,474 (best response 20); g(20) = 43,038 (best response 16).
+- **No symmetric pure equilibrium on the grid:** the not-rejected set is empty (Bonferroni, k = 10). Best responses: 20 against every field w <= 12; 10 against 16; 16 against 20. This is the undercut-then-retreat pattern of an Edgeworth cycle; w* is the minimum-epsilon profile, as ADR-009 s4 allowed for ("g(w*) > 0 is a possible, honest outcome").
+- ebar(16, 16) = -1,398 [-3,781, 842]; mean pnl_fund at (16, 16) = -8,989 [-23,389, 5,126]: the equilibrium field roughly breaks even, CI covering 0.
+- **Collusive benchmark = 20 and the best single width (N = 1) = 20 are both at the grid's top edge**, so both are censored by the grid (the diagonal and the N = 1 profile still rise at 20). The edge rule concerns only w* and its best responses, so it correctly did not fire; these two report-only numbers are stated as lower bounds.
+- N = 1: edge per run rises monotonically with width, from -414,158 (w = 1) to +93,649 (w = 20); pnl_fund crosses 0 between w = 8 and 10.
+- **Observation, sent to the advisor for review (advisor review 4, tuning result):** four makers at w = 1 lose about 1.2M each in edge (field total about 4.8M), against 414k for one maker at w = 1, about 12 times the total. Candidate mechanism (advisor review 1, N2): the three informed seats take at most 10 + 10 + 10 = 30 shares of a 40-share wall per step (`order_qty` = 10 caps each IOC), never clear it, and each maker centres on its rivals' best quotes, which at w = 1 are the other makers, so the centre is self-referential and the price decouples from V. Advisor review 4 confirmed it from the data: volume is about the same (99.5k vs 111k shares, seed 701) but the loss per share is about 9 times larger (-75 vs -8.4 ticks); in (1,1) all three informed seats end at the 10,000 cap. Corrected 2026-11-26 (the first wording said 20 + 10 + 5). Nothing here changes w*, which is fixed by the rule.
+- Consequences, by the rules already fixed: field T = four makers at 16; TC rows w' in {1, 2, 3, 4, 5, 6, 8, 10, 12, 20} (k = 10); F1* = one maker at 16; 4b's focal eta = 0 baseline is 10 (the best response to the field).
+
+### 2026-11-26 — Advisor review 4 (tuning result): no bug; TUNE-CONF failure predicted before any reserved run
+- No bug. Seat mapping, edge sign and harness columns were checked against code and raw runs; the edge identity was checked by hand on m_1_1 seed 701. The rule was applied correctly: w* = 16, edge rule scope {16, 10}, empty not-rejected set at level 0.995.
+- **Predicted, before exploration and before 50,300-50,499: TUNE-CONF will FAIL.** In-sample paired CIs for three deviations from 16 lie far above 0: (8,16) [18.0k, 23.1k], (10,16) [25.6k, 30.1k], (12,16) [25.4k, 29.9k], about 30 SE. The gate passes only if TUNE-CONF passes, so **the Phase 4a gate is predicted to FAIL on TUNE-CONF**. Expected out-of-sample g(w*) about 28k, best response in {10, 12}. Per the reading rules, 4b still uses w*, with the out-of-sample g(w*) beside it. Thresholds unchanged.
+- **Near-ties within noise (report only):** g(16) = 27,914 [25.6k, 30.1k] against g(12) = 28,474 [23.2k, 34.6k]; best response to 16: 10 at 26,516 against 12 at 26,281. The fixed rule's choices (w* = 16, focal baseline 10) stand and are labelled as within noise.
+- **Censoring:** the best response to every w <= 12 is 20, the grid edge, so those g values are lower bounds. The extension is not run: the rule did not fire, and running it after seeing the results would be a data-dependent fork.
+- Columns w <= 4 sit in a regime where the informed seats are at the inventory cap, so those payoffs depend on `inventory_cap` = 10,000. This does not affect (16,16), where informed RMS inventory is about 1.7k.
+- SEAT at w = 16 is powered: per-seed share SD about 0.005, Bonferroni-4 half-width about 0.001 at n = 200.
+- For the 4b ADR: the fixed field is not an equilibrium (exploitable by about 28k per run against ebar(16,16) = -1.4k). 4b compares the adaptive maker with the focal best response (10), never with the w* field alone.
+- Before exploration on 501-600: POP-T predictions are written down first, and any POP-T failure there goes to the user before the attempt.
+
+### 2026-11-26 — User decision: attempt 1 runs with the TUNE-CONF failure declared in advance
+- Asked after advisor review 4. The user chose: run exploration on 501-600, then attempt 1 on 50,300-50,499, as fixed in the thresholds. The gate is reported as FAIL on TUNE-CONF, predicted and declared before any reserved run (same handling as Phase 3's ST3-F). 4b uses w* = 16 and compares against the focal best response, 10.
+
+### 2026-11-26 — POP-T predictions, written before exploration on 501-600 (advisor review 4, item 4)
+Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4). No exploration data exists yet.
+- **ANCHOR-T: pass, medium confidence.** At +/-16 the makers sit behind the noise orders (mean offset 4) and do not set the centre. Price formation should look like F's (Phase 3 ANCHOR-F 0.054, bound +0.15). The (1,1)-type decoupling should not occur.
+- **ST3-T: pass, medium confidence.** The thresholds file already states this expectation: the makers repost 40 shares a side every step. At 16 ticks an institutional child at offset 10 does not reach them.
+- **ST1-T, ST2-T: pass, low confidence.** Four makers at 16 are not known to change stationarity; there is no direct evidence.
+- **CAPSHARE-T: pass, high confidence.** Informed RMS inventory in (16,16) is about 1.7k against the 10,000 cap.
+- Any POP-T failure in exploration goes to the user before attempt 1. It is declared in advance, and nothing is changed.
+
+### 2026-11-26 — Advisor review 5 (gate module against thresholds): CHANGES REQUIRED, applied before any exploration
+- Blocking: (1) replication must use exactly 501-600 (n = 100); (2) a test seed override must never let gate mode run on 1-999, or explore mode on 50,000-50,999. Both fixed with tests.
+- **Dry run correction (orchestrator):** the first brief asked for a gate-mode dry run on plumbing seeds 901-905, reporting structure only. Thresholds line 17 gives plumbing no statistic, so it was narrowed: real output from 901-905 goes only through the input checks and integrity items. The gated statistics are exercised on synthetic worlds whose CSV headers and run_meta keys are tested equal to a real runner output.
+- **Implementation readings, recorded before the run:**
+  - (a) the WC-MARKOUT numerator is the runner's `edge_fund` (thresholds line 50: every E in a gate statistic is the runner's). Line 81's "Python E" wording is read as the same quantity; ACCT ties them within 1e-6 relative.
+  - (b) ACCT also requires the runner's `inventory_fund` to equal the Python H. This follows from the listed ties, so it fires only on a logging bug.
+  - (c) explore mode does not compute LOOK, because the 501-600 LOOK values are the replication sample (line 82 forbids markouts in exploration).
+  - (d) an unevaluable replication CI keeps the item flagged and the verdict INCOMPLETE, which goes to the user.
+  - (e) w* = 16 and the base grid are pinned as module constants before the run.
+- **Disclosure:** before the narrowed brief reached it, the driver had already run `run_gate` and `run_explore` in memory on plumbing seeds 901-905 (10,000-step runs of every gate config). It printed only each item's status word and whether each estimate was a number, None or NaN. No value was read, reported or written to a file. The narrowed dry run that followed (input and integrity checks only) completed with 17 of 17 configs passing every integrity item and no input problems.
+- Gate configs: 17 files in `configs/phase4a/` (T, H, H-r1..r3, F1, F1*, TC(w') for w' in {1,2,3,4,5,6,8,10,12,20}), written by `phase4a_configs` with w* = 16.
+- OOS-G reports max(0, max over w' of the mean paired gain) together with its argmax; the argmax was added as a reporting item.
+
+### 2026-11-26 — Exploration on 501-600 (T, H, three rotations), before attempt 1
+- Runner at 874e772, no -dirty; 500 runs, 0 refused or failed. Every integrity item passes in all 5 configs (ACCT 100/100 each).
+- POP-T on T:
+  - ANCHOR-T PASS: -0.078 [-0.129, -0.024].
+  - ST2-T PASS: 0.014 [0.001, 0.027].
+  - ST3-T PASS: pooled 0.9993, worst seed 0.9981.
+  - CAPSHARE-T PASS: 0 for every seat.
+  - **ST1-T FAIL: d = ln(mean spread B / A) = -0.031 [-0.053, -0.010] against the band [-0.05, +0.05].** The estimate sits inside the band; the CI's lower end is 0.003 beyond it at n = 100.
+- The prediction (ST1-T pass, low confidence) was wrong at n = 100. At n = 200 the half-width should shrink by about 1/sqrt(2), so the attempt-1 outcome of ST1-T is uncertain, not determined. Nothing is changed.
+- Per the rule written before exploration, this POP-T failure goes to the user before attempt 1.
+- **User decision:** run attempt 1 on 50,300-50,499 now. ST1-T is declared as at risk, next to the predicted TUNE-CONF failure. Nothing is changed.
+
+### 2026-11-26 — Phase 4a attempt 1 (50,300-50,499): GATE FAIL on TUNE-CONF (predicted) and WC-MARKOUT; not void
+- Runner at b3a5d95, no -dirty; 3,400 runs (17 configs x 200 seeds), all status running, 0 refused or halted. Gate CLI exit 1. Report: `data/sim_results/phase4a_attempt1/report/gate.md` and `.json` (gitignored); the result tables are copied into `.10x/sanity/phase-4a-attempt1-report.md`.
+- **Integrity: all PASS** (CONS, BOOK, MK4, CAP, INF-PX, PAR, ACCT, CONS-T, LOOK on 8 seats; no flag, so no replication). Not void.
+- **WC-FILLS PASS:** the width-1 maker gets about 8.9k-13.9k more fills and 75k-106k more shares per seed than widths 2, 4 and 8.
+- **WC-MARKOUT FAIL (all three):** m_0(1) - m_0(w) = +6.26 [5.93, 6.59] (w = 2), +13.30 [12.19, 14.39] (w = 4), +9.27 [7.90, 10.59] (w = 8). Pooled m_0 per share by width is -3.70 / -9.95 / -17.00 / -12.96, so the narrowest maker has the *least* adverse per-share markout, the opposite of the winner's-curse hypothesis. The pre-stated explanation (ADR-009 s6), offered and not a pass, is the decomposition s(c_t - p) + s(V_t - c_t) by width:
+
+  | Width | Spread part | Adverse part |
+  |---|---|---|
+  | 1 | +1.13 | -4.83 |
+  | 2 | +2.15 | -12.10 |
+  | 4 | +4.27 | -21.26 |
+  | 8 | +8.23 | -21.19 |
+
+  The spread part grows with the width, as built. The adverse part grows faster up to w = 4, then plateaus (w = 8: -21.19).
+  - **Pre-stated mechanism (ADR-009 s6):** a lag-0 seat reaches a quote at c + w only if V - c >= w + 3, so wider fills are selected on larger mispricing.
+  - The data bound it: |E[s(V - c)]| <= E|V - c|, so the mispricing at w = 4 and w = 8 fills averages at least 21 ticks, three times T's quiet level of 7.1.
+  - "Fills at wider widths need earlier same-step arrivals to clear the inner levels (sweeps)" is a **hypothesis, unmeasured**. A single informed IOC of 10 shares cannot pass 30 inner maker shares.
+  - The w = 8 plateau is unexplained. One hypothesis: the institutional share of fills rises with width, and its direction does not depend on V.
+  - *Withdrawn (advisor review 6):* an earlier sentence said the width-1 maker's uninformed flow dilutes its adverse selection. Seed 50,300's counts point the other way: informed fills are 72% at w = 1, 61% at 2, 50% at 4 and 33% at 8. The small per-share adverse part at w = 1 is because an informed fill at the touch needs only about 4 ticks of mispricing.
+  - Depth-dependent adverse selection: per share, the narrow quote is not the most picked-off. This is an explanation offered, not a pass. The per-share result is the pre-registered one. Post hoc, labelled as such: in totals the width-1 maker loses most (edge per seed about -395k at w = 1 against -8.3k at w = 8).
+- **SEAT PASS:** every seat CI is inside [0.24, 0.26], within about +/-0.0012 of 0.25.
+- **TUNE-CONF FAIL, as predicted:** w' = 8: +20,477 [17,835, 23,027]; 10: +28,038 [25,625, 30,207]; 12: +27,817 [25,524, 29,982]. Every other w' is negative, or about 0 at w' = 20. **Out-of-sample g(w*) = 28,038 at argmax 10**, against in-sample 27,914 at best response 10: it replicates.
+- **POP-T: all PASS.**
+  - ANCHOR-T: -0.010 [-0.043, 0.024].
+  - **ST1-T: -0.006 [-0.020, 0.008].** The exploration failure at n = 100 did not recur.
+  - ST2-T, ST3-T and CAPSHARE-T pass.
+- **Reported:**
+  - REF-V T against F1*: quiet -0.006 [-0.009, -0.003], stressed +0.050 [0.042, 0.059]. The prediction "d >= 0" holds stressed and is slightly wrong in quiet.
+  - REF-V T against F1: quiet +0.070, stressed -0.294.
+  - Levels:
+
+    | Config | Quiet | Stressed |
+    |---|---|---|
+    | T | 7.14 | 25.55 |
+    | F1 | 6.68 | 35.21 |
+    | F1* | 7.18 | 24.24 |
+
+    Phase 3's F was 6.71 / 33.75.
+  - MK2 in T: about -0.8 to +0.9 ticks per share; T breaks even.
+  - SEAT-EDGE in T: about -0.3 to -0.46 ticks per share, similar across seats.
+- **Not-rejected set beside g (ADR-009 s10):** empty (tuning, in-sample, k = 10). Out of sample, the best response to 16 is 10 at 28,038 against 12 at 27,817: still a near-tie.
+- **INF-DRIFT (reported):** informed inventory drift in T, ln(mean |q| in B / A), is +0.55 to +0.74 by seat. Post hoc, labelled: about the +0.63 that sqrt(t) diffusion gives for windows A and B, so informed inventory keeps growing through the run, and ANCHOR-T passes with it.
+- **ADR-009 s8 expectations, evaluated:**
+  - "T at least as large as F1* in |ref - V|" fails in quiet steps (-0.006 [-0.009, -0.003]) and holds in stressed (+0.050).
+  - Against F1: quiet +0.070 holds; **stressed -0.294 fails**. Four makers at 16 keep the price closer to V under stress than one maker at 2.
+- Spec sentence: "the tightest maker gets the most fills" passes; "and the worst post-trade markout" fails. This is a failure of a check in the spec's own sanity text. ADR-009 s6 said it might fail; it did not predict a failure, so it is not described as "predicted".
+- Per the reading rules: no attempt 2. The attempt is not void, so **50,500-50,699 is released to later phases** (thresholds line 194): still inside the reserved range, no longer tied to 4a. TUNE-CONF fails, so 4b uses w* = 16 with the out-of-sample g(w*) beside it. Thresholds are unchanged.
+
+### 2026-11-26 — Advisor exit review 6: CHANGES REQUIRED; REPRO was not run before the attempt
+- **Process failure (orchestrator):** the REPRO check of thresholds line 87 (`configs/phase3_f.json`, seeds 1-10, byte-identical `market.csv`, `agents.csv` and `trades.csv` at 3120adb and at the attempt build) was required **before** attempt 1 and was not run. It is run now, **after** the attempt, and is disclosed as such. Any difference is explained here. Builds involved: tuning 7d3175b, exploration 874e772, attempt b3a5d95. No C++ changed between them, which the check confirms or refutes.
+- **Post-hoc WC breakdown (report only, no gate role, no new seeds; attempt-1 H data). Expectations, written before computing:**
+  - (a) By incoming counterparty: for every width, the informed per-share adverse part is larger in magnitude than the noise one. The informed share of fills falls with width and the institutional share rises.
+  - (b) By regime at step t: wide-width fills concentrate in stressed steps. Within each regime the adverse part still grows with width from 1 to 4, so there is no Simpson reversal (medium confidence).
+  - (c) Sweep indicator (the share of a width's fills that come after a same-step, same-side trade at a better price): it rises with width, is low at w = 1, and is above 0.5 at w = 4 and 8 (low confidence).
+  - (d) The median |V_t - c_t| at fills rises with width.
+  - (e) The informed cap share in H is about 0.
+
+- **REPRO result (run after the attempt, disclosed):** `configs/phase3_f.json` (byte-identical at both commits), seeds 1-10, 10,000 steps, `--log full`. The runner built from a worktree at 3120adb and the runner at b3a5d95 (the attempt build) give **30 of 30 byte-identical** `market.csv`, `agents.csv` and `trades.csv`. `parents.csv` is also identical (10 of 10). `run_meta.json` differs only in `git_commit`. The 3120adb runner writes no `summary.csv` in full-log mode, as expected, since T1 added that. The engine at the attempt build matches Phase 3. No C++ under core/ changed between 7d3175b, 874e772 and b3a5d95, so the tuning, exploration and attempt builds share the engine.
+- **Post-hoc WC breakdown, results** (`phase4a_posthoc`; report: `data/sim_results/phase4a_attempt1/posthoc/posthoc.md`, gitignored; report only), checked against the expectations above:
+  - **(a) Mostly held.**
+    - Informed share of fills by width: 0.72 (w = 1), 0.60 (2), 0.50 (4), 0.35 (8).
+    - Institutional share: 0.011, 0.036, 0.15, 0.28.
+    - The informed adverse part per share is larger in magnitude than the noise one at every width, **except lag-20 at w = 1**: +1.19 [1.00, 1.37]. At the touch the lag-20 seat trades on a stale signal and loses.
+    - Institutional fills have an adverse part of about 0 or positive at every width. That supports the hypothesis that the w = 8 plateau comes from the institutional share rising.
+    - Noise fills at deep widths also carry a large adverse part (-26 at w = 8). A deep fill is selected on mispricing whoever the counterparty is.
+  - **(b) Held; no Simpson reversal.**
+    - Share of fills in stressed steps: 0.10, 0.18, 0.32, 0.41.
+    - Within each regime the adverse part grows from w = 1 to w = 4: quiet -3.5, -7.3, -10.4; stressed -14.3, -31.5, -43.3.
+    - The regime mix explains part of the reversal: in quiet steps the total per share is -2.42 at w = 1 against -2.35 at w = 8, about equal. At w = 2 and 4 it is reversed within each regime too.
+  - **(c) Held, with the same-account reading.** Same-step, same-account fills at a strictly better price come before a fill in 0.9% of w = 1 fills, 38% at w = 2, 67% at w = 4 and 81% at w = 8. **Sweeps are now measured, not only a hypothesis.** The same-side reading without the account condition is about 1 at w >= 2 by construction, because noise is one account.
+  - **(d) Held.** Median |V_t - c_t| at fills: 6.3, 9.1, 13.6, 18.9 ticks. q90: 18.7, 36.5, 70.4, 83.2.
+  - **(e) Held.** Informed cap share in H is 0.0008 or less for every seat.
+  - **Reading (post hoc):** a deep quote fills mostly as the tail of a same-step sweep, in steps where the reference sits far from V (often stressed). So per share it is selected on mispricing, from noise and informed flow alike. The narrowest maker trades with everyone, including stale lag-20 flow, at small mispricings. That is why the winner's-curse prediction fails per share, while in totals the narrowest maker loses most.
+
+### 2026-11-26 — Final review (Opus final-reviewer) of phase-4a against 3120adb: no blocking findings
+- Reran: ctest 390/390 and pytest 517/517. The 17 configs regenerate byte-identical. No core/ or io/ change. Every walkthrough and handoff number matches the source reports.
+- Six non-blocking findings, fixed after the attempt as guard and test fixes only:
+  1. The tuning analysis now checks seeds (701-900), steps_requested 10,000, and each cell's config against the generator. Re-running the analysis gives byte-identical report_matrix and report_n1.
+  2. The posthoc `run()` enforces its seed range.
+  3. EdgeAccumulator's account-id and account-count asserts are now checks active in release builds, and `writeSummaryRows` refuses an inconsistent accumulator. A rerun of the REPRO seeds 1-3 is still byte-identical to b3a5d95.
+  4. The queue-front fills test bands maker 2's share independently.
+  5. A run_meta without a `log` key is an input problem.
+  6. A stale handoff line is fixed.
+- After the fixes: gcc, gcc-release and MSVC ctest 392/392; pytest 525; ruff clean. No recorded result changed.
+- **CI fix after the final-review fixes:** clang-asan caught a heap-use-after-free in the new test #335. The test stored a `StepSnapshot` whose `trade_records` span pointed into a temporary vector. That is a test bug: `onStep` holds no reference across calls, and the span lifetime is documented in step_sink.hpp. The test is fixed; production code is unchanged.
+
+### 2026-11-26 — User approved the Phase 4a merge
+- After CI passed on 0b8bf78, the user approved merging phase-4a into master, with the gate failure (TUNE-CONF predicted; WC-MARKOUT opposite direction) recorded as found.
+- Still open before 4b: the reserved-seed budget. 50,500-50,999 is left (500 seeds), while 4b needs 400 and 4c needs more. Extending it needs an ADR-006 note.

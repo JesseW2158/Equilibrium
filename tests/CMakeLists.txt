@@ -21,10 +21,12 @@ add_executable(equilibrium_tests
     core/test_engine_traders.cpp
     core/test_engine_scripted.cpp
     core/test_engine_state.cpp
+    core/test_engine_makers.cpp
     core/test_run_summary.cpp
     io/test_config_json.cpp
     apps/test_cli.cpp
     apps/test_output.cpp
+    apps/test_edge.cpp
 )
 # The core's private headers (core/src/*_detail.hpp), for tests of internal arithmetic.
 target_include_directories(equilibrium_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/src")
@@ -55,8 +57,8 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # own --list-tests, not of CTest's registrations; both come from the same list
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
-# 326 TEST_CASEs in the sources, one of them hidden.
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 326)
+# 335 listed test cases (one more, hidden, in the sources).
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 337)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
@@ -223,6 +225,26 @@ equilibrium_add_runner_test(NAME runner_run_traders_summary EXIT 0
          --out "${EQUILIBRIUM_RUNNER_OUT}/traders_summary"
     STDOUT [=[seed 7: Running, 400 steps, [0-9]+ trades]=])
 set_tests_properties(runner_run_traders_summary PROPERTIES FIXTURES_REQUIRED runner_out)
+
+# ADR-009 s1 (revision 4): summary.csv is written in both log modes, with edge_fund and
+# inventory_fund as the last two columns, and the two files for one config and seed are
+# byte-identical. runner_run_traders is the full run, runner_run_traders_summary the summary
+# run (same fixture, seed 7).
+add_test(NAME runner_traders_full_summary_csv_header
+    COMMAND ${CMAKE_COMMAND} -E cat "${EQUILIBRIUM_RUNNER_OUT}/traders/summary.csv")
+set_tests_properties(runner_traders_full_summary_csv_header PROPERTIES
+    DEPENDS runner_run_traders
+    FIXTURES_REQUIRED runner_out
+    PASS_REGULAR_EXPRESSION
+        "seed,agent,final_inventory,final_cash,final_pnl_mid,final_pnl_fund,max_drawdown_fund,mean_sq_inventory,volume,fills,steps,status,edge_fund,inventory_fund[\r\n]+7,0,")
+
+add_test(NAME runner_summary_csv_same_in_both_log_modes
+    COMMAND ${CMAKE_COMMAND} -E compare_files
+        "${EQUILIBRIUM_RUNNER_OUT}/traders/summary.csv"
+        "${EQUILIBRIUM_RUNNER_OUT}/traders_summary/summary.csv")
+set_tests_properties(runner_summary_csv_same_in_both_log_modes PROPERTIES
+    DEPENDS "runner_run_traders;runner_run_traders_summary"
+    FIXTURES_REQUIRED runner_out)
 
 # Core dependency guard: the core must stay buildable for WebAssembly.
 set(EQUILIBRIUM_GUARD_SCRIPT "${PROJECT_SOURCE_DIR}/cmake/check_core_deps.cmake")

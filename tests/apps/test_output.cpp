@@ -385,25 +385,30 @@ TEST_CASE("Two runs with one seed write byte-identical CSV text", "[output]") {
 TEST_CASE("Summary rows: header, one row per account, status word", "[output]") {
     const Config config = makerConfig(31, 150);
     SummaryAccumulator acc;
-    SimulationEngine engine(config, &acc);
+    er::EdgeAccumulator edge(static_cast<double>(config.market.opening_price_ticks));
+    er::FanOutSink both({&acc, &edge});
+    SimulationEngine engine(config, &both);
     REQUIRE(engine.run(config.run.steps) == EngineStatus::Running);
 
     std::ostringstream out;
     er::writeSummaryHeader(out);
-    er::writeSummaryRows(out, 31, acc, engine.status());
-    er::writeSummaryRows(out, 32, acc, EngineStatus::LedgerOverflow);
+    REQUIRE(er::writeSummaryRows(out, 31, acc, edge, engine.status()));
+    REQUIRE(er::writeSummaryRows(out, 32, acc, edge, EngineStatus::LedgerOverflow));
     const auto rows = lines(out.str());
     REQUIRE(rows.size() == 1 + 2 * 2);
     CHECK(rows[0] ==
           "seed,agent,final_inventory,final_cash,final_pnl_mid,final_pnl_fund,max_drawdown_fund,"
-          "mean_sq_inventory,volume,fills,steps,status");
+          "mean_sq_inventory,volume,fills,steps,status,edge_fund,inventory_fund");
     for (std::size_t i = 1; i < rows.size(); ++i) {
         const auto fields = split(rows[i], ',');
-        REQUIRE(fields.size() == 12);
+        REQUIRE(fields.size() == 14);
         CHECK(toInt(fields[0]) == (i <= 2 ? 31 : 32));
         CHECK(toInt(fields[1]) == static_cast<std::int64_t>((i - 1) % 2));
         CHECK(toInt(fields[10]) == 150);
         CHECK(fields[11] == (i <= 2 ? "running" : "ledger_overflow"));
+        const auto& account_edge = edge.edges().at((i - 1) % 2);
+        CHECK(toDouble(fields[12]) == account_edge.edge_fund);
+        CHECK(toDouble(fields[13]) == account_edge.inventory_fund);
     }
     const auto& summary = acc.summaries().at(1);
     const auto maker = split(rows[2], ',');

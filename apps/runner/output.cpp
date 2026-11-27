@@ -30,7 +30,7 @@ constexpr std::string_view kParentsHeader =
     "unfilled_qty\n";
 constexpr std::string_view kSummaryHeader =
     "seed,agent,final_inventory,final_cash,final_pnl_mid,final_pnl_fund,max_drawdown_fund,"
-    "mean_sq_inventory,volume,fills,steps,status\n";
+    "mean_sq_inventory,volume,fills,steps,status,edge_fund,inventory_fund\n";
 
 template <typename Int>
 void appendInt(std::string& out, Int value) {
@@ -219,14 +219,66 @@ void CsvFullSink::onStep(const StepSnapshot& s) {
     }
 }
 
+FanOutSink::FanOutSink(std::initializer_list<StepSink*> sinks) : sinks_(sinks) {}
+
+void FanOutSink::onStep(const StepSnapshot& snapshot) {
+    for (StepSink* sink : sinks_) {
+        sink->onStep(snapshot);
+    }
+}
+
+EdgeAccumulator::EdgeAccumulator(double opening_fundamental)
+    : previous_fundamental_(opening_fundamental) {}
+
+void EdgeAccumulator::onStep(const StepSnapshot& snapshot) {
+    const std::size_t n = snapshot.agents.size();
+    if (edges_.empty()) {
+        edges_.assign(n, AgentEdge{});
+        previous_inventory_.assign(n, 0);
+    }
+    if (n != edges_.size()) {
+        consistent_ = false;  // not an assert: it must hold in release builds too
+        return;
+    }
+    for (const TradeRecord& t : snapshot.trade_records) {
+        if (t.incoming_agent.value >= n || t.resting_agent.value >= n) {
+            consistent_ = false;
+            return;  // nothing of this step is accumulated
+        }
+    }
+
+    // Inventory term: the inventory held going into this step against this step's move of V.
+    const double move = snapshot.fundamental - previous_fundamental_;
+    for (std::size_t i = 0; i < n; ++i) {
+        edges_[i].agent = snapshot.agents[i].agent;
+        edges_[i].inventory_fund += static_cast<double>(previous_inventory_[i]) * move;
+        previous_inventory_[i] = snapshot.agents[i].inventory;
+    }
+    previous_fundamental_ = snapshot.fundamental;
+
+    // Edge: every trade of the step is marked against this step's V.
+    for (const TradeRecord& t : snapshot.trade_records) {
+        const double sign_incoming = t.aggressor == Side::Buy ? 1.0 : -1.0;
+        const double value =
+            static_cast<double>(t.qty) * (snapshot.fundamental - static_cast<double>(t.price));
+        edges_[t.incoming_agent.value].edge_fund += sign_incoming * value;
+        edges_[t.resting_agent.value].edge_fund -= sign_incoming * value;
+    }
+}
+
 void writeSummaryHeader(std::ostream& out) {
     out << kSummaryHeader;
 }
 
-void writeSummaryRows(std::ostream& out, std::uint64_t seed, const SummaryAccumulator& summary,
-                      EngineStatus status) {
+bool writeSummaryRows(std::ostream& out, std::uint64_t seed, const SummaryAccumulator& summary,
+                      const EdgeAccumulator& edge, EngineStatus status) {
+    if (!edge.consistent() || edge.edges().size() != summary.summaries().size()) {
+        return false;
+    }
     std::string line;
-    for (const AgentSummary& a : summary.summaries()) {
+    for (std::size_t i = 0; i < summary.summaries().size(); ++i) {
+        const AgentSummary& a = summary.summaries()[i];
+        const AgentEdge& e = edge.edges()[i];
         line.clear();
         appendInt(line, seed);
         line += ',';
@@ -251,9 +303,14 @@ void writeSummaryRows(std::ostream& out, std::uint64_t seed, const SummaryAccumu
         appendInt(line, summary.steps());
         line += ',';
         line += statusName(status);
+        line += ',';
+        appendDouble(line, e.edge_fund);
+        line += ',';
+        appendDouble(line, e.inventory_fund);
         line += '\n';
         out << line;
     }
+    return true;
 }
 
 std::string runMetaJson(const RunMetaInput& input) {

@@ -1,0 +1,541 @@
+"""Tests for equilibrium_analysis.phase4a_tune on synthetic summary data and a fake runner."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from equilibrium_analysis import phase4a_configs as pc
+from equilibrium_analysis import phase4a_tune as pt
+
+NB = 200  # bootstrap resamples in tests
+
+
+def cell(edge, pnl=None, problems=None) -> pt.CellResult:
+    edge = np.asarray(edge, dtype=float)
+    return pt.CellResult(
+        seeds=np.arange(701, 701 + edge.size),
+        edge=edge,
+        pnl_fund=edge if pnl is None else np.asarray(pnl, dtype=float),
+        problems=list(problems or []),
+    )
+
+
+def matrix(
+    values: dict[tuple[int, int], float], n: int = 4
+) -> dict[tuple[int, int], pt.CellResult]:
+    return {k: cell([v] * n) for k, v in values.items()}
+
+
+# rows w', columns w; grid (1, 2, 3)
+BASIC = {
+    (1, 1): 0.0, (2, 1): -1.0, (3, 1): -2.0,
+    (1, 2): 3.0, (2, 2): 1.0, (3, 2): 0.0,
+    (1, 3): 5.0, (2, 3): 4.0, (3, 3): 2.0,
+}  # fmt: skip
+
+
+# --------------------------------------------------------------------------------------
+# Seed guard
+# --------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("use", ["matrix", "n1"])
+def test_seed_guard_tuning_accepts_701_900_only(use: str) -> None:
+    pt.check_seed_range(use, 701, 900)
+    pt.check_seed_range(use, 701, 800)  # the fallback sample
+    for lo, hi in [(700, 800), (701, 901), (501, 600), (901, 999), (1, 10)]:
+        with pytest.raises(pt.SeedRangeError):
+            pt.check_seed_range(use, lo, hi)
+
+
+@pytest.mark.parametrize("use", ["timing", "plumbing"])
+def test_seed_guard_plumbing_accepts_901_999_only(use: str) -> None:
+    pt.check_seed_range(use, 901, 999)
+    pt.check_seed_range(use, 901, 903)
+    for lo, hi in [(900, 910), (901, 1000), (701, 900)]:
+        with pytest.raises(pt.SeedRangeError):
+            pt.check_seed_range(use, lo, hi)
+
+
+@pytest.mark.parametrize("use", ["matrix", "n1", "timing", "plumbing"])
+def test_seed_guard_always_refuses_reserved_and_test_seeds(use: str) -> None:
+    for lo, hi in [(50_000, 50_099), (50_300, 50_499), (50_999, 50_999), (1_000_000, 1_000_010)]:
+        with pytest.raises(pt.SeedRangeError):
+            pt.check_seed_range(use, lo, hi)
+    with pytest.raises(pt.SeedRangeError):
+        pt.check_seed_range(use, 900, 50_100)  # overlaps the reserved block
+    with pytest.raises(pt.SeedRangeError):
+        pt.check_seed_range("exploration", 701, 900)  # unknown use
+    with pytest.raises(pt.SeedRangeError):
+        pt.check_seed_range("matrix", 800, 701)
+
+
+# --------------------------------------------------------------------------------------
+# Matrix analysis
+# --------------------------------------------------------------------------------------
+
+
+def test_g_wstar_best_response_and_collusive() -> None:
+    rep = pt.analyze_matrix(matrix(BASIC), (1, 2, 3), n_resamples=NB)
+    assert rep["g"] == {1: 0.0, 2: 2.0, 3: 3.0}
+    assert rep["w_star"] == 1
+    assert rep["best_response"] == {1: [1], 2: [1], 3: [1]}
+    assert rep["collusive"] == 3  # diagonal 0, 1, 2
+    assert rep["ebar"][(2, 1)] == -1.0
+    assert rep["edge_rule"] == "none"
+
+
+def test_g_is_nonnegative_with_zero_diagonal_difference() -> None:
+    rep = pt.analyze_matrix(matrix(BASIC), (1, 2, 3), n_resamples=NB)
+    assert all(v >= 0.0 for v in rep["g"].values())
+    for w in (1, 2, 3):
+        assert rep["deviation"][(w, w)] is None  # the diagonal deviation is 0 by construction
+    # a column where the diagonal is the strict maximum has g = 0 exactly
+    assert rep["g"][1] == 0.0
+
+
+def test_argmin_ties_go_to_smaller_w() -> None:
+    values = dict(BASIC)
+    values.update({(1, 2): 1.0, (2, 2): 1.0, (3, 2): 0.0})  # g(2) = 0 as well
+    rep = pt.analyze_matrix(matrix(values), (1, 2, 3), n_resamples=NB)
+    assert rep["g"][1] == 0.0 and rep["g"][2] == 0.0
+    assert rep["w_star"] == 1
+    # tie only among larger widths
+    values = {
+        (1, 1): 0.0, (2, 1): 3.0, (3, 1): 1.0,  # g(1) = 3
+        (1, 2): 0.0, (2, 2): 1.0, (3, 2): 1.0,  # g(2) = 0
+        (1, 3): 0.0, (2, 3): 0.0, (3, 3): 5.0,  # g(3) = 0
+    }  # fmt: skip
+    rep = pt.analyze_matrix(matrix(values), (1, 2, 3), n_resamples=NB)
+    assert rep["w_star"] == 2
+    # exact ties of the best response are all listed
+    assert rep["best_response"][2] == [2, 3]
+
+
+def test_not_rejected_set_uses_bonferroni_over_deviations() -> None:
+    rep = pt.analyze_matrix(matrix(BASIC), (1, 2, 3), n_resamples=NB)
+    # w = 2: deviation to 1 gains 2 in every seed (CI above 0): rejected; w = 3: 5 - 2 = 3: rejected
+    assert rep["not_rejected"] == [1]
+    assert rep["n_deviations"] == 2
+    assert rep["deviation"][(1, 2)]["level"] == pytest.approx(1 - 0.05 / 2)
+    est, low, high = (rep["deviation"][(1, 2)][k] for k in ("estimate", "low", "high"))
+    assert (est, low, high) == (2.0, 2.0, 2.0)
+
+
+def test_noisy_deviation_not_rejected_when_ci_straddles_zero() -> None:
+    cells = matrix(BASIC)
+    # deviation (1, 2) beats (2, 2) on average by 2 but with paired differences straddling 0
+    cells[(1, 2)] = cell([3.0, -6.0, 9.0, -3.0, 10.0, -4.0])
+    for k in cells:
+        if k != (1, 2):
+            cells[k] = cell([BASIC[k]] * 6)
+    rep = pt.analyze_matrix(cells, (1, 2, 3), n_resamples=NB)
+    assert rep["deviation"][(1, 2)]["low"] < 0.0
+    assert 2 in rep["not_rejected"]
+    assert rep["g"][2] == pytest.approx(rep["ebar"][(1, 2)] - rep["ebar"][(2, 2)])
+
+
+def test_ebar_star_and_pnl_star_with_cis() -> None:
+    cells = matrix(BASIC)
+    cells[(1, 1)] = cell([1.0, 3.0, 2.0, 2.0], pnl=[-4.0, -2.0, -3.0, -3.0])
+    rep = pt.analyze_matrix(cells, (1, 2, 3), n_resamples=NB)
+    assert rep["ebar_star"]["estimate"] == 2.0
+    assert rep["ebar_star"]["low"] <= 2.0 <= rep["ebar_star"]["high"]
+    assert rep["pnl_star"]["estimate"] == -3.0
+    assert rep["pnl_star"]["low"] <= -3.0 <= rep["pnl_star"]["high"]
+
+
+def test_paired_difference_is_per_seed() -> None:
+    cells = matrix(BASIC)
+    cells[(2, 3)] = cell([4.0, 6.0, 5.0, 3.0])
+    cells[(3, 3)] = cell([1.0, 3.0, 2.0, 0.0])
+    rep = pt.analyze_matrix(cells, (1, 2, 3), n_resamples=NB)
+    assert rep["deviation"][(2, 3)]["estimate"] == 3.0
+    assert rep["deviation"][(2, 3)]["low"] == 3.0 and rep["deviation"][(2, 3)]["high"] == 3.0
+
+
+def test_missing_cell_and_mismatched_seeds_refused() -> None:
+    cells = matrix(BASIC)
+    del cells[(3, 2)]
+    with pytest.raises(pt.RefusedError, match="missing"):
+        pt.analyze_matrix(cells, (1, 2, 3), n_resamples=NB)
+    cells = matrix(BASIC)
+    cells[(2, 2)] = pt.CellResult(np.arange(702, 706), np.ones(4), np.ones(4), [])
+    with pytest.raises(pt.RefusedError, match="seeds"):
+        pt.analyze_matrix(cells, (1, 2, 3), n_resamples=NB)
+
+
+def test_refuses_g_when_any_cell_failed_mk4_or_acct() -> None:
+    cells = matrix(BASIC)
+    cells[(2, 3)] = cell([1.0] * 4, problems=["seed 701: rejected_orders = 1"])
+    with pytest.raises(pt.RefusedError, match="rejected_orders"):
+        pt.analyze_matrix(cells, (1, 2, 3), n_resamples=NB)
+
+
+# --------------------------------------------------------------------------------------
+# Edge rule and stop
+# --------------------------------------------------------------------------------------
+
+
+def test_edge_rule_function() -> None:
+    assert pt.edge_rule(20, [16], "base") == "extend"
+    assert pt.edge_rule(16, [20], "base") == "extend"
+    assert pt.edge_rule(16, [12, 20], "base") == "extend"  # any best response
+    assert pt.edge_rule(16, [12], "base") == "none"
+    assert pt.edge_rule(48, [48], "extended") == "stop"
+    assert pt.edge_rule(32, [48], "extended") == "stop"
+    assert pt.edge_rule(32, [24], "extended") == "none"
+    assert pt.edge_rule(20, [20], "extended") == "none"  # 20 matters only for the base grid
+
+
+def test_edge_rule_triggers_in_analysis_and_stop_on_extension() -> None:
+    # grid (16, 20): w* = 20 (g = 0), best response to 20 is 20
+    values = {(16, 16): 0.0, (20, 16): 2.0, (16, 20): -1.0, (20, 20): 1.0}
+    rep = pt.analyze_matrix(matrix(values), (16, 20), n_resamples=NB)
+    assert rep["w_star"] == 20 and rep["edge_rule"] == "extend"
+    # extended grid ending at 48 with w* = 48
+    ext = (32, 48)
+    values = {(32, 32): 0.0, (48, 32): 2.0, (32, 48): -1.0, (48, 48): 1.0}
+    rep = pt.analyze_matrix(matrix(values), ext, n_resamples=NB, stage="extended")
+    assert rep["w_star"] == 48 and rep["edge_rule"] == "stop"
+
+
+def test_grids() -> None:
+    assert pt.GRID == (1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20)
+    assert pt.EXTENDED_GRID == (*pt.GRID, 24, 32, 48)
+    assert pt.TUNE_SEEDS == (701, 900) and pt.PLUMBING_SEEDS == (901, 999)
+
+
+# --------------------------------------------------------------------------------------
+# N = 1
+# --------------------------------------------------------------------------------------
+
+
+def test_n1_profile() -> None:
+    cells = {
+        1: cell([-2.0] * 4, pnl=[-5.0] * 4),
+        2: cell([1.0] * 4, pnl=[-1.0] * 4),
+        3: cell([0.5] * 4, pnl=[2.0] * 4),
+    }
+    rep = pt.analyze_n1(cells, (1, 2, 3), n_resamples=NB)
+    assert rep["ebar"] == {1: -2.0, 2: 1.0, 3: 0.5}
+    assert rep["best_edge_width"] == 2
+    assert rep["best_pnl_width"] == 3
+    assert rep["pnl"][3]["estimate"] == 2.0
+    bad = dict(cells)
+    bad[1] = cell([0.0] * 4, problems=["seed 701: status 'halted'"])
+    with pytest.raises(pt.RefusedError):
+        pt.analyze_n1(bad, (1, 2, 3), n_resamples=NB)
+
+
+# --------------------------------------------------------------------------------------
+# Reading a run directory: MK4 and ACCT
+# --------------------------------------------------------------------------------------
+
+SUMMARY_HEADER = (
+    "seed,agent,final_inventory,final_cash,final_pnl_mid,final_pnl_fund,max_drawdown_fund,"
+    "mean_sq_inventory,volume,fills,steps,status,edge_fund,inventory_fund"
+)
+
+
+def write_run(
+    directory: Path,
+    seeds: list[int],
+    *,
+    maker_edge: float = 2.0,
+    maker_h: float = 1.0,
+    meta_overrides: dict | None = None,
+    acct_break: bool = False,
+    config: dict | None = None,
+) -> None:
+    """Five accounts: 0 (exchange), 1-4 traders, 5 the first maker; account 0 offsets the
+    maker so every sum is 0. The maker has cash 10, inventory -1 and V_T 3: pnl_fund = 7?  Edge
+    and H are chosen so edge + inventory = pnl_fund exactly."""
+    directory.mkdir(parents=True, exist_ok=True)
+    lines = [SUMMARY_HEADER]
+    pnl = maker_edge + maker_h
+    for s in seeds:
+        sd = directory / f"seed_{s}"
+        sd.mkdir()
+        meta = {
+            "seed": s,
+            "steps_requested": 10_000,
+            "steps_completed": 10_000,
+            "status": "running",
+            "stats": {"rejected_orders": 0, "rejected_cancels": 0, "maker_marketable": 0},
+        }
+        if config is not None:
+            meta["config"] = {**config, "run": {**config.get("run", {}), "seed": s}}
+        meta.update(meta_overrides or {})
+        (sd / "run_meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        for agent in range(6):
+            sign = 1.0 if agent == 5 else (-1.0 if agent == 0 else 0.0)
+            e, h, p = sign * maker_edge, sign * maker_h, sign * pnl
+            if acct_break and agent == 5:
+                e += 1.0
+            lines.append(f"{s},{agent},0,{p},{p},{p},0,0,0,0,10000,running,{e},{h}")
+    (directory / "summary.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_load_cell_reads_first_maker_edge(tmp_path: Path) -> None:
+    write_run(tmp_path / "r", [701, 702, 703], maker_edge=2.5, maker_h=0.5)
+    c = pt.load_cell(tmp_path / "r")
+    assert c.seeds.tolist() == [701, 702, 703]
+    assert c.edge.tolist() == [2.5] * 3
+    assert c.pnl_fund.tolist() == [3.0] * 3
+    assert c.problems == []
+
+
+def test_load_cell_mk4_failures(tmp_path: Path) -> None:
+    write_run(tmp_path / "a", [701], meta_overrides={"status": "ledger_overflow"})
+    assert any("status" in p for p in pt.load_cell(tmp_path / "a").problems)
+    write_run(
+        tmp_path / "b",
+        [701],
+        meta_overrides={
+            "stats": {"rejected_orders": 0, "rejected_cancels": 2, "maker_marketable": 0}
+        },
+    )
+    assert any("rejected_cancels = 2" in p for p in pt.load_cell(tmp_path / "b").problems)
+    write_run(tmp_path / "c", [701], meta_overrides={"steps_completed": 9})
+    assert any("steps_completed" in p for p in pt.load_cell(tmp_path / "c").problems)
+
+
+def test_load_cell_acct_failure(tmp_path: Path) -> None:
+    write_run(tmp_path / "r", [701, 702], acct_break=True)
+    problems = pt.load_cell(tmp_path / "r").problems
+    assert any("edge_fund + inventory_fund" in p for p in problems)
+    assert any("sum of edge_fund" in p for p in problems)
+
+
+def test_load_cell_requires_edge_columns_and_summary(tmp_path: Path) -> None:
+    (tmp_path / "x").mkdir()
+    with pytest.raises(pt.RefusedError, match="summary.csv"):
+        pt.load_cell(tmp_path / "x")
+    (tmp_path / "x" / "summary.csv").write_text("seed,agent\n701,5\n", encoding="utf-8")
+    with pytest.raises(pt.RefusedError, match="edge_fund"):
+        pt.load_cell(tmp_path / "x")
+
+
+def test_load_cell_refuses_seeds_outside_the_use_range(tmp_path: Path) -> None:
+    write_run(tmp_path / "plumb", [901, 902])
+    with pytest.raises(pt.SeedRangeError):
+        pt.load_cell(tmp_path / "plumb")
+    with pytest.raises(pt.SeedRangeError):
+        pt.load_cell(tmp_path / "plumb", use="n1")
+    assert pt.load_cell(tmp_path / "plumb", use="plumbing").seeds.tolist() == [901, 902]
+    write_run(tmp_path / "attempt", [50_300])
+    with pytest.raises(pt.SeedRangeError):
+        pt.load_cell(tmp_path / "attempt")
+    write_run(tmp_path / "wide", [700, 701])
+    with pytest.raises(pt.SeedRangeError):
+        pt.load_cell(tmp_path / "wide")
+
+
+def test_load_cell_flags_steps_requested_other_than_10000(tmp_path: Path) -> None:
+    write_run(
+        tmp_path / "r", [701], meta_overrides={"steps_requested": 500, "steps_completed": 500}
+    )
+    assert any("steps_requested 500" in p for p in pt.load_cell(tmp_path / "r").problems)
+
+
+def test_load_cell_checks_config_against_the_generator(tmp_path: Path) -> None:
+    want = pc.matrix_cell(2, 1)
+    write_run(tmp_path / "ok", [701, 702], config=want)
+    ok = pt.load_cell(tmp_path / "ok", expected_config=want)  # seed and steps are stripped
+    assert ok.problems == []
+    other = pc.matrix_cell(3, 1)
+    assert any("config" in p for p in pt.load_cell(tmp_path / "ok", expected_config=other).problems)
+    write_run(tmp_path / "none", [701])
+    assert any(
+        "config" in p for p in pt.load_cell(tmp_path / "none", expected_config=want).problems
+    )
+
+
+def test_analyze_matrix_and_n1_refuse_seeds_outside_701_900() -> None:
+    late = {k: pt.CellResult(np.array([901, 902]), np.array([v, v]), np.array([v, v]), [])
+            for k, v in BASIC.items()}  # fmt: skip
+    with pytest.raises(pt.SeedRangeError):
+        pt.analyze_matrix(late, (1, 2, 3), n_resamples=NB)
+    assert pt.analyze_matrix(late, (1, 2, 3), n_resamples=NB, use="plumbing")["w_star"] == 1
+    n1_late = {w: pt.CellResult(np.array([50_300]), np.array([1.0]), np.array([1.0]), [])
+               for w in (1, 2)}  # fmt: skip
+    with pytest.raises(pt.SeedRangeError):
+        pt.analyze_n1(n1_late, (1, 2), n_resamples=NB)
+
+
+def test_analyze_dir_refuses_wrong_seeds_steps_and_config(tmp_path: Path) -> None:
+    grid = (1, 2)
+
+    def build(root: Path, *, seeds=(701, 702), wrong_config=False, **kw) -> None:
+        for a in grid:
+            for b in grid:
+                cfg = pc.matrix_cell(a, b)
+                if wrong_config and (a, b) == (2, 1):
+                    cfg = pc.matrix_cell(1, 1)
+                write_run(root / pt.matrix_name(a, b), list(seeds), config=cfg, **kw)
+
+    build(tmp_path / "good")
+    assert pt.analyze_dir(tmp_path / "good", grid)["w_star"] in grid
+    build(tmp_path / "seeds", seeds=(901, 902))
+    with pytest.raises(pt.SeedRangeError):
+        pt.analyze_dir(tmp_path / "seeds", grid)
+    build(tmp_path / "steps", meta_overrides={"steps_requested": 9, "steps_completed": 9})
+    with pytest.raises(pt.RefusedError, match="steps_requested"):
+        pt.analyze_dir(tmp_path / "steps", grid)
+    build(tmp_path / "cfg", wrong_config=True)
+    with pytest.raises(pt.RefusedError, match="config"):
+        pt.analyze_dir(tmp_path / "cfg", grid)
+
+
+def test_analyze_n1_dir_checks_config(tmp_path: Path) -> None:
+    for w in (1, 2):
+        write_run(tmp_path / pt.n1_name(w), [701, 702], config=pc.N1(w))
+    assert pt.analyze_n1_dir(tmp_path, (1, 2))["grid"] == [1, 2]
+    for w in (1, 2):
+        write_run(tmp_path / "bad" / pt.n1_name(w), [701, 702], config=pc.N1(w + 1))
+    with pytest.raises(pt.RefusedError, match="config"):
+        pt.analyze_n1_dir(tmp_path / "bad", (1, 2))
+
+
+# --------------------------------------------------------------------------------------
+# Planning, running (fake runner) and timing
+# --------------------------------------------------------------------------------------
+
+FAKE_RUNNER = """\
+import json, sys
+from pathlib import Path
+args = sys.argv[1:]
+cfg = Path(args[args.index("--config") + 1])
+out = Path(args[args.index("--out") + 1])
+lo, hi = (int(x) for x in args[args.index("--seeds") + 1].split(".."))
+assert args[args.index("--log") + 1] == "summary"
+widths = [s["half_spread_ticks"] for s in json.loads(cfg.read_text())["seats"]
+          if s["type"] == "fixed_spread_maker"]
+out.mkdir(parents=True)
+rows = ["seed,agent,final_inventory,final_cash,final_pnl_mid,final_pnl_fund,max_drawdown_fund,"
+        "mean_sq_inventory,volume,fills,steps,status,edge_fund,inventory_fund"]
+for s in range(lo, hi + 1):
+    d = out / f"seed_{s}"; d.mkdir()
+    (d / "run_meta.json").write_text(json.dumps({"seed": s, "steps_requested": 10,
+        "steps_completed": 10, "status": "running",
+        "stats": {"rejected_orders": 0, "rejected_cancels": 0, "maker_marketable": 0}}))
+    for a in range(6):
+        e = float(widths[0]) if a == 5 else (-float(widths[0]) if a == 0 else 0.0)
+        rows.append(f"{s},{a},0,{e},{e},{e},0,0,0,0,10,running,{e},0")
+(out / "summary.csv").write_text("\\n".join(rows) + "\\n")
+"""
+
+
+@pytest.fixture
+def fake_runner(tmp_path: Path) -> list[str]:
+    script = tmp_path / "fake_runner.py"
+    script.write_text(FAKE_RUNNER, encoding="utf-8")
+    return [sys.executable, str(script)]
+
+
+def test_cell_names() -> None:
+    assert pt.matrix_name(4, 8) == "m_4_8" and pt.n1_name(6) == "n1_6"
+
+
+def test_plan_matrix_writes_configs_via_generator(tmp_path: Path) -> None:
+    jobs = pt.plan_matrix(tmp_path, (2, 3), kind="matrix")
+    assert sorted(j.name for j in jobs) == ["m_2_2", "m_2_3", "m_3_2", "m_3_3"]
+    job = next(j for j in jobs if j.name == "m_3_2")
+    assert job.config_path.read_text(encoding="utf-8") == pc.canonical_text(pc.matrix_cell(3, 2))
+    assert job.out_dir == tmp_path / "m_3_2"
+    n1 = pt.plan_n1(tmp_path, (2, 3))
+    assert [j.name for j in n1] == ["n1_2", "n1_3"]
+    assert json.loads(n1[1].config_path.read_text())["seats"][4]["half_spread_ticks"] == 3
+
+
+def test_run_jobs_with_fake_runner_and_analysis_end_to_end(tmp_path: Path, fake_runner) -> None:
+    jobs = pt.plan_matrix(tmp_path, (1, 2), kind="matrix")
+    pt.run_jobs(fake_runner, jobs, seeds=(901, 903), use="plumbing", processes=2)
+    cells = {
+        (int(j.name.split("_")[1]), int(j.name.split("_")[2])): pt.load_cell(
+            j.out_dir, use="plumbing", steps=None
+        )
+        for j in jobs
+    }
+    # the fake runner makes the first maker's edge equal its own width
+    assert cells[(2, 1)].edge.tolist() == [2.0] * 3
+    assert cells[(1, 1)].seeds.tolist() == [901, 902, 903]
+    rep = pt.analyze_matrix(cells, (1, 2), n_resamples=NB, use="plumbing")
+    assert rep["deviation"][(2, 1)]["estimate"] == 1.0
+
+
+def test_run_jobs_refuses_bad_seeds_before_running(tmp_path: Path, fake_runner) -> None:
+    jobs = pt.plan_matrix(tmp_path, (1,), kind="matrix")
+    with pytest.raises(pt.SeedRangeError):
+        pt.run_jobs(fake_runner, jobs, seeds=(701, 705), use="plumbing", processes=1)
+    with pytest.raises(pt.SeedRangeError):
+        pt.run_jobs(fake_runner, jobs, seeds=(50_300, 50_301), use="matrix", processes=1)
+    assert not (tmp_path / "m_1_1").exists()
+
+
+def test_run_jobs_reports_runner_failure(tmp_path: Path) -> None:
+    jobs = pt.plan_matrix(tmp_path, (1,), kind="matrix")
+    with pytest.raises(pt.RefusedError, match="exit"):
+        pt.run_jobs(
+            [sys.executable, "-c", "import sys; sys.exit(3)"],
+            jobs,
+            seeds=(901, 902),
+            use="plumbing",
+            processes=1,
+        )
+
+
+def test_workload_and_projection() -> None:
+    # 11 x 11 matrix + 14 x 14 + 11 N=1 configs, 200 seeds each
+    assert pt.workload_runs(200) == {
+        "matrix": 121 * 200,
+        "extension": 196 * 200,
+        "n1": 11 * 200,
+        "total": (121 + 196 + 11) * 200,
+    }
+    assert pt.workload_runs(100)["total"] == 328 * 100
+    # 2 s per seed-run, 8 processes, 65,600 runs: 16,400 s
+    proj = pt.project_wall(seconds_per_run=2.0, processes=8, n_seeds=200)
+    assert proj["total_seconds"] == pytest.approx(65_600 * 2.0 / 8)
+    assert proj["total_hours"] == pytest.approx(65_600 * 2.0 / 8 / 3600)
+    assert proj["exceeds_6h"] is False
+    assert pt.project_wall(seconds_per_run=20.0, processes=2, n_seeds=200)["exceeds_6h"] is True
+
+
+def test_timing_mode_runs_on_plumbing_seeds(tmp_path: Path, fake_runner) -> None:
+    out = pt.timing(fake_runner, tmp_path, processes=2, seeds=(901, 902), n_cells=2)
+    assert out["measured_runs"] == 4
+    assert out["seconds_per_run"] > 0
+    assert out["projection"]["processes"] == 2
+    with pytest.raises(pt.SeedRangeError):
+        pt.timing(fake_runner, tmp_path / "t2", processes=2, seeds=(701, 702), n_cells=2)
+
+
+def test_report_serialises_and_renders(tmp_path: Path) -> None:
+    rep = pt.analyze_matrix(matrix(BASIC), (1, 2, 3), n_resamples=NB)
+    data = json.loads(pt.report_json(rep))
+    assert data["w_star"] == 1 and data["g"]["2"] == 2.0
+    assert "2,1" in data["ebar"]
+    md = pt.report_markdown(rep)
+    assert "w* = 1" in md and "not rejected" in md.lower()
+
+
+def test_reserved_and_test_seeds_refused_independently_of_use_ranges(monkeypatch) -> None:
+    # the reserved-block and test-seed refusals must not depend on the per-use ranges
+    monkeypatch.setattr(pt, "_USES", {u: (1, 10**9) for u in pt._USES})
+    for use in ("matrix", "n1", "timing", "plumbing"):
+        for lo, hi in [
+            (50_000, 50_999),
+            (50_500, 50_500),
+            (40_000, 50_000),
+            (1_000_000, 1_000_000),
+        ]:
+            with pytest.raises(pt.SeedRangeError):
+                pt.check_seed_range(use, lo, hi)
+        pt.check_seed_range(use, 701, 900)  # the widened ranges accept ordinary seeds

@@ -1,0 +1,91 @@
+{
+  "market.csv": [
+    "step",
+    "fundamental",
+    "regime",
+    "best_bid",
+    "best_ask",
+    "mid",
+    "spread",
+    "reference_price",
+    "bid_depth",
+    "ask_depth",
+    "trades",
+    "volume"
+  ],
+  "agents.csv": [
+    "step",
+    "agent",
+    "inventory",
+    "cash",
+    "pnl_mid",
+    "pnl_fund",
+    "volume",
+    "fills"
+  ],
+  "trades.csv": [
+    "step",
+    "seq",
+    "price",
+    "qty",
+    "aggressor",
+    "resting_agent",
+    "incoming_agent"
+  ],
+  "parents.csv": [
+    "agent",
+    "start_step",
+    "end_step",
+    "side",
+    "parent_qty",
+    "filled_qty",
+    "filled_notional",
+    "arrival_reference",
+    "unfilled_qty"
+  ],
+  "summary.csv": [
+    "seed",
+    "agent",
+    "final_inventory",
+    "final_cash",
+    "final_pnl_mid",
+    "final_pnl_fund",
+    "max_drawdown_fund",
+    "mean_sq_inventory",
+    "volume",
+    "fills",
+    "steps",
+    "status",
+    "edge_fund",
+    "inventory_fund"
+  ],
+  "run_meta_keys": [
+    "seed",
+    "steps_requested",
+    "steps_completed",
+    "status",
+    "log",
+    "config",
+    "config_hash",
+    "git_commit",
+    "version",
+    "seats",
+    "stats"
+  ],
+  "run_meta_config_keys": [
+    "run",
+    "market",
+    "noise",
+    "seats"
+  ],
+  "run_meta_stats_keys": [
+    "orders_submitted",
+    "trades",
+    "noise_orders",
+    "noise_dropped_price",
+    "noise_expired",
+    "rejected_orders",
+    "rejected_cancels",
+    "maker_marketable"
+  ]
+}
