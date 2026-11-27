@@ -603,3 +603,24 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
 ### 2026-11-26 — User approved the Phase 4a merge
 - After CI passed on 0b8bf78, the user approved merging phase-4a into master, with the gate failure (TUNE-CONF predicted; WC-MARKOUT opposite direction) recorded as found.
 - Still open before 4b: the reserved-seed budget. 50,500-50,999 is left (500 seeds), while 4b needs 400 and 4c needs more. Extending it needs an ADR-006 note.
+
+## Phase 4b
+
+### 2026-11-26 — Reserved-seed budget and ADR-010 accepted
+- **Budget:** the user approved the recommendation to add a second reserved block before any 4b design. ADR-006 note: 51,000-59,999, taken in order from 51,000. 50,500-50,999 stays reserved and unassigned.
+- **ADR-010** (the competitive dealer in 4b) was accepted after three advisor reviews (record `.10x/reviews/phase-4b-advisor-reviews.md`). Its main decisions:
+  - a public pre-arrival reference series in `BookView` and `market.csv`;
+  - the placement shifted by the reservation offset, with ADR-001 rounding kept strictly;
+  - no minimum rival size;
+  - every parameter set by rule or measured in dealer-free arms;
+  - the 4c floor grid chosen from shadow quotes;
+  - arms D, D0, B10, B12 and D-off (inert informed seats);
+  - the gated family INV-SKEW, INV-BASE and A-NULL (m = 3, one-sided at 0.05/3, A-NULL bound 0.5/f_max fixed in advance);
+  - POP-D reported.
+- **ADR-007:** a note settles its open items.
+- **Public header changes approved by the orchestrator with ADR-010:**
+  - `BookView::preArrivalReferences()` and a constructor overload;
+  - `StepSnapshot::pre_arrival_ref`;
+  - the `dealer/` headers and `agents/competitive_dealer.hpp`;
+  - `CompetitiveDealerConfig`.
+- **Next:** driver tasks, tests first. Then measurement on 1,000-1,199, distinctness on 1,200-1,299, power, the user's confirmation if n > 200, the thresholds file, predictions, REPRO, and the attempt.

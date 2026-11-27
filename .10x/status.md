@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 4a — Competing fixed-spread makers, exit (branch `phase-4a`, started 2026-11-26): gate FAIL on TUNE-CONF (predicted before any reserved run) and WC-MARKOUT (opposite direction, not predicted); final review done (no blocking); user approved the merge 2026-11-26; merged into master. Phase 3 approved and merged at 3120adb (gate FAIL on ST3-F alone, declared in advance).
+**Current Phase:** Phase 4b — Competitive dealer model (branch `phase-4b` off master at faba345, started 2026-11-26): ADR-010 accepted after three advisor reviews; ADR-006 second reserved block 51,000-59,999 (user-approved budget); next: driver tasks, tests first. Phase 4a approved and merged at faba345 (gate FAIL on TUNE-CONF, predicted, and WC-MARKOUT).
 **Last Updated:** 2026-11-26 by orchestrator (Opus)
 **Health:** On Track
 
@@ -92,6 +92,14 @@
 - [x] Seed blocks used: reserved 50,000-50,499 (remaining 50,500-50,999, 500 seeds; the user must decide the reserved-seed budget for 4b and 4c before the 4b thresholds); exploration 1-999 used up except 901-999 (plumbing); later tuning and exploration use 1,000-49,999
 - [x] final-reviewer pass on the branch (no blocking; 6 non-blocking fixed; gcc, gcc-release, MSVC 392/392, pytest 525)
 - [x] User merge approval (approved 2026-11-26)
+
+### Phase 4b
+- [x] Reserved-seed budget: ADR-006 note, 51,000-59,999 (user approved 2026-11-26)
+- [x] ADR-010 drafted; advisor reviews 1-3 (CHANGES REQUIRED, CHANGES REQUIRED, APPROVE); accepted; ADR-007 note
+- [ ] Driver tasks, tests first: pre-arrival series (engine, BookView, StepSnapshot, market.csv); estimators; QuoteBuilder and QuotePolicy; CompetitiveDealer and config/io; runner diagnostics, measurement and shadow-quote tools; shared seed guard; 4b configs and analysis
+- [ ] Measurement 1,000-1,199; distinctness 1,200-1,299 (f_high); power (user confirmation if n > 200)
+- [ ] Thresholds file (committed alone); predictions; REPRO; attempt 1 on 51,000+
+- [ ] Exit documents; final-reviewer; user merge approval
 
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)

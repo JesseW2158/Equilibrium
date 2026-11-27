@@ -56,3 +56,13 @@ The adaptive maker's quote is assembled from four pieces, each with a source in 
 - **Avellaneda-Stoikov:** rejected for the reason above.
 - **A-S kept as an extra seat for comparison:** extra code for a comparison the context already says is unfair to A-S.
 - **Pure learning over raw quote offsets:** no economic structure to explain, and a far larger action space.
+
+## Note, 2026-11-26 (Phase 4b, ADR-010): open items settled
+
+- **Open item 1 (composition):** the placement price is shifted on both sides by `shift = r - m0`, then clamped to the floor and the post-only bounds (ADR-010 section 2). Skew therefore moves the quotes whether or not the floor binds.
+- **Open item 2 (rival size):** no minimum size (ADR-010 section 3).
+- **`ref(t)`** is the public pre-arrival reference `pre_arrival_ref[t]`, exposed as `BookView::preArrivalReferences()`. The volatility estimator uses its first differences.
+- **Fallback chain:** last trade, then the previous `m0` (not the previous `m`), then the opening price, whenever either rival side is empty.
+- **Multipliers:** `kappa = s * gamma * sigma^2 * h` and `w = max(f * a, 0.5)`. The values of `s` and `f` on the 4c grid are fixed by ADR-010 section 4, never by payoff.
+- **Grouping:** the adverse-selection estimator takes one observation per (step, side) at total aggressor volume, which equals one observation per aggressor order under the volume weighting (ADR-010 section 4).
+- **The `2a` benchmark** of 4c checks 5 and 6 is the adverse component of ADR-009 section 6, against V.
