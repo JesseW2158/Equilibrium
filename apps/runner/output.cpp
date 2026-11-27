@@ -3,7 +3,6 @@
 #include <nlohmann/json.hpp>
 
 #include <array>
-#include <cassert>
 #include <charconv>
 #include <cstddef>
 #include <optional>
@@ -237,7 +236,16 @@ void EdgeAccumulator::onStep(const StepSnapshot& snapshot) {
         edges_.assign(n, AgentEdge{});
         previous_inventory_.assign(n, 0);
     }
-    assert(n == edges_.size());
+    if (n != edges_.size()) {
+        consistent_ = false;  // not an assert: it must hold in release builds too
+        return;
+    }
+    for (const TradeRecord& t : snapshot.trade_records) {
+        if (t.incoming_agent.value >= n || t.resting_agent.value >= n) {
+            consistent_ = false;
+            return;  // nothing of this step is accumulated
+        }
+    }
 
     // Inventory term: the inventory held going into this step against this step's move of V.
     const double move = snapshot.fundamental - previous_fundamental_;
@@ -253,7 +261,6 @@ void EdgeAccumulator::onStep(const StepSnapshot& snapshot) {
         const double sign_incoming = t.aggressor == Side::Buy ? 1.0 : -1.0;
         const double value =
             static_cast<double>(t.qty) * (snapshot.fundamental - static_cast<double>(t.price));
-        assert(t.incoming_agent.value < n && t.resting_agent.value < n);
         edges_[t.incoming_agent.value].edge_fund += sign_incoming * value;
         edges_[t.resting_agent.value].edge_fund -= sign_incoming * value;
     }
@@ -265,7 +272,7 @@ void writeSummaryHeader(std::ostream& out) {
 
 bool writeSummaryRows(std::ostream& out, std::uint64_t seed, const SummaryAccumulator& summary,
                       const EdgeAccumulator& edge, EngineStatus status) {
-    if (edge.edges().size() != summary.summaries().size()) {
+    if (!edge.consistent() || edge.edges().size() != summary.summaries().size()) {
         return false;
     }
     std::string line;

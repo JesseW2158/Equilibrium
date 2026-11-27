@@ -459,6 +459,9 @@ def run(
     n_resamples: int | None = None,
 ) -> dict[str, Any]:
     """Read the runs, compute (a)-(e), write ``posthoc.md`` and ``posthoc.json``."""
+    if not seeds:
+        raise InputError("no seeds given")
+    check_seed_range(min(seeds), max(seeds))
     kw: dict[str, Any] = {} if n_resamples is None else {"n_resamples": n_resamples}
     root, out_dir = Path(root), Path(out_dir)
     pooled: dict[int, list[list[MakerFills]]] = {w: [[] for _ in seeds] for w in widths}

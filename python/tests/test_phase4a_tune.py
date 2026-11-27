@@ -165,7 +165,7 @@ def test_missing_cell_and_mismatched_seeds_refused() -> None:
     with pytest.raises(pt.RefusedError, match="missing"):
         pt.analyze_matrix(cells, (1, 2, 3), n_resamples=NB)
     cells = matrix(BASIC)
-    cells[(2, 2)] = pt.CellResult(np.arange(1, 5), np.ones(4), np.ones(4), [])
+    cells[(2, 2)] = pt.CellResult(np.arange(702, 706), np.ones(4), np.ones(4), [])
     with pytest.raises(pt.RefusedError, match="seeds"):
         pt.analyze_matrix(cells, (1, 2, 3), n_resamples=NB)
 
@@ -251,6 +251,7 @@ def write_run(
     maker_h: float = 1.0,
     meta_overrides: dict | None = None,
     acct_break: bool = False,
+    config: dict | None = None,
 ) -> None:
     """Five accounts: 0 (exchange), 1-4 traders, 5 the first maker; account 0 offsets the
     maker so every sum is 0. The maker has cash 10, inventory -1 and V_T 3: pnl_fund = 7?  Edge
@@ -263,11 +264,13 @@ def write_run(
         sd.mkdir()
         meta = {
             "seed": s,
-            "steps_requested": 10,
-            "steps_completed": 10,
+            "steps_requested": 10_000,
+            "steps_completed": 10_000,
             "status": "running",
             "stats": {"rejected_orders": 0, "rejected_cancels": 0, "maker_marketable": 0},
         }
+        if config is not None:
+            meta["config"] = {**config, "run": {**config.get("run", {}), "seed": s}}
         meta.update(meta_overrides or {})
         (sd / "run_meta.json").write_text(json.dumps(meta), encoding="utf-8")
         for agent in range(6):
@@ -275,7 +278,7 @@ def write_run(
             e, h, p = sign * maker_edge, sign * maker_h, sign * pnl
             if acct_break and agent == 5:
                 e += 1.0
-            lines.append(f"{s},{agent},0,{p},{p},{p},0,0,0,0,10,running,{e},{h}")
+            lines.append(f"{s},{agent},0,{p},{p},{p},0,0,0,0,10000,running,{e},{h}")
     (directory / "summary.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -317,6 +320,87 @@ def test_load_cell_requires_edge_columns_and_summary(tmp_path: Path) -> None:
     (tmp_path / "x" / "summary.csv").write_text("seed,agent\n701,5\n", encoding="utf-8")
     with pytest.raises(pt.RefusedError, match="edge_fund"):
         pt.load_cell(tmp_path / "x")
+
+
+def test_load_cell_refuses_seeds_outside_the_use_range(tmp_path: Path) -> None:
+    write_run(tmp_path / "plumb", [901, 902])
+    with pytest.raises(pt.SeedRangeError):
+        pt.load_cell(tmp_path / "plumb")
+    with pytest.raises(pt.SeedRangeError):
+        pt.load_cell(tmp_path / "plumb", use="n1")
+    assert pt.load_cell(tmp_path / "plumb", use="plumbing").seeds.tolist() == [901, 902]
+    write_run(tmp_path / "attempt", [50_300])
+    with pytest.raises(pt.SeedRangeError):
+        pt.load_cell(tmp_path / "attempt")
+    write_run(tmp_path / "wide", [700, 701])
+    with pytest.raises(pt.SeedRangeError):
+        pt.load_cell(tmp_path / "wide")
+
+
+def test_load_cell_flags_steps_requested_other_than_10000(tmp_path: Path) -> None:
+    write_run(
+        tmp_path / "r", [701], meta_overrides={"steps_requested": 500, "steps_completed": 500}
+    )
+    assert any("steps_requested 500" in p for p in pt.load_cell(tmp_path / "r").problems)
+
+
+def test_load_cell_checks_config_against_the_generator(tmp_path: Path) -> None:
+    want = pc.matrix_cell(2, 1)
+    write_run(tmp_path / "ok", [701, 702], config=want)
+    ok = pt.load_cell(tmp_path / "ok", expected_config=want)  # seed and steps are stripped
+    assert ok.problems == []
+    other = pc.matrix_cell(3, 1)
+    assert any("config" in p for p in pt.load_cell(tmp_path / "ok", expected_config=other).problems)
+    write_run(tmp_path / "none", [701])
+    assert any(
+        "config" in p for p in pt.load_cell(tmp_path / "none", expected_config=want).problems
+    )
+
+
+def test_analyze_matrix_and_n1_refuse_seeds_outside_701_900() -> None:
+    late = {k: pt.CellResult(np.array([901, 902]), np.array([v, v]), np.array([v, v]), [])
+            for k, v in BASIC.items()}  # fmt: skip
+    with pytest.raises(pt.SeedRangeError):
+        pt.analyze_matrix(late, (1, 2, 3), n_resamples=NB)
+    assert pt.analyze_matrix(late, (1, 2, 3), n_resamples=NB, use="plumbing")["w_star"] == 1
+    n1_late = {w: pt.CellResult(np.array([50_300]), np.array([1.0]), np.array([1.0]), [])
+               for w in (1, 2)}  # fmt: skip
+    with pytest.raises(pt.SeedRangeError):
+        pt.analyze_n1(n1_late, (1, 2), n_resamples=NB)
+
+
+def test_analyze_dir_refuses_wrong_seeds_steps_and_config(tmp_path: Path) -> None:
+    grid = (1, 2)
+
+    def build(root: Path, *, seeds=(701, 702), wrong_config=False, **kw) -> None:
+        for a in grid:
+            for b in grid:
+                cfg = pc.matrix_cell(a, b)
+                if wrong_config and (a, b) == (2, 1):
+                    cfg = pc.matrix_cell(1, 1)
+                write_run(root / pt.matrix_name(a, b), list(seeds), config=cfg, **kw)
+
+    build(tmp_path / "good")
+    assert pt.analyze_dir(tmp_path / "good", grid)["w_star"] in grid
+    build(tmp_path / "seeds", seeds=(901, 902))
+    with pytest.raises(pt.SeedRangeError):
+        pt.analyze_dir(tmp_path / "seeds", grid)
+    build(tmp_path / "steps", meta_overrides={"steps_requested": 9, "steps_completed": 9})
+    with pytest.raises(pt.RefusedError, match="steps_requested"):
+        pt.analyze_dir(tmp_path / "steps", grid)
+    build(tmp_path / "cfg", wrong_config=True)
+    with pytest.raises(pt.RefusedError, match="config"):
+        pt.analyze_dir(tmp_path / "cfg", grid)
+
+
+def test_analyze_n1_dir_checks_config(tmp_path: Path) -> None:
+    for w in (1, 2):
+        write_run(tmp_path / pt.n1_name(w), [701, 702], config=pc.N1(w))
+    assert pt.analyze_n1_dir(tmp_path, (1, 2))["grid"] == [1, 2]
+    for w in (1, 2):
+        write_run(tmp_path / "bad" / pt.n1_name(w), [701, 702], config=pc.N1(w + 1))
+    with pytest.raises(pt.RefusedError, match="config"):
+        pt.analyze_n1_dir(tmp_path / "bad", (1, 2))
 
 
 # --------------------------------------------------------------------------------------
@@ -374,13 +458,15 @@ def test_run_jobs_with_fake_runner_and_analysis_end_to_end(tmp_path: Path, fake_
     jobs = pt.plan_matrix(tmp_path, (1, 2), kind="matrix")
     pt.run_jobs(fake_runner, jobs, seeds=(901, 903), use="plumbing", processes=2)
     cells = {
-        (int(j.name.split("_")[1]), int(j.name.split("_")[2])): pt.load_cell(j.out_dir)
+        (int(j.name.split("_")[1]), int(j.name.split("_")[2])): pt.load_cell(
+            j.out_dir, use="plumbing", steps=None
+        )
         for j in jobs
     }
     # the fake runner makes the first maker's edge equal its own width
     assert cells[(2, 1)].edge.tolist() == [2.0] * 3
     assert cells[(1, 1)].seeds.tolist() == [901, 902, 903]
-    rep = pt.analyze_matrix(cells, (1, 2), n_resamples=NB)
+    rep = pt.analyze_matrix(cells, (1, 2), n_resamples=NB, use="plumbing")
     assert rep["deviation"][(2, 1)]["estimate"] == 1.0
 
 

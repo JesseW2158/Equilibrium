@@ -335,6 +335,15 @@ def test_main_refuses_other_seed_ranges(tmp_path: Path) -> None:
     assert ph.main(["--root", str(tmp_path), "--seeds", "50500-50699"]) == 2
 
 
+def test_run_itself_refuses_other_seed_ranges(tmp_path: Path) -> None:
+    for seeds in ([1, 2, 3], [50_300, 50_301], list(range(50_500, 50_700))):
+        with pytest.raises(InputError, match="attempt-1 block"):
+            ph.run(tmp_path / "data", tmp_path / "out", seeds=seeds, n_resamples=10)
+    with pytest.raises(InputError):
+        ph.run(tmp_path / "data", tmp_path / "out", seeds=[], n_resamples=10)
+    assert not (tmp_path / "out").exists()
+
+
 def write_seed(root: Path, label: str, seed: int) -> None:
     d = root / label / f"seed_{seed}"
     d.mkdir(parents=True)
@@ -358,7 +367,10 @@ def write_seed(root: Path, label: str, seed: int) -> None:
     (d / "agents.csv").write_text("".join(al), encoding="utf-8")
 
 
-def test_end_to_end_writes_markdown_and_json(tmp_path: Path) -> None:
+def test_end_to_end_writes_markdown_and_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ph, "SEED_RANGE", (1, 3))  # a small block stands in for 50,300-50,499
     root = tmp_path / "data"
     for seed in (1, 2, 3):
         write_seed(root, "H", seed)
@@ -387,7 +399,10 @@ def test_end_to_end_writes_markdown_and_json(tmp_path: Path) -> None:
         assert re.search(rf"{word}", md) is None
 
 
-def test_estimates_are_finite_numbers_in_json(tmp_path: Path) -> None:
+def test_estimates_are_finite_numbers_in_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ph, "SEED_RANGE", (1, 2))
     root = tmp_path / "data"
     for seed in (1, 2):
         write_seed(root, "H", seed)

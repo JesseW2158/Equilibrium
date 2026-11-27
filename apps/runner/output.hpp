@@ -110,7 +110,13 @@ public:
     // One entry per account in id order; empty before the first step.
     [[nodiscard]] const std::vector<AgentEdge>& edges() const noexcept { return edges_; }
 
+    // False once a snapshot changed the number of accounts or a trade named an account that
+    // is not in the snapshot. Such a step is not accumulated (no out-of-range access, in any
+    // build); writeSummaryRows refuses to write while this is false.
+    [[nodiscard]] bool consistent() const noexcept { return consistent_; }
+
 private:
+    bool consistent_ = true;
     double previous_fundamental_;
     std::vector<AgentEdge> edges_;
     std::vector<Qty> previous_inventory_;
@@ -118,9 +124,10 @@ private:
 
 // summary.csv: the header, then the rows of one finished run (one per account in id
 // order). `steps` is the accumulator's step count; `status` the engine's. `edge` must have
-// seen the same steps as `summary`: if the two disagree on the number of accounts the
-// function writes nothing and returns false (checked in every build; the caller reports it
-// and exits non-zero). Otherwise true; stream errors stay in `out` for the caller.
+// seen the same steps as `summary`: if the two disagree on the number of accounts, or `edge`
+// is not consistent(), the function writes nothing and returns false (checked in every build;
+// the caller reports it and exits non-zero). Otherwise true; stream errors stay in `out` for
+// the caller.
 void writeSummaryHeader(std::ostream& out);
 [[nodiscard]] bool writeSummaryRows(std::ostream& out, std::uint64_t seed,
                                     const SummaryAccumulator& summary,

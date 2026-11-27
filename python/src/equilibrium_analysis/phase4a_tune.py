@@ -18,6 +18,7 @@ expected-zero counters 0) and the summary-mode ACCT parts are applied; any failu
 from __future__ import annotations
 
 import argparse
+import copy
 import csv
 import json
 import math
@@ -43,6 +44,7 @@ PLUMBING_SEEDS = (901, 999)
 RESERVED_REFUSED = (50_000, 50_999)
 TEST_SEEDS_FROM = 1_000_000
 FIRST_MAKER_AGENT = 5  # four trader seats (indices 0-3) are accounts 1-4; maker seat 4 is account 5
+TUNE_STEPS = 10_000
 SIX_HOURS = 6 * 3600.0
 RUN_DIR_DEFAULT = Path("data") / "sim_results" / "phase4a_tune"
 
@@ -107,8 +109,31 @@ def mk4_problems(meta: Mapping[str, Any], seed: int) -> list[str]:
     return problems
 
 
-def load_cell(run_dir: str | Path, *, maker_agent: int = FIRST_MAKER_AGENT) -> CellResult:
-    """Read ``summary.csv`` and the per-seed ``run_meta.json`` of one run directory."""
+def _strip_run(cfg: Mapping[str, Any]) -> dict[str, Any]:
+    """A config without ``run.seed`` and ``run.steps`` (the second is checked through
+    ``steps_requested``), as ``phase4a_sanity`` does before comparing configs."""
+    out = copy.deepcopy(dict(cfg))
+    run = out.get("run")
+    if isinstance(run, dict):
+        run.pop("seed", None)
+        run.pop("steps", None)
+    return out
+
+
+def load_cell(
+    run_dir: str | Path,
+    *,
+    maker_agent: int = FIRST_MAKER_AGENT,
+    use: str = "matrix",
+    steps: int | None = TUNE_STEPS,
+    expected_config: Mapping[str, Any] | None = None,
+) -> CellResult:
+    """Read ``summary.csv`` and the per-seed ``run_meta.json`` of one run directory.
+
+    The seeds must lie in ``use``'s range (``SeedRangeError`` otherwise). Each seed's
+    ``steps_requested`` must be ``steps`` (``None`` skips this) and, when ``expected_config`` is
+    given (the generator's config for the cell), its ``run_meta`` config must equal it apart from
+    ``run.seed`` and ``run.steps``; a mismatch is a problem, so the analysis refuses."""
     root = Path(run_dir)
     path = root / "summary.csv"
     if not path.is_file():
@@ -127,6 +152,10 @@ def load_cell(run_dir: str | Path, *, maker_agent: int = FIRST_MAKER_AGENT) -> C
                 {k: float(raw[k]) for k in fields if k != "status"}
             )
     seeds = sorted(rows)
+    if not seeds:
+        raise RefusedError(f"{path}: no rows")
+    check_seed_range(use, seeds[0], seeds[-1])
+    want = None if expected_config is None else _strip_run(expected_config)
     problems: list[str] = []
     edge, pnl = [], []
     for seed in seeds:
@@ -137,6 +166,14 @@ def load_cell(run_dir: str | Path, *, maker_agent: int = FIRST_MAKER_AGENT) -> C
             problems.append(f"seed {seed}: cannot read {meta_path}")
         else:
             problems += mk4_problems(meta, seed)
+            if steps is not None and meta.get("steps_requested") != steps:
+                problems.append(
+                    f"seed {seed}: steps_requested {meta.get('steps_requested')} != {steps}"
+                )
+            if want is not None:
+                got = meta.get("config")
+                if not isinstance(got, dict) or _strip_run(got) != want:
+                    problems.append(f"seed {seed}: run_meta config differs from the generator's")
         problems += pm.acct_problems_summary(rows[seed], seed)
         mine = [r for r in rows[seed] if int(r["agent"]) == maker_agent]
         if len(mine) != 1:
@@ -174,6 +211,13 @@ def _refuse_on_problems(cells: Mapping[Any, CellResult]) -> None:
         )
 
 
+def _check_cell_seeds(cells: Mapping[Any, CellResult], use: str) -> None:
+    for key, c in cells.items():
+        if c.seeds.size == 0:
+            raise RefusedError(f"cell {key}: no seeds")
+        check_seed_range(use, int(c.seeds.min()), int(c.seeds.max()))
+
+
 def _check_same_seeds(cells: Mapping[Any, CellResult]) -> None:
     ref = next(iter(cells.values())).seeds
     for key, c in cells.items():
@@ -187,14 +231,16 @@ def analyze_matrix(
     *,
     n_resamples: int = pm.BOOTSTRAP_RESAMPLES,
     stage: str = "base",
+    use: str = "matrix",
 ) -> dict[str, Any]:
     """The deviation matrix: ``cells[(w', w)]`` is the config with the first maker at w' and the
-    other three at w."""
+    other three at w. The cells' seeds must lie in ``use``'s range."""
     grid = tuple(grid)
     missing = [(a, b) for a in grid for b in grid if (a, b) not in cells]
     if missing:
         raise RefusedError(f"missing cells {missing[:5]} ({len(missing)} in all)")
     used = {k: cells[k] for k in ((a, b) for a in grid for b in grid)}
+    _check_cell_seeds(used, use)
     _check_same_seeds(used)
     _refuse_on_problems(used)
     k = len(grid) - 1  # deviations per column
@@ -254,13 +300,15 @@ def analyze_n1(
     grid: Sequence[int],
     *,
     n_resamples: int = pm.BOOTSTRAP_RESAMPLES,
+    use: str = "n1",
 ) -> dict[str, Any]:
-    """The single-maker profile (reported only)."""
+    """The single-maker profile (reported only). The seeds must lie in ``use``'s range."""
     grid = tuple(grid)
     missing = [w for w in grid if w not in cells]
     if missing:
         raise RefusedError(f"missing N=1 cells {missing}")
     used = {w: cells[w] for w in grid}
+    _check_cell_seeds(used, use)
     _check_same_seeds(used)
     _refuse_on_problems(used)
     ebar = {w: float(np.mean(used[w].edge)) for w in grid}
@@ -484,8 +532,18 @@ def report_markdown(report: Mapping[str, Any]) -> str:
 
 def analyze_dir(run_dir: str | Path, grid: Sequence[int], *, stage: str = "base") -> dict[str, Any]:
     root = Path(run_dir)
-    cells = {(a, b): load_cell(root / matrix_name(a, b)) for a in grid for b in grid}
+    cells = {
+        (a, b): load_cell(root / matrix_name(a, b), expected_config=pc.matrix_cell(a, b))
+        for a in grid
+        for b in grid
+    }
     return analyze_matrix(cells, grid, stage=stage)
+
+
+def analyze_n1_dir(run_dir: str | Path, grid: Sequence[int]) -> dict[str, Any]:
+    root = Path(run_dir)
+    cells = {w: load_cell(root / n1_name(w), use="n1", expected_config=pc.N1(w)) for w in grid}
+    return analyze_n1(cells, grid)
 
 
 def _seed_pair(text: str) -> tuple[int, int]:
@@ -526,8 +584,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             root = Path(args.dir)
             if args.kind == "n1":
-                cells = {w: load_cell(root / n1_name(w)) for w in GRID}
-                rep: dict[str, Any] = analyze_n1(cells, GRID)
+                rep: dict[str, Any] = analyze_n1_dir(root, GRID)
                 text = report_json(rep)
                 md = text
             else:

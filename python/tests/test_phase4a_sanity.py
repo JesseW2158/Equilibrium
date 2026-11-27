@@ -465,6 +465,16 @@ def test_log_mode_must_match(tmp_path):
         sn.run_gate(sn.load_manifest(manifest), SET)
 
 
+def test_run_meta_without_a_log_key_is_an_input_problem(tmp_path):
+    def tweak(label, seed, data, trades, rows, parents):
+        if label == "TC(1)":
+            data.meta.pop("log", None)
+
+    manifest = build_world(tmp_path, tweak=tweak)
+    with pytest.raises(InputError, match="log"):
+        sn.run_gate(sn.load_manifest(manifest), SET)
+
+
 def test_gate_with_real_settings_refuses_the_synthetic_seeds(tmp_path):
     manifest = build_world(tmp_path)
     with pytest.raises(sn.SeedRangeError):

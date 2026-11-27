@@ -480,7 +480,7 @@ def input_problems(
     if any(m.get("steps_requested") != settings.steps for m in metas):
         problems.append(f"{label}: steps_requested is not {settings.steps} in every seed")
     want_log = "summary" if label.startswith("TC(") else "full"
-    bad_log = sorted({str(m.get("log")) for m in metas if "log" in m and m["log"] != want_log})
+    bad_log = sorted({str(m.get("log")) for m in metas if m.get("log") != want_log})
     if bad_log:
         problems.append(f"{label}: run with --log {bad_log}, the gate needs --log {want_log}")
     widths = expected_widths(label, w_star)

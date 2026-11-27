@@ -173,6 +173,7 @@ TEST_CASE("engine: a market order at a shared price fills either maker with equa
     SimulationEngine engine(config, &sink);
     std::int64_t qualifying = 0;
     std::int64_t filled_one = 0;
+    std::int64_t filled_two = 0;
     for (std::int64_t i = 0; i < kSteps; ++i) {
         REQUIRE(engine.step() == EngineStatus::Running);
         const auto& step = sink.steps.back();
@@ -187,10 +188,15 @@ TEST_CASE("engine: a market order at a shared price fills either maker with equa
         }
         ++qualifying;
         filled_one += trade.resting_agent == AgentId{1} ? 1 : 0;
+        filled_two += trade.resting_agent == AgentId{2} ? 1 : 0;
     }
     REQUIRE(qualifying >= kMinQualifying);
+    // Each maker's share is counted on its own (resting_agent), so a fill by neither would show.
+    CHECK(filled_one + filled_two == qualifying);
     const double share_one = static_cast<double>(filled_one) / static_cast<double>(qualifying);
-    INFO("maker 1 filled in " << filled_one << " of " << qualifying << " qualifying steps");
+    const double share_two = static_cast<double>(filled_two) / static_cast<double>(qualifying);
+    INFO("maker 1 filled in " << filled_one << " and maker 2 in " << filled_two << " of "
+                              << qualifying << " qualifying steps");
     CHECK(std::abs(share_one - 0.5) <= band);
-    CHECK(std::abs((1.0 - share_one) - 0.5) <= band);
+    CHECK(std::abs(share_two - 0.5) <= band);
 }

@@ -379,3 +379,46 @@ TEST_CASE("writeSummaryRows reports an accumulator mismatch as an error, in ever
     CHECK_FALSE(er::writeSummaryRows(out, 31, summary, unfed, engine.status()));
     CHECK(out.str().empty());
 }
+
+TEST_CASE("EdgeAccumulator records a trade naming an unknown account instead of indexing past "
+          "its rows, and writeSummaryRows then refuses",
+          "[output][edge]") {
+    // A trade whose incoming account (7) is beyond the three accounts of the snapshot. In a
+    // release build an assert is gone; the accumulator must flag it and write nothing.
+    er::EdgeAccumulator acc(100.0);
+    CHECK(acc.consistent());
+    const std::vector<AgentState> agents = {inventoryOnly(0, 0), inventoryOnly(1, 0),
+                                            inventoryOnly(2, 0)};
+    acc.onStep(scripted(1, 101.0, agents, {trade(100, 5, Side::Buy, 1, 7)}));
+    CHECK_FALSE(acc.consistent());
+    CHECK(acc.edges()[0].edge_fund == 0.0);
+    CHECK(acc.edges()[1].edge_fund == 0.0);
+    CHECK(acc.edges()[2].edge_fund == 0.0);
+
+    // Same for a resting account out of range.
+    er::EdgeAccumulator resting(100.0);
+    resting.onStep(scripted(1, 101.0, agents, {trade(100, 5, Side::Buy, 9, 0)}));
+    CHECK_FALSE(resting.consistent());
+
+    // The flag keeps writeSummaryRows from writing, even when the account counts agree.
+    er::EdgeAccumulator matching(100.0);
+    SummaryAccumulator three;
+    const StepSnapshot s = scripted(1, 101.0, agents, {trade(100, 5, Side::Buy, 1, 7)});
+    three.onStep(s);
+    matching.onStep(s);
+    REQUIRE(matching.edges().size() == three.summaries().size());
+    std::ostringstream out;
+    CHECK_FALSE(er::writeSummaryRows(out, 31, three, matching, EngineStatus::Running));
+    CHECK(out.str().empty());
+}
+
+TEST_CASE("EdgeAccumulator records a change in the number of accounts between steps",
+          "[output][edge]") {
+    er::EdgeAccumulator acc(100.0);
+    acc.onStep(scripted(1, 101.0, {inventoryOnly(0, 0), inventoryOnly(1, 0)}, {}));
+    CHECK(acc.consistent());
+    acc.onStep(scripted(2, 102.0, {inventoryOnly(0, 0), inventoryOnly(1, 0), inventoryOnly(2, 0)},
+                        {}));
+    CHECK_FALSE(acc.consistent());
+    CHECK(acc.edges().size() == 2);
+}
