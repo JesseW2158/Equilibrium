@@ -587,3 +587,14 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
   - **(d) Held.** Median |V_t - c_t| at fills: 6.3, 9.1, 13.6, 18.9 ticks. q90: 18.7, 36.5, 70.4, 83.2.
   - **(e) Held.** Informed cap share in H is 0.0008 or less for every seat.
   - **Reading (post hoc):** a deep quote fills mostly as the tail of a same-step sweep, in steps where the reference sits far from V (often stressed). So per share it is selected on mispricing, from noise and informed flow alike. The narrowest maker trades with everyone, including stale lag-20 flow, at small mispricings. That is why the winner's-curse prediction fails per share, while in totals the narrowest maker loses most.
+
+### 2026-11-26 — Final review (Opus final-reviewer) of phase-4a against 3120adb: no blocking findings
+- Reran: ctest 390/390 and pytest 517/517. The 17 configs regenerate byte-identical. No core/ or io/ change. Every walkthrough and handoff number matches the source reports.
+- Six non-blocking findings, fixed after the attempt as guard and test fixes only:
+  1. The tuning analysis now checks seeds (701-900), steps_requested 10,000, and each cell's config against the generator. Re-running the analysis gives byte-identical report_matrix and report_n1.
+  2. The posthoc `run()` enforces its seed range.
+  3. EdgeAccumulator's account-id and account-count asserts are now checks active in release builds, and `writeSummaryRows` refuses an inconsistent accumulator. A rerun of the REPRO seeds 1-3 is still byte-identical to b3a5d95.
+  4. The queue-front fills test bands maker 2's share independently.
+  5. A run_meta without a `log` key is an input problem.
+  6. A stale handoff line is fixed.
+- After the fixes: gcc, gcc-release and MSVC ctest 392/392; pytest 525; ruff clean. No recorded result changed.

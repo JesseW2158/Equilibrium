@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 4a — Competing fixed-spread makers, exit (branch `phase-4a`, started 2026-11-26): gate FAIL on TUNE-CONF (predicted before any reserved run) and WC-MARKOUT (opposite direction, not predicted); awaiting the final-reviewer pass and the user's merge approval. Phase 3 approved and merged at 3120adb (gate FAIL on ST3-F alone, declared in advance).
+**Current Phase:** Phase 4a — Competing fixed-spread makers, exit (branch `phase-4a`, started 2026-11-26): gate FAIL on TUNE-CONF (predicted before any reserved run) and WC-MARKOUT (opposite direction, not predicted); final review done (no blocking); awaiting the user's merge approval. Phase 3 approved and merged at 3120adb (gate FAIL on ST3-F alone, declared in advance).
 **Last Updated:** 2026-11-26 by orchestrator (Opus)
 **Health:** On Track
 
@@ -70,7 +70,7 @@
 - [x] Walkthrough `.10x/reviews/phase-3-walkthrough.md` (committed, 86d70d7)
 - [x] Seed blocks used: reserved 50,000-50,299 (next 50,300); exploration 1-500 and 601-700 (501-600 and 701-900 unused; 901-999 plumbing only)
 - [x] CI run 45779090154 green on all 7 jobs at ec05bb6 (the last code commit before the final-review fixes). CI run 45783465936 green on all 7 jobs at 6d26ec6, the final HEAD after the final-review fixes. WASM smoke (both runs) under Node: 2,068 trades, core_smoke OK (exit-review item 1)
-- [ ] final-reviewer pass on the branch, then fixes
+- [x] final-reviewer pass on the branch, then fixes (recorded in decisions.md before the Phase 3 merge)
 - [x] User approved Phase 3 (2026-11-26); merged into `master`
 - [ ] Still open from Phase 2: the cause of the positive inventory-price level correlation (corr(q, dref) 0.0042 in M on attempt 1; -0.0015 in F)
 
@@ -90,7 +90,7 @@
 - [x] Post-hoc WC breakdown, report only, expectations committed first (code ec29a83; results f9f9647)
 - [x] Walkthrough `.10x/reviews/phase-4a-walkthrough.md`, handoff and status rewritten (not yet committed at the time of writing)
 - [x] Seed blocks used: reserved 50,000-50,499 (remaining 50,500-50,999, 500 seeds; the user must decide the reserved-seed budget for 4b and 4c before the 4b thresholds); exploration 1-999 used up except 901-999 (plumbing); later tuning and exploration use 1,000-49,999
-- [ ] final-reviewer pass on the branch, then fixes
+- [x] final-reviewer pass on the branch (no blocking; 6 non-blocking fixed; gcc, gcc-release, MSVC 392/392, pytest 525)
 - [ ] User merge approval
 
 ### Awaiting (Phase 0)
@@ -102,7 +102,7 @@
 - [x] Phase 1 — Order book (approved 2026-11-13)
 - [x] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger (approved 2026-11-25)
 - [x] Phase 3 — Informed and institutional traders (approved 2026-11-26; merged at 3120adb; gate FAIL on ST3-F alone, declared in advance)
-- [ ] Phase 4a — Competing fixed-spread makers (exit documents written; gate FAIL on TUNE-CONF and WC-MARKOUT; awaiting final-reviewer and user merge approval)
+- [ ] Phase 4a — Competing fixed-spread makers (exit documents committed; gate FAIL on TUNE-CONF and WC-MARKOUT; final review done; awaiting user merge approval)
 - [ ] Phase 4b — Competitive dealer model
 - [ ] Phase 4c — Learner and equilibrium checks
 - [ ] Phase 5 — Stylized facts
