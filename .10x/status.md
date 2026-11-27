@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 4a — Competing fixed-spread makers, exit (branch `phase-4a`, started 2026-11-26): gate FAIL on TUNE-CONF (predicted before any reserved run) and WC-MARKOUT (opposite direction, not predicted); final review done (no blocking); awaiting the user's merge approval. Phase 3 approved and merged at 3120adb (gate FAIL on ST3-F alone, declared in advance).
+**Current Phase:** Phase 4a — Competing fixed-spread makers, exit (branch `phase-4a`, started 2026-11-26): gate FAIL on TUNE-CONF (predicted before any reserved run) and WC-MARKOUT (opposite direction, not predicted); final review done (no blocking); user approved the merge 2026-11-26; merged into master. Phase 3 approved and merged at 3120adb (gate FAIL on ST3-F alone, declared in advance).
 **Last Updated:** 2026-11-26 by orchestrator (Opus)
 **Health:** On Track
 
@@ -88,10 +88,10 @@
 - [x] Advisor exit review 6 (Opus): CHANGES REQUIRED; WC-MARKOUT mechanism qualified; REPRO missed before the attempt, disclosed (9750859)
 - [x] REPRO run after the attempt (disclosed): 30 of 30 byte-identical at 3120adb and b3a5d95 (f9f9647)
 - [x] Post-hoc WC breakdown, report only, expectations committed first (code ec29a83; results f9f9647)
-- [x] Walkthrough `.10x/reviews/phase-4a-walkthrough.md`, handoff and status rewritten (not yet committed at the time of writing)
+- [x] Walkthrough `.10x/reviews/phase-4a-walkthrough.md`, handoff and status rewritten (committed in 527e42b)
 - [x] Seed blocks used: reserved 50,000-50,499 (remaining 50,500-50,999, 500 seeds; the user must decide the reserved-seed budget for 4b and 4c before the 4b thresholds); exploration 1-999 used up except 901-999 (plumbing); later tuning and exploration use 1,000-49,999
 - [x] final-reviewer pass on the branch (no blocking; 6 non-blocking fixed; gcc, gcc-release, MSVC 392/392, pytest 525)
-- [ ] User merge approval
+- [x] User merge approval (approved 2026-11-26)
 
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
@@ -102,7 +102,7 @@
 - [x] Phase 1 — Order book (approved 2026-11-13)
 - [x] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger (approved 2026-11-25)
 - [x] Phase 3 — Informed and institutional traders (approved 2026-11-26; merged at 3120adb; gate FAIL on ST3-F alone, declared in advance)
-- [ ] Phase 4a — Competing fixed-spread makers (exit documents committed; gate FAIL on TUNE-CONF and WC-MARKOUT; final review done; awaiting user merge approval)
+- [x] Phase 4a — Competing fixed-spread makers (gate FAIL on TUNE-CONF and WC-MARKOUT; approved and merged 2026-11-26)
 - [ ] Phase 4b — Competitive dealer model
 - [ ] Phase 4c — Learner and equilibrium checks
 - [ ] Phase 5 — Stylized facts
