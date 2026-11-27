@@ -571,3 +571,19 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
   - (d) The median |V_t - c_t| at fills rises with width.
   - (e) The informed cap share in H is about 0.
 
+- **REPRO result (run after the attempt, disclosed):** `configs/phase3_f.json` (byte-identical at both commits), seeds 1-10, 10,000 steps, `--log full`. The runner built from a worktree at 3120adb and the runner at b3a5d95 (the attempt build) give **30 of 30 byte-identical** `market.csv`, `agents.csv` and `trades.csv`. `parents.csv` is also identical (10 of 10). `run_meta.json` differs only in `git_commit`. The 3120adb runner writes no `summary.csv` in full-log mode, as expected, since T1 added that. The engine at the attempt build matches Phase 3. No C++ under core/ changed between 7d3175b, 874e772 and b3a5d95, so the tuning, exploration and attempt builds share the engine.
+- **Post-hoc WC breakdown, results** (`phase4a_posthoc`; report: `data/sim_results/phase4a_attempt1/posthoc/posthoc.md`, gitignored; report only), checked against the expectations above:
+  - **(a) Mostly held.**
+    - Informed share of fills by width: 0.72 (w = 1), 0.60 (2), 0.50 (4), 0.35 (8).
+    - Institutional share: 0.011, 0.036, 0.15, 0.28.
+    - The informed adverse part per share is larger in magnitude than the noise one at every width, **except lag-20 at w = 1**: +1.19 [1.00, 1.37]. At the touch the lag-20 seat trades on a stale signal and loses.
+    - Institutional fills have an adverse part of about 0 or positive at every width. That supports the hypothesis that the w = 8 plateau comes from the institutional share rising.
+    - Noise fills at deep widths also carry a large adverse part (-26 at w = 8). A deep fill is selected on mispricing whoever the counterparty is.
+  - **(b) Held; no Simpson reversal.**
+    - Share of fills in stressed steps: 0.10, 0.18, 0.32, 0.41.
+    - Within each regime the adverse part grows from w = 1 to w = 4: quiet -3.5, -7.3, -10.4; stressed -14.3, -31.5, -43.3.
+    - The regime mix explains part of the reversal: in quiet steps the total per share is -2.42 at w = 1 against -2.35 at w = 8, about equal. At w = 2 and 4 it is reversed within each regime too.
+  - **(c) Held, with the same-account reading.** Same-step, same-account fills at a strictly better price come before a fill in 0.9% of w = 1 fills, 38% at w = 2, 67% at w = 4 and 81% at w = 8. **Sweeps are now measured, not only a hypothesis.** The same-side reading without the account condition is about 1 at w >= 2 by construction, because noise is one account.
+  - **(d) Held.** Median |V_t - c_t| at fills: 6.3, 9.1, 13.6, 18.9 ticks. q90: 18.7, 36.5, 70.4, 83.2.
+  - **(e) Held.** Informed cap share in H is 0.0008 or less for every seat.
+  - **Reading (post hoc):** a deep quote fills mostly as the tail of a same-step sweep, in steps where the reference sits far from V (often stressed). So per share it is selected on mispricing, from noise and informed flow alike. The narrowest maker trades with everyone, including stale lag-20 flow, at small mispricings. That is why the winner's-curse prediction fails per share, while in totals the narrowest maker loses most.
