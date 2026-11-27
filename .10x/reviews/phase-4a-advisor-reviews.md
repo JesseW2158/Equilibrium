@@ -70,3 +70,20 @@ Changes:
 7. Post-hoc WC breakdown, with expectations written first.
 
 Items 2, 3 and the expectations for 7 are applied in decisions.md on 2026-11-26.
+
+### Review 6, section 4: what 4b must carry (as given by the advisor)
+- (i) The field is three makers at 16 and is not an equilibrium: it is exploitable by about 28k per run, against ebar(16,16) of about -1.4k. 4b compares only against the focal baseline 10. Pre-register 12 as a sensitivity row before any 4b run.
+- (ii) The ADR-006 / ADR-009 s11 re-tune of the focal baseline on u, once lambda is fixed, from the 701-900 data.
+- (iii) Per-share adverse selection rises with depth. A "behind" placement or a markout-driven widening rule faces worse per-share selection. Condition the markout estimator on depth or state the limitation.
+- (iv) The observable markout is badly biased. Reference markout at h = 10 against the true m_0:
+
+  | Field | Width | ref10 | m_0 |
+  |---|---|---|---|
+  | H | 1 | -0.68 | -3.70 |
+  | H | 4 | -4.54 | -17.0 |
+  | T | 16 | about +4.9 | -0.3 to -0.46 |
+
+  ADR-007 gets the cross-reference that ADR-009 s6 promised.
+- (v) Keep 10,000 steps. Any longer horizon or narrower field re-checks ANCHOR and CAPSHARE. Columns w <= 4 depend on the cap.
+- (vi) Censoring at 20: 4c check 6 needs the extended grid on 1,000-49,999, pre-registered, before it uses the collusive benchmark.
+- (vii) The best rival is often a noise order, not a maker. T's inside spread is about 11 ticks, so the field at +/-16 sits behind noise liquidity.

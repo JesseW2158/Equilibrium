@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 4a — Competing fixed-spread makers (branch `phase-4a`, started 2026-11-26). Phase 3 approved and merged (gate FAIL on ST3-F alone, declared in advance).
+**Current Phase:** Phase 4a — Competing fixed-spread makers, exit (branch `phase-4a`, started 2026-11-26): gate FAIL on TUNE-CONF (predicted before any reserved run) and WC-MARKOUT (opposite direction, not predicted); awaiting the final-reviewer pass and the user's merge approval. Phase 3 approved and merged at 3120adb (gate FAIL on ST3-F alone, declared in advance).
 **Last Updated:** 2026-11-26 by orchestrator (Opus)
 **Health:** On Track
 
@@ -59,7 +59,7 @@
 - [x] Walkthrough `.10x/reviews/phase-2-walkthrough.md`
 - [x] User approved Phase 2 (2026-11-25); merged into `master`. MK1 stays reported only
 
-### Phase 3 (branch `phase-3-traders`; exit pending)
+### Phase 3 (branch `phase-3-traders`; approved 2026-11-26, merged into `master` at 3120adb)
 - [x] Long-horizon ST1 diagnostic (exit-review item 4): pre-registered (c2428d5, advisor review on Opus applied), analysis code fixed before the run (548f5cf, 31 tests). Seeds 301-400, 50,000 steps: NO MATERIAL DRIFT in all four cells (spread N 0.0003 [-0.0011, 0.0017] per 10,000 steps). Report `.10x/sanity/phase-2-st1-long-horizon-report.md`
 - [x] Phase 3 headers and advisor header review (dccf2b8); thresholds fixed (03fd2dd); analysis and configs (a3e8653); REPRO passed
 - [x] Exploration on F, seeds 401-500: defaults, step-2 grid, step-3 grid, D1/D3 (548004f): no point meets every target (decisions.md 2026-11-25/26)
@@ -81,11 +81,17 @@
 - [x] Thresholds fixed and committed alone before any run (e503dc0), after advisor review 3 (5 blocking) and confirmation
 - [x] T1 runner EdgeAccumulator, summary.csv in both log modes; T2 many-seats and queue-front engine tests (27005b7)
 - [x] T3 Python config generator, markout/edge metrics, role-based Phase 3 definitions, tuning harness (38db762)
-- [ ] T4 gate analysis `phase4a_sanity` (explore and gate modes)
-- [x] Timing on 901-999 (4e2da08); tuning matrix on 701-900: **w* = 16**, no symmetric pure equilibrium on the grid (Edgeworth-cycle pattern); recorded
-- [ ] Exploration on 501-600; REPRO; gate configs committed
-- [ ] Attempt 1 on 50,300-50,499
-- [ ] Exit review, final-reviewer, walkthrough, user approval
+- [x] T4 gate analysis `phase4a_sanity` (explore and gate modes), the 17 gate configs for w* = 16 in `configs/phase4a/`, advisor review 5 changes (0331644); review 5 confirmed (874e772)
+- [x] Timing on 901-999 (4e2da08); tuning matrix on 701-900: **w* = 16**, no symmetric pure equilibrium on the grid (Edgeworth-cycle pattern); recorded (30b0194); advisor review 4: TUNE-CONF failure predicted before any reserved run (b4f7d8d); user decision to run attempt 1 with it declared (57d1258)
+- [x] Exploration on 501-600 (e7fa5a8): integrity passes; POP-T passes except **ST1-T FAIL at n = 100** (-0.031 [-0.053, -0.010]), declared at risk by the user (b3a5d95)
+- [x] Attempt 1 on 50,300-50,499 (n = 200, runner b3a5d95): **GATE FAIL on TUNE-CONF (predicted) and WC-MARKOUT (not predicted)**; integrity, WC-FILLS, SEAT, LOOK, POP-T pass; out-of-sample g(w*) = 28,038 at argmax 10; no attempt 2; 50,500-50,699 released to later phases (6d765d4, `.10x/sanity/phase-4a-attempt1-report.md`)
+- [x] Advisor exit review 6 (Opus): CHANGES REQUIRED; WC-MARKOUT mechanism qualified; REPRO missed before the attempt, disclosed (9750859)
+- [x] REPRO run after the attempt (disclosed): 30 of 30 byte-identical at 3120adb and b3a5d95 (f9f9647)
+- [x] Post-hoc WC breakdown, report only, expectations committed first (code ec29a83; results f9f9647)
+- [x] Walkthrough `.10x/reviews/phase-4a-walkthrough.md`, handoff and status rewritten (not yet committed at the time of writing)
+- [x] Seed blocks used: reserved 50,000-50,499 (remaining 50,500-50,999, 500 seeds; the user must decide the reserved-seed budget for 4b and 4c before the 4b thresholds); exploration 1-999 used up except 901-999 (plumbing); later tuning and exploration use 1,000-49,999
+- [ ] final-reviewer pass on the branch, then fixes
+- [ ] User merge approval
 
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
@@ -95,8 +101,8 @@
 - [x] Phase 0 — Skeleton and workflow (approved 2026-11-13)
 - [x] Phase 1 — Order book (approved 2026-11-13)
 - [x] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger (approved 2026-11-25)
-- [ ] Phase 3 — Informed and institutional traders
-- [ ] Phase 4a — Competing fixed-spread makers
+- [x] Phase 3 — Informed and institutional traders (approved 2026-11-26; merged at 3120adb; gate FAIL on ST3-F alone, declared in advance)
+- [ ] Phase 4a — Competing fixed-spread makers (exit documents written; gate FAIL on TUNE-CONF and WC-MARKOUT; awaiting final-reviewer and user merge approval)
 - [ ] Phase 4b — Competitive dealer model
 - [ ] Phase 4c — Learner and equilibrium checks
 - [ ] Phase 5 — Stylized facts
