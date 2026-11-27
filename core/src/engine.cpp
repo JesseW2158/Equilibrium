@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "equilibrium/agent.hpp"
+#include "equilibrium/agents/competitive_dealer.hpp"
 #include "equilibrium/agents/fixed_spread_maker.hpp"
 #include "equilibrium/agents/informed_trader.hpp"
 #include "equilibrium/agents/institutional_trader.hpp"
@@ -76,6 +77,12 @@ std::vector<Seat> makeSeats(const Config& config, const MarketGenerator& market)
                                     alternative,
                                     Rng::forStream(config.run.seed, Stream::Institutional,
                                                    seat_index))};
+                } else if constexpr (std::is_same_v<Alternative, CompetitiveDealerConfig>) {
+                    // A maker; its m0 fallback chain ends at the market's opening price.
+                    return Seat{SeatRole::Maker,
+                                std::make_unique<CompetitiveDealer>(
+                                    alternative,
+                                    static_cast<double>(config.market.opening_price_ticks))};
                 } else {
                     static_assert(kDependentFalse<Alternative>,
                                   "makeSeats: a SeatConfig alternative is not handled");

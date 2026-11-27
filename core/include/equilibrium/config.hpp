@@ -24,6 +24,8 @@
 #include <variant>
 #include <vector>
 
+#include "equilibrium/dealer/quote_params.hpp"
+
 namespace equilibrium {
 
 struct RunConfig {
@@ -155,13 +157,47 @@ struct InstitutionalTraderConfig {
     bool operator==(const InstitutionalTraderConfig&) const = default;
 };
 
+// Phase 4b (ADR-010 s2, s4, s7). The competitive dealer: quotes around the best rival (the
+// mid of bestExcludingSelf, or a fallback chain when a side is empty), shifted by the
+// order-flow term beta * OFI and the inventory skew kappa * q, never inside the
+// adverse-selection floor w = max(f * a, 0.5). Posts one bid and one ask of quote_qty
+// shares every step after cancelling its own orders; never takes liquidity; draws no
+// random numbers. Acts in the maker phase. JSON keys are the field names below.
+//   kappa = skew_multiplier * gamma * sigma^2 * horizon_steps   (q in lots of quote_qty)
+//   w     = max(floor_multiplier * a, 0.5)
+// PLACEHOLDER VALUES: gamma, beta_ticks, sigma_prior_ticks and a_prior_ticks (0, 0, 1, 0)
+// are placeholders. The measurement step on the dealer-free arms (ADR-010 s4, seeds
+// 1,000-1,199) sets them by rule, never by the dealer's PnL; a config that runs the dealer
+// must carry the measured values.
+struct CompetitiveDealerConfig {
+    std::int64_t quote_qty = 10;             // shares per side; [1, kMaxOrderQty]
+    Placement placement = Placement::Join;   // improve, join or behind the best rival
+    double skew_multiplier = 1.0;            // s; [0, 100]
+    double floor_multiplier = 1.0;           // f; [0, 100]
+    double gamma = 0.0;                      // risk-aversion coefficient; [0, 1e6]
+    double beta_ticks = 0.0;                 // OFI coefficient, ticks per unit of OFI;
+                                             // [-1e4, 1e4]
+    std::int64_t horizon_steps = 10;         // h: markout and holding horizon;
+                                             // [1, kMaxLagSteps]
+    std::int64_t ofi_window_steps = 10;      // W; [1, kMaxLagSteps]
+    double sigma_prior_ticks = 1.0;          // (0, 1e4]; the volatility EWMA starts here
+    double sigma_half_life_steps = 100.0;    // [1, 1e6]
+    double a_prior_ticks = 0.0;              // [-1e4, 1e4]: the raw measured mean; the EWMA
+                                             // starts here and a = max(0, EWMA) after
+    double a_volume_memory_shares = 1000.0;  // N; [1, 1e9]
+    double default_markup_ticks = 1.0;       // [0, 1e4]; extra width on a side with no rival
+    std::int64_t inventory_limit_shares = 1000;  // [1, 1e9]; a safety bound
+
+    bool operator==(const CompetitiveDealerConfig&) const = default;
+};
+
 // One seat of the run (ADR-003): the agent type that sits in it and its
 // parameters. The alternative held is the type. Later phases add alternatives
-// (competitive maker) through a reviewed header change.
+// through a reviewed header change.
 // JSON: an object with a "type" key ("fixed_spread_maker", "informed_trader",
-// "institutional_trader") plus that type's keys.
-using SeatConfig =
-    std::variant<FixedSpreadMakerConfig, InformedTraderConfig, InstitutionalTraderConfig>;
+// "institutional_trader", "competitive_dealer") plus that type's keys.
+using SeatConfig = std::variant<FixedSpreadMakerConfig, InformedTraderConfig,
+                                InstitutionalTraderConfig, CompetitiveDealerConfig>;
 
 inline constexpr std::size_t kMaxSeats = 64;
 

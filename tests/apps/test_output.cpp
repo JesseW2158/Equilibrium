@@ -5,6 +5,8 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -147,6 +149,33 @@ TEST_CASE("config hash ignores run.seed and depends on run.steps", "[output]") {
     Config d = a;
     std::get<FixedSpreadMakerConfig>(d.seats[0]).quote_qty = 11;
     CHECK(er::configHash(d) != hash);
+}
+
+namespace {
+
+// The canonical hash of a committed config file (seed zeroed, as configHash does).
+std::string hashOfRepoConfig(const std::string& relative_path) {
+    const std::filesystem::path path =
+        std::filesystem::path(EQUILIBRIUM_REPO_CONFIGS_DIR) / relative_path;
+    std::ifstream in(path, std::ios::binary);
+    REQUIRE(in.good());
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    const auto parsed = equilibrium::io::parseConfig(buffer.str());
+    REQUIRE(parsed.errors.empty());
+    REQUIRE(parsed.config.has_value());
+    return er::configHash(*parsed.config);
+}
+
+}  // namespace
+
+// Adding the competitive_dealer seat must not change the canonical form of any existing
+// config (ADR-010 s7): these are the hashes of the committed configs from before the seat
+// existed. T's is the 4a attempt-1 report's (.10x/sanity/phase-4a-attempt1-report.md);
+// phase3_f's was computed with the runner built at 7c041b2, before the seat was added.
+TEST_CASE("config hashes of the committed configs are unchanged", "[output]") {
+    CHECK(hashOfRepoConfig("phase4a/T.json") == "65acb9acbc16a694");
+    CHECK(hashOfRepoConfig("phase3_f.json") == "9211aa76f603bd2d");
 }
 
 TEST_CASE("formatDouble is the shortest form that reads back exactly", "[output]") {

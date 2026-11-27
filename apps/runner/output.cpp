@@ -70,6 +70,8 @@ const char* seatTypeName(const SeatConfig& seat) {
                 return "informed_trader";
             } else if constexpr (std::is_same_v<T, InstitutionalTraderConfig>) {
                 return "institutional_trader";
+            } else if constexpr (std::is_same_v<T, CompetitiveDealerConfig>) {
+                return "competitive_dealer";
             } else {
                 static_assert(sizeof(T) == 0, "seatTypeName: unhandled SeatConfig alternative");
             }

@@ -10,7 +10,8 @@
 #     file that exists beside the including file; or
 #   - is under a directory named agents/ and breaks the information boundary (hard
 #     rule 3, ADR-003, ADR-004): it may include only equilibrium/types.hpp,
-#     order_book.hpp, agent.hpp, config.hpp, rng.hpp and equilibrium/agents/*.hpp
+#     order_book.hpp, agent.hpp, config.hpp, rng.hpp, equilibrium/dealer/*.hpp (the
+#     competitive dealer's pure quote logic, ADR-010) and equilibrium/agents/*.hpp
 #     (equilibrium/fundamental_oracle.hpp and
 #     equilibrium/agents/informed_trader.hpp only in informed_trader.* files), and it
 #     may not use the tokens forStream, deriveSeed, Stream::, RunConfig or run.seed
@@ -65,6 +66,8 @@ set(ALLOWED_STD_HEADERS
 set(AGENTS_ALLOWED_INCLUDES
     equilibrium/types.hpp equilibrium/order_book.hpp equilibrium/agent.hpp
     equilibrium/config.hpp equilibrium/rng.hpp
+    equilibrium/dealer/quote_params.hpp equilibrium/dealer/quote_builder.hpp
+    equilibrium/dealer/quote_policy.hpp equilibrium/dealer/estimators.hpp
 )
 set(AGENTS_ORACLE_INCLUDE "equilibrium/fundamental_oracle.hpp")
 set(AGENTS_INFORMED_INCLUDE "equilibrium/agents/informed_trader.hpp")

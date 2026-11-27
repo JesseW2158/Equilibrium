@@ -13,6 +13,8 @@ add_library(equilibrium_core STATIC
     src/agents/institutional_trader.cpp
     src/dealer/estimators.cpp
     src/dealer/quote_builder.cpp
+    src/dealer/quote_policy.cpp
+    src/agents/competitive_dealer.cpp
     src/engine.cpp
     src/run_summary.cpp
 )

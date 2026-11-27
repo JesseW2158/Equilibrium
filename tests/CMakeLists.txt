@@ -26,6 +26,8 @@ add_executable(equilibrium_tests
     core/test_run_summary.cpp
     core/test_estimators.cpp
     core/test_quote_builder.cpp
+    core/test_quote_policy.cpp
+    core/test_competitive_dealer.cpp
     io/test_config_json.cpp
     apps/test_cli.cpp
     apps/test_output.cpp
@@ -44,7 +46,8 @@ target_link_libraries(equilibrium_tests PRIVATE
 )
 # Where the config fixtures live, so the tests do not depend on __FILE__.
 target_compile_definitions(equilibrium_tests PRIVATE
-    EQUILIBRIUM_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+    EQUILIBRIUM_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+    EQUILIBRIUM_REPO_CONFIGS_DIR="${PROJECT_SOURCE_DIR}/configs")
 # Two registrations that partition the test cases. Cases tagged [slow] run a full fuzz
 # tier (about 3x10^5 operations, each followed by a full comparison of two books); they
 # take about 10 s on gcc Debug and 30 s on MSVC Debug locally, and CI runners are
@@ -61,7 +64,7 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
 # 340 listed test cases (one more, hidden, in the sources).
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 385)
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 417)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
@@ -221,6 +224,28 @@ set_tests_properties(runner_traders_run_meta PROPERTIES
     FIXTURES_REQUIRED runner_out
     PASS_REGULAR_EXPRESSION
         "\"agent\": 2,[\r\n ]*\"type\": \"informed_trader\"[^]]*\"agent\": 3,[\r\n ]*\"type\": \"institutional_trader\"")
+
+# Phase 4b: a config with a competitive_dealer seat prints back, runs, and run_meta.json
+# names its type (the dealers diagnostics object is a later step, ADR-010 s7).
+equilibrium_add_runner_test(NAME runner_config_dealer EXIT 0
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/dealer.json"
+    STDOUT [=["type": "competitive_dealer".*"placement": "join"]=])
+
+equilibrium_add_runner_test(NAME runner_run_dealer EXIT 0
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/dealer.json"
+         --out "${EQUILIBRIUM_RUNNER_OUT}/dealer"
+    STDOUT [=[seed 7: Running, 300 steps, [0-9]+ trades]=])
+set_tests_properties(runner_run_dealer PROPERTIES FIXTURES_REQUIRED runner_out)
+
+add_test(NAME runner_dealer_run_meta
+    COMMAND ${CMAKE_COMMAND} -E cat "${EQUILIBRIUM_RUNNER_OUT}/dealer/seed_7/run_meta.json")
+set_tests_properties(runner_dealer_run_meta PROPERTIES
+    DEPENDS runner_run_dealer
+    FIXTURES_REQUIRED runner_out
+    PASS_REGULAR_EXPRESSION
+        "\"agent\": 1,[
+ ]*\"type\": \"competitive_dealer\"[^]]*\"agent\": 2,[
+ ]*\"type\": \"fixed_spread_maker\"")
 
 # Summary mode runs the same config and writes no parents.csv.
 equilibrium_add_runner_test(NAME runner_run_traders_summary EXIT 0

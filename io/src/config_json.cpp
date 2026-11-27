@@ -92,6 +92,45 @@ void readValue(const Json& v, const std::string& path, std::uint64_t& out, Error
     }
 }
 
+// A placement is one of the strings "improve", "join", "behind" (ADR-010 s2); anything
+// else, including a number, is an error at the key's path.
+constexpr std::string_view placementName(Placement placement) {
+    switch (placement) {
+        case Placement::Improve:
+            return "improve";
+        case Placement::Join:
+            return "join";
+        case Placement::Behind:
+            return "behind";
+    }
+    return "";
+}
+
+void readValue(const Json& v, const std::string& path, Placement& out, Errors& errors) {
+    if (!v.is_string()) {
+        typeError(errors, path, "a string (\"improve\", \"join\" or \"behind\")", v);
+        return;
+    }
+    const std::string text = v.get<std::string>();
+    for (const Placement candidate : {Placement::Improve, Placement::Join, Placement::Behind}) {
+        if (text == placementName(candidate)) {
+            out = candidate;
+            return;
+        }
+    }
+    errors.push_back({path, "unknown placement \"" + text +
+                                "\"; known placements: improve, join, behind"});
+}
+
+// What a member becomes in the output document: itself, except a placement, which is its
+// name.
+template <class T>
+const T& jsonValue(const T& value) {
+    return value;
+}
+
+std::string jsonValue(Placement placement) { return std::string(placementName(placement)); }
+
 // ---------------------------------------------------------------------------
 // Section tables. Each section struct is described by ONE table of (JSON key,
 // pointer to member), in declaration order; parsing and toJson both walk it, so a
@@ -214,6 +253,25 @@ static_assert(tableCoversStruct<InstitutionalTraderConfig>(kInstitutionalTraderF
               "InstitutionalTraderConfig has a member that is not in "
               "kInstitutionalTraderFields (or the table repeats a key)");
 
+constexpr auto kCompetitiveDealerFields = std::make_tuple(
+    field("quote_qty", &CompetitiveDealerConfig::quote_qty),
+    field("placement", &CompetitiveDealerConfig::placement),
+    field("skew_multiplier", &CompetitiveDealerConfig::skew_multiplier),
+    field("floor_multiplier", &CompetitiveDealerConfig::floor_multiplier),
+    field("gamma", &CompetitiveDealerConfig::gamma),
+    field("beta_ticks", &CompetitiveDealerConfig::beta_ticks),
+    field("horizon_steps", &CompetitiveDealerConfig::horizon_steps),
+    field("ofi_window_steps", &CompetitiveDealerConfig::ofi_window_steps),
+    field("sigma_prior_ticks", &CompetitiveDealerConfig::sigma_prior_ticks),
+    field("sigma_half_life_steps", &CompetitiveDealerConfig::sigma_half_life_steps),
+    field("a_prior_ticks", &CompetitiveDealerConfig::a_prior_ticks),
+    field("a_volume_memory_shares", &CompetitiveDealerConfig::a_volume_memory_shares),
+    field("default_markup_ticks", &CompetitiveDealerConfig::default_markup_ticks),
+    field("inventory_limit_shares", &CompetitiveDealerConfig::inventory_limit_shares));
+static_assert(tableCoversStruct<CompetitiveDealerConfig>(kCompetitiveDealerFields),
+              "CompetitiveDealerConfig has a member that is not in kCompetitiveDealerFields (or "
+              "the table repeats a key)");
+
 // One seat type: the JSON "type" name, the SeatConfig alternative and its table.
 template <class S, class Fields>
 struct SeatKind {
@@ -230,7 +288,8 @@ constexpr SeatKind<S, Fields> seatKind(std::string_view type, const Fields& fiel
 constexpr auto kSeatKinds = std::make_tuple(
     seatKind<FixedSpreadMakerConfig>("fixed_spread_maker", kFixedSpreadMakerFields),
     seatKind<InformedTraderConfig>("informed_trader", kInformedTraderFields),
-    seatKind<InstitutionalTraderConfig>("institutional_trader", kInstitutionalTraderFields));
+    seatKind<InstitutionalTraderConfig>("institutional_trader", kInstitutionalTraderFields),
+    seatKind<CompetitiveDealerConfig>("competitive_dealer", kCompetitiveDealerFields));
 static_assert(std::tuple_size_v<decltype(kSeatKinds)> == std::variant_size_v<SeatConfig>,
               "every SeatConfig alternative needs one entry in kSeatKinds (and the reverse)");
 
@@ -396,8 +455,9 @@ ConfigParseResult parseImpl(std::string_view json_text) {
 
 template <class S, class... Ts>
 void writeFields(OrderedJson& obj, const S& source, const std::tuple<Field<S, Ts>...>& fields) {
-    std::apply([&](const auto&... f) { ((obj[std::string(f.name)] = source.*f.member), ...); },
-               fields);
+    std::apply(
+        [&](const auto&... f) { ((obj[std::string(f.name)] = jsonValue(source.*f.member)), ...); },
+        fields);
 }
 
 template <class S, class... Ts>
