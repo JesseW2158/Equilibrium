@@ -527,7 +527,13 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
   | 4 | +4.27 | -21.26 |
   | 8 | +8.23 | -21.19 |
 
-  The spread part grows with the width, as built. The adverse part grows faster, up to w = 4. A wider maker is filled only when flow sweeps through the inner levels, and those fills are selected on a large |V - c|. The width-1 maker also absorbs the uninformed flow, which dilutes its per-share adverse selection. This is depth-dependent adverse selection: per share, the narrow quote is not the most picked-off.
+  The spread part grows with the width, as built. The adverse part grows faster up to w = 4, then plateaus (w = 8: -21.19).
+  - **Pre-stated mechanism (ADR-009 s6):** a lag-0 seat reaches a quote at c + w only if V - c >= w + 3, so wider fills are selected on larger mispricing.
+  - The data bound it: |E[s(V - c)]| <= E|V - c|, so the mispricing at w = 4 and w = 8 fills averages at least 21 ticks, three times T's quiet level of 7.1.
+  - "Fills at wider widths need earlier same-step arrivals to clear the inner levels (sweeps)" is a **hypothesis, unmeasured**. A single informed IOC of 10 shares cannot pass 30 inner maker shares.
+  - The w = 8 plateau is unexplained. One hypothesis: the institutional share of fills rises with width, and its direction does not depend on V.
+  - *Withdrawn (advisor review 6):* an earlier sentence said the width-1 maker's uninformed flow dilutes its adverse selection. Seed 50,300's counts point the other way: informed fills are 72% at w = 1, 61% at 2, 50% at 4 and 33% at 8. The small per-share adverse part at w = 1 is because an informed fill at the touch needs only about 4 ticks of mispricing.
+  - Depth-dependent adverse selection: per share, the narrow quote is not the most picked-off. This is an explanation offered, not a pass. The per-share result is the pre-registered one. Post hoc, labelled as such: in totals the width-1 maker loses most (edge per seed about -395k at w = 1 against -8.3k at w = 8).
 - **SEAT PASS:** every seat CI is inside [0.24, 0.26], within about +/-0.0012 of 0.25.
 - **TUNE-CONF FAIL, as predicted:** w' = 8: +20,477 [17,835, 23,027]; 10: +28,038 [25,625, 30,207]; 12: +27,817 [25,524, 29,982]. Every other w' is negative, or about 0 at w' = 20. **Out-of-sample g(w*) = 28,038 at argmax 10**, against in-sample 27,914 at best response 10: it replicates.
 - **POP-T: all PASS.**
@@ -548,4 +554,20 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
     Phase 3's F was 6.71 / 33.75.
   - MK2 in T: about -0.8 to +0.9 ticks per share; T breaks even.
   - SEAT-EDGE in T: about -0.3 to -0.46 ticks per share, similar across seats.
-- Per the reading rules: no attempt 2, and no void rerun (50,500-50,699 unused). TUNE-CONF fails, so 4b uses w* = 16 with the out-of-sample g(w*) beside it. Thresholds are unchanged.
+- **Not-rejected set beside g (ADR-009 s10):** empty (tuning, in-sample, k = 10). Out of sample, the best response to 16 is 10 at 28,038 against 12 at 27,817: still a near-tie.
+- **INF-DRIFT (reported):** informed inventory drift in T, ln(mean |q| in B / A), is +0.55 to +0.74 by seat. Post hoc, labelled: about the +0.63 that sqrt(t) diffusion gives for windows A and B, so informed inventory keeps growing through the run, and ANCHOR-T passes with it.
+- **ADR-009 s8 expectations, evaluated:**
+  - "T at least as large as F1* in |ref - V|" fails in quiet steps (-0.006 [-0.009, -0.003]) and holds in stressed (+0.050).
+  - Against F1: quiet +0.070 holds; **stressed -0.294 fails**. Four makers at 16 keep the price closer to V under stress than one maker at 2.
+- Spec sentence: "the tightest maker gets the most fills" passes; "and the worst post-trade markout" fails. This is a failure of a check in the spec's own sanity text. ADR-009 s6 said it might fail; it did not predict a failure, so it is not described as "predicted".
+- Per the reading rules: no attempt 2. The attempt is not void, so **50,500-50,699 is released to later phases** (thresholds line 194): still inside the reserved range, no longer tied to 4a. TUNE-CONF fails, so 4b uses w* = 16 with the out-of-sample g(w*) beside it. Thresholds are unchanged.
+
+### 2026-11-26 — Advisor exit review 6: CHANGES REQUIRED; REPRO was not run before the attempt
+- **Process failure (orchestrator):** the REPRO check of thresholds line 87 (`configs/phase3_f.json`, seeds 1-10, byte-identical `market.csv`, `agents.csv` and `trades.csv` at 3120adb and at the attempt build) was required **before** attempt 1 and was not run. It is run now, **after** the attempt, and is disclosed as such. Any difference is explained here. Builds involved: tuning 7d3175b, exploration 874e772, attempt b3a5d95. No C++ changed between them, which the check confirms or refutes.
+- **Post-hoc WC breakdown (report only, no gate role, no new seeds; attempt-1 H data). Expectations, written before computing:**
+  - (a) By incoming counterparty: for every width, the informed per-share adverse part is larger in magnitude than the noise one. The informed share of fills falls with width and the institutional share rises.
+  - (b) By regime at step t: wide-width fills concentrate in stressed steps. Within each regime the adverse part still grows with width from 1 to 4, so there is no Simpson reversal (medium confidence).
+  - (c) Sweep indicator (the share of a width's fills that come after a same-step, same-side trade at a better price): it rises with width, is low at w = 1, and is above 0.5 at w = 4 and 8 (low confidence).
+  - (d) The median |V_t - c_t| at fills rises with width.
+  - (e) The informed cap share in H is about 0.
+

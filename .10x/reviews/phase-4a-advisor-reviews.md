@@ -55,3 +55,18 @@ Verdict: CHANGES REQUIRED (2 blocking, 11 non-blocking).
 ### Review 5 confirmation (2026-11-26)
 
 CONFIRMED at 874e772. Both blocking items are fixed and tested. All 11 non-blocking items are present. The 17 gate configs are checked against phase3_f.json and the field definitions, and W_STAR_TUNED = 16. Nothing gated is reachable from explore mode.
+
+## Review 6 — exit review (2026-11-26, Opus advisor)
+
+Verdict: CHANGES REQUIRED. The gate reading is correct (FAIL; not void; no replication; no attempt 2). The WC-MARKOUT reversal is real; c_t, rotation pooling and per-share weighting are ruled out as artefacts. There is no leak and no accounting bug.
+
+Changes:
+1. Blocking: REPRO was missing before the attempt. It is run after the attempt and disclosed.
+2. Blocking: the WC-MARKOUT mechanism is qualified. The "dilution" sentence is withdrawn and "sweeps" becomes a hypothesis.
+3. Blocking: the attempt entry gains INF-DRIFT, the s8 REF-V evaluation, the not-rejected set, and "released" wording for 50,500-50,699.
+4. Blocking: walkthrough.
+5. Blocking: handoff and status.
+6. 4b ADR carry-forward.
+7. Post-hoc WC breakdown, with expectations written first.
+
+Items 2, 3 and the expectations for 7 are applied in decisions.md on 2026-11-26.
