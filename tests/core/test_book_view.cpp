@@ -185,3 +185,24 @@ TEST_CASE("BookView: empty spans stay empty", "[book_view]") {
     CHECK(view.tape().empty());
     CHECK(view.ownOrders().empty());
 }
+
+static_assert(std::is_nothrow_constructible_v<BookView, const OrderBook&, AgentId, std::int64_t,
+                                              std::span<const PublicTrade>,
+                                              std::span<const RestingOrder>,
+                                              std::span<const double>>);
+
+TEST_CASE("BookView: preArrivalReferences is empty with the old constructor", "[book_view]") {
+    const OrderBook book = makeBook();
+    const BookView view(book, AgentId{3}, 2, {}, {});
+    CHECK(view.preArrivalReferences().empty());
+}
+
+TEST_CASE("BookView: preArrivalReferences returns the span given at construction",
+          "[book_view]") {
+    const OrderBook book = makeBook();
+    const std::vector<double> refs{10000.0, 10000.5, 9999.0};
+    const BookView view(book, AgentId{3}, 4, {}, {}, refs);
+    CHECK(view.preArrivalReferences().data() == refs.data());
+    CHECK(view.preArrivalReferences().size() == 3);
+    CHECK(std::ranges::equal(view.preArrivalReferences(), refs));
+}

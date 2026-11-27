@@ -11,7 +11,8 @@
     "bid_depth",
     "ask_depth",
     "trades",
-    "volume"
+    "volume",
+    "pre_arrival_ref"
   ],
   "agents.csv": [
     "step",

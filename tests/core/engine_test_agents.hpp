@@ -34,6 +34,7 @@ struct SeenView {
     std::optional<Price> last_trade;
     std::vector<PublicTrade> tape;
     std::vector<RestingOrder> own;
+    std::vector<double> pre_arrival_refs;
 };
 
 inline SeenView copyView(const BookView& view) {
@@ -46,6 +47,8 @@ inline SeenView copyView(const BookView& view) {
     seen.last_trade = view.lastTradePrice();
     seen.tape.assign(view.tape().begin(), view.tape().end());
     seen.own.assign(view.ownOrders().begin(), view.ownOrders().end());
+    seen.pre_arrival_refs.assign(view.preArrivalReferences().begin(),
+                                 view.preArrivalReferences().end());
     return seen;
 }
 
@@ -128,6 +131,7 @@ struct RecordedStep {
     std::optional<Price> best_bid;
     std::optional<Price> best_ask;
     double reference_price = 0.0;
+    double pre_arrival_ref = 0.0;
     Qty bid_depth = 0;
     Qty ask_depth = 0;
     std::int64_t trades = 0;
@@ -149,6 +153,7 @@ public:
         copy.best_bid = snapshot.best_bid;
         copy.best_ask = snapshot.best_ask;
         copy.reference_price = snapshot.reference_price;
+        copy.pre_arrival_ref = snapshot.pre_arrival_ref;
         copy.bid_depth = snapshot.bid_depth;
         copy.ask_depth = snapshot.ask_depth;
         copy.trades = snapshot.trades;

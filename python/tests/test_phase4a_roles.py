@@ -89,6 +89,7 @@ def world(seed: int = 1, config_seats: list[dict] | None = None) -> tuple[SeedDa
         "ask_depth": np.full(5, 20.0),
         "trades": np.ones(5),
         "volume": np.ones(5),
+        "pre_arrival_ref": REF,
     }
     meta = {
         "seed": seed,

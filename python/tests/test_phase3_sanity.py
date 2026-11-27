@@ -131,6 +131,7 @@ def build_seed(
         "ask_depth": np.full(T, 10.0),
         "trades": ntr,
         "volume": ntr.copy(),
+        "pre_arrival_ref": ref,
     }
     meta = {
         "seed": seed,

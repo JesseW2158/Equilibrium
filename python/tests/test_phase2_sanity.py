@@ -79,6 +79,7 @@ def make_seed(
         "ask_depth": np.full(T, 10.0) if ask_depth is None else np.array(ask_depth, dtype=float),
         "trades": np.ones(T),
         "volume": np.ones(T),
+        "pre_arrival_ref": ref,
     }
     if maker:
         inv = (n % 2 == 0).astype(np.int64) if maker_inv is None else np.array(maker_inv)
@@ -718,3 +719,26 @@ def test_real_settings_are_the_thresholds_file_values():
         act_mean_fills_min=500.0,
     )
     assert ps.BOOTSTRAP_SEED == 20261113 and ps.BOOTSTRAP_LEVEL == 0.95
+
+
+def test_loader_reads_pre_arrival_ref_as_the_last_market_column(tmp_path):
+    """ADR-010 s1: market.csv ends with pre_arrival_ref, and the loader returns it."""
+    assert MARKET_HEADER[-1] == "pre_arrival_ref"
+    sd = make_seed(1, T=5)
+    sd.market["pre_arrival_ref"] = sd.market["reference_price"] + 0.5
+    write_seed_dir(tmp_path, sd)
+    loaded = ps.load_seed_dir(tmp_path / f"seed_{sd.seed}")
+    assert np.array_equal(loaded.market["pre_arrival_ref"], sd.market["pre_arrival_ref"])
+    assert not np.array_equal(loaded.market["pre_arrival_ref"], loaded.market["reference_price"])
+
+
+def test_loader_accepts_a_market_csv_without_pre_arrival_ref(tmp_path):
+    """Data written before ADR-010 has 12 market columns; pre_arrival_ref reads as NaN."""
+    sd = make_seed(1, T=5)
+    d = write_seed_dir(tmp_path, sd)
+    lines = (d / "market.csv").read_text().splitlines()
+    legacy = [line.rsplit(",", 1)[0] for line in lines]
+    (d / "market.csv").write_text("\n".join(legacy) + "\n")
+    loaded = ps.load_seed_dir(d)
+    assert np.all(np.isnan(loaded.market["pre_arrival_ref"]))
+    assert np.array_equal(loaded.market["reference_price"], sd.market["reference_price"])

@@ -19,6 +19,16 @@ BookView::BookView(const OrderBook& book, AgentId self, std::int64_t step,
                    std::span<const RestingOrder> own_orders) noexcept
     : book_(&book), self_(self), step_(step), tape_(tape), own_orders_(own_orders) {}
 
+BookView::BookView(const OrderBook& book, AgentId self, std::int64_t step,
+                   std::span<const PublicTrade> tape, std::span<const RestingOrder> own_orders,
+                   std::span<const double> pre_arrival_references) noexcept
+    : book_(&book),
+      self_(self),
+      step_(step),
+      tape_(tape),
+      own_orders_(own_orders),
+      pre_arrival_references_(pre_arrival_references) {}
+
 AgentId BookView::self() const noexcept { return self_; }
 
 std::int64_t BookView::step() const noexcept { return step_; }
@@ -38,5 +48,9 @@ std::optional<Price> BookView::lastTradePrice() const { return book_->lastTradeP
 std::span<const PublicTrade> BookView::tape() const noexcept { return tape_; }
 
 std::span<const RestingOrder> BookView::ownOrders() const noexcept { return own_orders_; }
+
+std::span<const double> BookView::preArrivalReferences() const noexcept {
+    return pre_arrival_references_;
+}
 
 }  // namespace equilibrium

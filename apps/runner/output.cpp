@@ -20,7 +20,7 @@ namespace {
 
 constexpr std::string_view kMarketHeader =
     "step,fundamental,regime,best_bid,best_ask,mid,spread,reference_price,bid_depth,ask_depth,"
-    "trades,volume\n";
+    "trades,volume,pre_arrival_ref\n";
 constexpr std::string_view kAgentsHeader =
     "step,agent,inventory,cash,pnl_mid,pnl_fund,volume,fills\n";
 constexpr std::string_view kTradesHeader =
@@ -152,6 +152,8 @@ void CsvFullSink::onStep(const StepSnapshot& s) {
     appendInt(line_, s.trades);
     line_ += ',';
     appendInt(line_, s.volume);
+    line_ += ',';
+    appendDouble(line_, s.pre_arrival_ref);
     line_ += '\n';
     market_ << line_;
 

@@ -48,6 +48,9 @@ struct StepSnapshot {
     std::optional<Price> best_bid;
     std::optional<Price> best_ask;
     double reference_price = 0.0;  // OrderBook::referencePrice()
+    // OrderBook::referencePrice() after every maker had acted in this step and before the
+    // first arrival (ADR-010 s1): the value BookView::preArrivalReferences() holds for it.
+    double pre_arrival_ref = 0.0;
     Qty bid_depth = 0;             // total resting quantity on the bid side
     Qty ask_depth = 0;
     std::int64_t trades = 0;       // trades executed in this step

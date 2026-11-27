@@ -51,11 +51,12 @@ def write_seed(
     (directory / "run_meta.json").write_text(json.dumps(meta), encoding="utf-8")
     header = (
         "step,fundamental,regime,best_bid,best_ask,mid,spread,reference_price,"
-        "bid_depth,ask_depth,trades,volume"
+        "bid_depth,ask_depth,trades,volume,pre_arrival_ref"
     )
     lines = [header]
     for t in range(n):
-        lines.append(f"{t + 1},{float(v[t])!r},quiet,99,101,100,2,{float(ref[t])!r},1,1,1,1")
+        r = float(ref[t])
+        lines.append(f"{t + 1},{float(v[t])!r},quiet,99,101,100,2,{r!r},1,1,1,1,{r!r}")
     (directory / "market.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
     gap = float(q[-1] * (v[-1] - ref[-1])) if pnl_fund_delta is None else pnl_fund_delta
     lines = ["step,agent,inventory,cash,pnl_mid,pnl_fund,volume,fills"]

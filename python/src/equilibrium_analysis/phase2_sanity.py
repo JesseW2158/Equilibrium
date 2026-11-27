@@ -96,7 +96,11 @@ MARKET_HEADER = [
     "ask_depth",
     "trades",
     "volume",
+    "pre_arrival_ref",
 ]
+# market.csv written before ADR-010 has no pre_arrival_ref column. Readers accept it and fill
+# the column with "" (NaN where read as a float): data from earlier phases stays loadable.
+MARKET_HEADER_LEGACY = MARKET_HEADER[:-1]
 AGENTS_HEADER = ["step", "agent", "inventory", "cash", "pnl_mid", "pnl_fund", "volume", "fills"]
 META_KEYS = [
     "seed",
@@ -145,9 +149,12 @@ def _read_table(path: Path, header: list[str]) -> list[list[str]]:
     with handle:
         reader = csv.reader(handle)
         first = next(reader, None)
-        if first != header:
+        legacy = header is MARKET_HEADER and first == MARKET_HEADER_LEGACY
+        if first != header and not legacy:
             raise InputError(f"{path}: header is {first}, expected {header}")
         rows = list(reader)
+        if legacy:
+            rows = [[*row, ""] if len(row) == len(header) - 1 else row for row in rows]
     for i, row in enumerate(rows):
         if len(row) != len(header):
             raise InputError(f"{path} line {i + 2}: expected {len(header)} fields, got {len(row)}")

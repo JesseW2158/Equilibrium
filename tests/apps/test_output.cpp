@@ -113,7 +113,7 @@ FullRun runFull(const Config& config) {
 
 constexpr const char* kMarketHeader =
     "step,fundamental,regime,best_bid,best_ask,mid,spread,reference_price,bid_depth,ask_depth,"
-    "trades,volume\n";
+    "trades,volume,pre_arrival_ref\n";
 constexpr const char* kAgentsHeader = "step,agent,inventory,cash,pnl_mid,pnl_fund,volume,fills\n";
 constexpr const char* kTradesHeader =
     "step,seq,price,qty,aggressor,resting_agent,incoming_agent\n";
@@ -187,15 +187,16 @@ TEST_CASE("CsvFullSink on an engine run: row counts and conservation", "[output]
     REQUIRE(market.size() == 1 + 300);
     REQUIRE(agents.size() == 1 + 300 * run.accounts);
 
-    // market.csv: 12 fields per row, step numbers 1..300, trade counts add up.
+    // market.csv: 13 fields per row, step numbers 1..300, trade counts add up.
     std::int64_t trade_total = 0;
     for (std::size_t i = 1; i < market.size(); ++i) {
         const auto fields = split(market[i], ',');
-        REQUIRE(fields.size() == 12);
+        REQUIRE(fields.size() == 13);
         CHECK(toInt(fields[0]) == static_cast<std::int64_t>(i));
         CHECK((fields[2] == "quiet" || fields[2] == "stressed"));
         CHECK(toDouble(fields[1]) > 0.0);
         trade_total += toInt(fields[10]);
+        CHECK(toDouble(fields[12]) > 0.0);  // pre_arrival_ref, the last column
     }
     CHECK(trade_total == run.stats.trades);
     CHECK(static_cast<std::int64_t>(trades.size()) - 1 == trade_total);
@@ -255,6 +256,7 @@ TEST_CASE("CsvFullSink leaves the empty fields of a one-sided book empty", "[out
     snapshot.best_bid = 99;
     snapshot.best_ask = std::nullopt;
     snapshot.reference_price = 99.0;
+    snapshot.pre_arrival_ref = 98.5;
     snapshot.bid_depth = 10;
     snapshot.ask_depth = 0;
     snapshot.trades = 1;
@@ -263,7 +265,7 @@ TEST_CASE("CsvFullSink leaves the empty fields of a one-sided book empty", "[out
     snapshot.trade_records = records;
     sink.onStep(snapshot);
 
-    CHECK(market.str() == std::string(kMarketHeader) + "3,100.5,stressed,99,,,,99,10,0,1,4\n");
+    CHECK(market.str() == std::string(kMarketHeader) + "3,100.5,stressed,99,,,,99,10,0,1,4,98.5\n");
     CHECK(trades.str() == std::string(kTradesHeader) + "3,5,99,4,sell,1,0\n");
     const auto agent_lines = lines(agents.str());
     REQUIRE(agent_lines.size() == 3);
@@ -285,9 +287,10 @@ TEST_CASE("CsvFullSink writes mid and spread when both sides exist", "[output]")
     snapshot.best_bid = 9998;
     snapshot.best_ask = 10003;
     snapshot.reference_price = 10000.5;
+    snapshot.pre_arrival_ref = 10001;
     sink.onStep(snapshot);
     CHECK(market.str() ==
-          std::string(kMarketHeader) + "1,10000,quiet,9998,10003,10000.5,5,10000.5,0,0,0,0\n");
+          std::string(kMarketHeader) + "1,10000,quiet,9998,10003,10000.5,5,10000.5,0,0,0,0,10001\n");
 }
 
 TEST_CASE("CsvFullSink writes one parents.csv row per ParentRecord, with unfilled_qty",
@@ -515,4 +518,22 @@ TEST_CASE("runMetaJson names a halted run and the largest seed", "[output]") {
     CHECK(meta.at("steps_requested").get<std::int64_t>() == 50);
     CHECK(meta.at("log").get<std::string>() == "summary");
     CHECK(meta.at("config_hash").get<std::string>() == er::configHash(config));
+}
+
+TEST_CASE("CsvFullSink writes pre_arrival_ref as the last market.csv column", "[output]") {
+    const Config config = makerConfig(12, 50);
+    const FullRun run = runFull(config);
+    const auto market = lines(run.market);
+    REQUIRE(market.size() == 1 + 50);
+    const auto header = split(market.front(), ',');
+    REQUIRE(header.size() == 13);
+    CHECK(header.back() == "pre_arrival_ref");
+    // The step's end-of-step reference is column 7; the pre-arrival value is a reference
+    // price too, so it is a half-integer.
+    for (std::size_t i = 1; i < market.size(); ++i) {
+        const auto fields = split(market[i], ',');
+        REQUIRE(fields.size() == 13);
+        const double pre = toDouble(fields[12]);
+        CHECK(pre * 2.0 == static_cast<double>(static_cast<std::int64_t>(pre * 2.0)));
+    }
 }
