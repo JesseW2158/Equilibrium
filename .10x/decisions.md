@@ -598,3 +598,4 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
   5. A run_meta without a `log` key is an input problem.
   6. A stale handoff line is fixed.
 - After the fixes: gcc, gcc-release and MSVC ctest 392/392; pytest 525; ruff clean. No recorded result changed.
+- **CI fix after the final-review fixes:** clang-asan caught a heap-use-after-free in the new test #335. The test stored a `StepSnapshot` whose `trade_records` span pointed into a temporary vector. That is a test bug: `onStep` holds no reference across calls, and the span lifetime is documented in step_sink.hpp. The test is fixed; production code is unchanged.

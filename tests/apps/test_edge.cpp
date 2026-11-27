@@ -403,7 +403,10 @@ TEST_CASE("EdgeAccumulator records a trade naming an unknown account instead of 
     // The flag keeps writeSummaryRows from writing, even when the account counts agree.
     er::EdgeAccumulator matching(100.0);
     SummaryAccumulator three;
-    const StepSnapshot s = scripted(1, 101.0, agents, {trade(100, 5, Side::Buy, 1, 7)});
+    // StepSnapshot holds spans, so the records must outlive the snapshot: a named vector, not a
+    // temporary braced list.
+    const std::vector<TradeRecord> records = {trade(100, 5, Side::Buy, 1, 7)};
+    const StepSnapshot s = scripted(1, 101.0, agents, records);
     three.onStep(s);
     matching.onStep(s);
     REQUIRE(matching.edges().size() == three.summaries().size());
