@@ -624,3 +624,15 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
   - the `dealer/` headers and `agents/competitive_dealer.hpp`;
   - `CompetitiveDealerConfig`.
 - **Next:** driver tasks, tests first. Then measurement on 1,000-1,199, distinctness on 1,200-1,299, power, the user's confirmation if n > 200, the thresholds file, predictions, REPRO, and the attempt.
+
+### 2026-12-01 — Phase 4b implementation, tasks 1-5
+- Commits:
+  - b3505ac: the pre-arrival series. REPRO against faba345 was byte-identical on phase3_f, T and TC_10, seeds 1-10.
+  - ea1c225: the estimators.
+  - c2e241d: the QuoteBuilder.
+  - ef07af7: the dealer, its config and JSON. The T hash is unchanged at 65acb9acbc16a694, and F at 9211aa76f603bd2d, matching decisions.md.
+  - Task 5: the run_meta `dealers` export and `dealer_tools measure`.
+- CI passed on every pushed commit.
+- **ADR-010 s6 clarification:** the A-NULL statistic uses t + h <= T, and DL-ANULL-TIE compares on the dealer's own window, t + h <= T - 1. The tie test passes at 1e-9 relative on seeds 1-3.
+- **Core dependency guard:** `agents/` may now include the `dealer/` headers. This is a guard change, not a public-header change, and the orchestrator accepted it.
+- **Known test-name hazard:** a `;` in a Catch2 test name breaks MSVC test discovery.

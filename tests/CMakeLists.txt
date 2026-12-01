@@ -32,6 +32,8 @@ add_executable(equilibrium_tests
     apps/test_cli.cpp
     apps/test_output.cpp
     apps/test_edge.cpp
+    apps/test_dealer_export.cpp
+    apps/test_dealer_tools.cpp
 )
 # The core's private headers (core/src/*_detail.hpp), for tests of internal arithmetic.
 target_include_directories(equilibrium_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/src")
@@ -41,6 +43,7 @@ target_link_libraries(equilibrium_tests PRIVATE
     equilibrium_io
     runner_cli
     runner_output
+    dealer_tools_lib
     nlohmann_json::nlohmann_json
     equilibrium_warnings
 )
@@ -64,7 +67,7 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
 # 340 listed test cases (one more, hidden, in the sources).
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 417)
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 427)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
@@ -128,6 +131,18 @@ equilibrium_add_expect_test(NAME equilibrium_tests_case_count
     COMMAND "$<TARGET_FILE:equilibrium_tests>" EXIT 0
     ARGS --list-tests
     STDOUT "[^0-9]${EQUILIBRIUM_EXPECTED_TEST_CASES} test cases")
+
+# dealer_tools (ADR-010 s4): the process-level checks; the statistics are tested in
+# tests/apps/test_dealer_tools.cpp.
+equilibrium_add_expect_test(NAME dealer_tools_help EXIT 0
+    COMMAND "$<TARGET_FILE:dealer_tools>"
+    ARGS --help
+    STDOUT [=[Usage: dealer_tools measure]=])
+
+equilibrium_add_expect_test(NAME dealer_tools_refuses_gate_seed EXIT 2
+    COMMAND "$<TARGET_FILE:dealer_tools>"
+    ARGS measure --run-dir "${CMAKE_CURRENT_BINARY_DIR}/no_such_dir" --seed 51000
+    STDERR [=[reserved]=])
 
 set(EQUILIBRIUM_CONFIG_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/configs")
 

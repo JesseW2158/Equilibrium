@@ -26,6 +26,7 @@
 #include <string_view>
 #include <vector>
 
+#include "dealer_export.hpp"
 #include "equilibrium/config.hpp"
 #include "equilibrium/engine.hpp"
 #include "equilibrium/run_summary.hpp"
@@ -141,6 +142,10 @@ struct RunMetaInput {
     std::string_view git_commit;  // as built, see cmake/git_info.cmake
     std::string_view version;
     EngineStats stats;
+    // One per competitive_dealer seat (ADR-010 s7). run_meta.json gets a "dealers" array
+    // only when this is non-empty, so a config without a dealer seat writes the same bytes
+    // as before.
+    std::vector<DealerSeatReport> dealers;
 };
 
 // The text of run_meta.json (2-space indent, final newline).

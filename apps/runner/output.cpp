@@ -351,6 +351,41 @@ std::string runMetaJson(const RunMetaInput& input) {
     stats["maker_marketable"] = s.maker_marketable;
     meta["stats"] = std::move(stats);
 
+    if (!input.dealers.empty()) {
+        Json dealers = Json::array();
+        for (const DealerSeatReport& report : input.dealers) {
+            const DealerDiagnostics& d = report.diagnostics;
+            Json dealer = Json::object();
+            dealer["seat_index"] = report.seat_index;
+            dealer["agent_id"] = report.agent_id;
+            dealer["floor_violations"] = d.floor_violations;
+            dealer["steps_acted"] = d.steps_acted;
+            dealer["steps_quoted"] = d.steps_quoted;
+            dealer["floor_binding_share"] = d.floor_binding_share;
+            dealer["fallback_share"] = d.fallback_share;
+            dealer["limit_binding_share"] = d.limit_binding_share;
+            dealer["fractional_shift_share"] = d.fractional_shift_share;
+            dealer["small_rival_share"] = d.small_rival_share;
+            dealer["sigma_mean"] = d.sigma_mean;
+            dealer["kappa_q05"] = quantile(d.kappa_samples, 0.05);
+            dealer["kappa_q50"] = quantile(d.kappa_samples, 0.5);
+            dealer["kappa_q95"] = quantile(d.kappa_samples, 0.95);
+            dealer["abs_shift_q05"] = quantile(d.abs_shift_samples, 0.05);
+            dealer["abs_shift_q50"] = quantile(d.abs_shift_samples, 0.5);
+            dealer["abs_shift_q95"] = quantile(d.abs_shift_samples, 0.95);
+            if (d.raw_markout_mean_after_burnin.has_value()) {
+                dealer["raw_markout_mean_after_burnin"] = *d.raw_markout_mean_after_burnin;
+            } else {
+                dealer["raw_markout_mean_after_burnin"] = nullptr;
+            }
+            dealer["burnin_shares"] = report.burnin_shares;
+            dealer["estimators_consistent"] = report.estimators_consistent;
+            dealer["builder_violations"] = d.builder_violations;
+            dealers.push_back(std::move(dealer));
+        }
+        meta["dealers"] = std::move(dealers);
+    }
+
     return meta.dump(2) + "\n";
 }
 

@@ -196,6 +196,7 @@ All arms use population F at 10,000 steps, traders first, then makers. Each arm 
   - The statistic is the whole-run volume-weighted mean of the markout observations with step t >= 501 and t + h <= T. It is computed by the same runner tool and C++ estimator as the `a` prior, from D-off's logs: per-step aggressor quantity by side from `trades.csv`, and `pre_arrival_ref` from `market.csv`. By the grouping argument of section 4, the estimator is market-wide, so this equals the dealer's own observations.
   - `AdverseSelectionEstimator` exposes its observation stream (value and shares). Its EWMA and the runner tool both use that one stream.
   - Cross-check: the dealer's own raw mean after the burn-in is in its `dealers` diagnostics, and must equal the tool's value within floating tolerance (an integrity item, DL-ANULL-TIE).
+  - *Clarification, 2026-12-01 (implementation):* the dealer's last act is in step T and feeds step T-1, so its own mean covers t + h <= T - 1. The tool therefore writes two sums. `a` covers t + h <= T and is the gated A-NULL statistic. `a_dealer_timing` covers t + h <= T - 1 and is what DL-ANULL-TIE compares with run_meta, at 1e-9 relative. The definitions are unchanged; only the tie is stated on the matching window.
   - f_max is `f_high` from section 4.
   - *Why this bound:* since `w = max(f * a, 0.5)`, a mechanical `a` below 0.5 / f_max cannot move any quote of any grid strategy. The bound is fixed here, before the `a` prior is measured.
   - *Reported only:* the ratio to D's statistic, its raw sign, and D's raw statistic.

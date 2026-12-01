@@ -3,7 +3,7 @@ target_include_directories(runner_cli PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(runner_cli PRIVATE equilibrium_warnings)
 
 # The CSV sink, summary rows and run_meta.json writer: std::ostream in, text out.
-add_library(runner_output STATIC output.cpp)
+add_library(runner_output STATIC output.cpp dealer_export.cpp)
 target_include_directories(runner_output PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(runner_output
     PUBLIC equilibrium_core

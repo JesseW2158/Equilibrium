@@ -7,9 +7,11 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "cli.hpp"
+#include "dealer_export.hpp"
 #include "equilibrium/config.hpp"
 #include "equilibrium/engine.hpp"
 #include "equilibrium/run_summary.hpp"
@@ -109,7 +111,29 @@ struct SeedResult {
     std::int64_t steps_completed = 0;
     std::int64_t trades = 0;
     bool io_ok = true;
+    std::vector<equilibrium::runner::DealerSeatReport> dealers;  // empty without dealer seats
 };
+
+// Builds the engine, runs it and fills `result` (status, steps, dealer diagnostics) and
+// `stats`. A config with a competitive_dealer seat builds its seats through a collector
+// (makeSeats underneath) so the diagnostics can be read while the engine is alive; any
+// other config uses the engine's own constructor, unchanged.
+void runEngine(const Config& config, equilibrium::StepSink* sink, SeedResult& result,
+               equilibrium::EngineStats& stats) {
+    equilibrium::runner::DealerSeatCollector collector(config);
+    if (collector.hasDealers()) {
+        equilibrium::SimulationEngine engine(config, collector.factory(), sink);
+        result.status = engine.run(config.run.steps);
+        result.steps_completed = engine.stepsCompleted();
+        stats = engine.stats();
+        result.dealers = collector.collect();  // before the engine is destroyed
+    } else {
+        equilibrium::SimulationEngine engine(config, sink);
+        result.status = engine.run(config.run.steps);
+        result.steps_completed = engine.stepsCompleted();
+        stats = engine.stats();
+    }
+}
 
 // Runs one seed and writes its files. `summary_file` is the batch's summary.csv (both modes).
 SeedResult runSeed(const Config& config, LogMode log, const fs::path& seed_dir,
@@ -146,18 +170,12 @@ SeedResult runSeed(const Config& config, LogMode log, const fs::path& seed_dir,
         }
         equilibrium::runner::CsvFullSink csv(market, agents, trades, parents);
         equilibrium::runner::FanOutSink sink({&csv, &summary, &edge});
-        equilibrium::SimulationEngine engine(config, &sink);
-        result.status = engine.run(config.run.steps);
-        result.steps_completed = engine.stepsCompleted();
-        stats = engine.stats();
+        runEngine(config, &sink, result, stats);
         result.io_ok = closeChecked(market, market_path) && closeChecked(agents, agents_path) &&
                        closeChecked(trades, trades_path) && closeChecked(parents, parents_path);
     } else {
         equilibrium::runner::FanOutSink sink({&summary, &edge});
-        equilibrium::SimulationEngine engine(config, &sink);
-        result.status = engine.run(config.run.steps);
-        result.steps_completed = engine.stepsCompleted();
-        stats = engine.stats();
+        runEngine(config, &sink, result, stats);
     }
     if (!equilibrium::runner::writeSummaryRows(*summary_file, config.run.seed, summary, edge,
                                                result.status)) {
@@ -181,6 +199,7 @@ SeedResult runSeed(const Config& config, LogMode log, const fs::path& seed_dir,
     meta.git_commit = EQUILIBRIUM_GIT_COMMIT;
     meta.version = EQUILIBRIUM_VERSION;
     meta.stats = stats;
+    meta.dealers = std::move(result.dealers);
     result.io_ok = writeTextFile(seed_dir / "run_meta.json", equilibrium::runner::runMetaJson(meta));
     return result;
 }
