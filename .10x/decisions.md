@@ -668,3 +668,24 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
   - n_power = ceil((2.128 x 0.140574 / 0.125)^2) = 6, so n = max(200, 6) = **200**. No user confirmation is needed.
   - Expected half-width at n = 200: about 0.021 ticks, against a target of 0.125 or less.
 - **Seed blocks:** attempt 1 is 51,000-51,199. The void rerun, only after a recorded fix, is 51,200-51,399.
+
+### 2026-12-01 — Predictions (phase 4b)
+These were written after the thresholds file (0c1ab93) and before REPRO and any run on 51,000. They are the orchestrator's predictions; none of them is a threshold.
+- **INV-SKEW: PASS, large.**
+  - With s = 1, kappa = gamma * sigma^2 * h is about 1 tick per lot (10 shares) when sigma is near its prior, since gamma = 1 / (sigma_prior^2 h).
+  - So a 5-lot position moves both quotes by about 5 ticks.
+  - Expected: D's mean_sq_inventory at most half of D0's.
+- **INV-BASE: PASS, read as "confounded by lower volume".**
+  - With join placement, D quotes at the best rival price. The rivals are the three makers at 16, so D is at the touch with them most of the time, while B10 at 10 sits alone inside the touch.
+  - Expected: D's volume share well below B10's (point estimate) and limit_binding_share below 0.01.
+- **A-NULL: low confidence. I lean towards FAIL (about 60%).**
+  - ref(t) is the pre-arrival reference, so an aggressor's own book impact at step t is inside ref(t+h) - ref(t).
+  - The fixed makers re-centre on the book reference, so that impact may persist with no information behind it. This is the mechanical inflation ADR-007 warned about.
+  - The bound is 0.25 ticks. Expected raw D-off mean: somewhere in 0.1-1 tick.
+  - The mean on B10-off was not read; only its sd (0.14) was.
+- **Integrity:** all PASS, and LOOK not flagged.
+- **Reported, not gated:**
+  - D minus B10 in E: negative. D behaves much like a 16-wide seat with skew, and in 4a TC(10) beat the 16-wide T seat by about 28,000 in E.
+  - D minus B12: also negative, but smaller.
+  - Neither too-good trigger fires.
+  - POP-D ANCHOR passes: D does not quote inside B10.
