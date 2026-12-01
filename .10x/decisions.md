@@ -643,3 +643,28 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
   - 4e55268: the shared seeds.py, which makes the 4a guards also refuse 51,000-59,999; configs B10, B12 and B10-off; the measure, power and distinct modules.
 - **Plumbing, disclosed:** a check on seed 1,900 at 300 steps, with fake parameters, ran the whole chain: configs, then shadow, then distinct, then runner D and D-off, then measure. It gave f_high = 2, and placement was not distinct at f = 8. This was a 300-step plumbing check with fake parameters and nothing was set from it.
 - **Measurement, next:** `phase4b_measure run` on B10 and B10-off, seeds 1,000-1,199, 10,000 steps, `--log full`, at the gcc-release build of 4e55268. Then `analyze`. Only beta, sigma_prior, a_prior, gamma, the EWMA memory and the across-seed sd of the A-NULL statistic on B10-off are read.
+
+### 2026-12-01 — Phase 4b measurement (ADR-010 s4), seeds 1,000-1,199
+- Built at 6cc7143, with a clean tree. The runner was run on B10 and B10-off, then `dealer_tools measure` on each seed, 200 seeds per arm. No PnL file was read. No mean of the A-NULL statistic was computed.
+- Measured parameters (params.json, verbatim):
+  - beta_ticks: 6.514402596117337
+  - gamma: 0.009962831558985233
+  - sigma_prior_ticks: 3.1681709401025966
+  - a_prior_ticks: 3.659115666175702
+- Implied EWMA memory on B10 volume: 71.2 steps. Every estimator-consistency flag is ok on both arms.
+- Across-seed sd of the A-NULL statistic on B10-off: 0.140574. This is the power input; the mean was not read.
+- These parameters are now frozen for D, D0, D-off and the shadow tool. They are not changed after any result.
+
+### 2026-12-01 — Phase 4b distinctness (ADR-010 s4), seeds 1,200-1,299; power (s6)
+- Configs D, D0, D-off and dealer_params_template.json were generated from the measured parameters. B10, B12 and B10-off are byte-unchanged.
+- Shadow run: B10 with focal seat 4, 100 seeds, 10,000 steps, 1,000,000 acts pooled. The estimator flags are ok.
+- **f_high = 2**, and grid_not_fully_distinct is false. The rule was fixed before the run.
+  - f = 4 failed on placement only: improve against join, at 0.088-0.091 (s = 1 and s = 4).
+  - f = 8 failed on all three placement pairs, at 1.1-1.5%.
+- The 4c grid is placement {improve, join, behind} x s {1, 4} x f {1, 2}. f_max = 2.
+- **A-NULL bound: 0.5 / 2 = 0.25 ticks.**
+- **Power:**
+  - sd = 0.140574 (B10-off, 1,000-1,199); z_{1-0.05/3} = 2.128.
+  - n_power = ceil((2.128 x 0.140574 / 0.125)^2) = 6, so n = max(200, 6) = **200**. No user confirmation is needed.
+  - Expected half-width at n = 200: about 0.021 ticks, against a target of 0.125 or less.
+- **Seed blocks:** attempt 1 is 51,000-51,199. The void rerun, only after a recorded fix, is 51,200-51,399.
