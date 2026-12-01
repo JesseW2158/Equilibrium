@@ -636,3 +636,10 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
 - **ADR-010 s6 clarification:** the A-NULL statistic uses t + h <= T, and DL-ANULL-TIE compares on the dealer's own window, t + h <= T - 1. The tie test passes at 1e-9 relative on seeds 1-3.
 - **Core dependency guard:** `agents/` may now include the `dealer/` headers. This is a guard change, not a public-header change, and the orchestrator accepted it.
 - **Known test-name hazard:** a `;` in a Catch2 test name breaks MSVC test discovery.
+
+### 2026-12-01 — Phase 4b tools complete; measurement starts
+- Commits:
+  - 04f37a0: the shadow tool, and the ADR-010 f_high rule clarified, with the plumbing disclosure.
+  - 4e55268: the shared seeds.py, which makes the 4a guards also refuse 51,000-59,999; configs B10, B12 and B10-off; the measure, power and distinct modules.
+- **Plumbing, disclosed:** a check on seed 1,900 at 300 steps, with fake parameters, ran the whole chain: configs, then shadow, then distinct, then runner D and D-off, then measure. It gave f_high = 2, and placement was not distinct at f = 8. This was a 300-step plumbing check with fake parameters and nothing was set from it.
+- **Measurement, next:** `phase4b_measure run` on B10 and B10-off, seeds 1,000-1,199, 10,000 steps, `--log full`, at the gcc-release build of 4e55268. Then `analyze`. Only beta, sigma_prior, a_prior, gamma, the EWMA memory and the across-seed sd of the A-NULL statistic on B10-off are read.
