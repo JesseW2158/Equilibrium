@@ -156,6 +156,15 @@ Every number is either a convention stated here, or a property of the market mea
   - For the floor, `f_high` is the first of {2, 4, 8} for which every pair that differs only in `f` is distinct.
   - If none passes, `f_high` = 8 and the floor dimension is reported as inert in 4c.
 - The result is recorded in `decisions.md` before the thresholds file.
+- *Clarification, 2026-12-01 (before any run on 1,000-1,299; disclosed below):*
+  - **Candidates.** The tool evaluates 24 candidates: 3 placements x s in {1, 4} x f in {1, 2, 4, 8}. The 4c grid is the 12 strategies with f in {1, `f_high`}.
+  - **The rule for `f_high`.** `f_high` is the first candidate in {2, 4, 8} that passes both conditions:
+    - every pair that differs only in `f` (1 against `f_high`) is distinct;
+    - every pair that differs only in placement, or only in `s`, is distinct at f = 1 and at f = `f_high`.
+  - **If no candidate passes both**, `f_high` = 8 for A-NULL's bound (the most conservative choice). The 4c grid is then flagged "not fully distinct", and the 4c header review decides it with the user. Nothing is changed to make it pass.
+  - **Why this was added:** a plumbing check of the tool, run during implementation, showed that a larger f can make placement inert. It used seed 1,900, 2,000 steps, TC_10 and placeholder (not measured) dealer parameters. In that check, placement pairs differed in about 61-78% of acts at f = 1, 31-44% at f = 2, 8-12% at f = 4 and about 1% at f = 8.
+    - The rule as written required placement pairs to be distinct but did not say at which f.
+    - The observation involves no payoff, and it comes from a plumbing seed with placeholder parameters. It is disclosed here because it informed this clarification.
 
 ### 5. The seat swap
 

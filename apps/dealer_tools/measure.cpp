@@ -18,6 +18,7 @@
 #include "equilibrium/agent.hpp"
 #include "equilibrium/dealer/estimators.hpp"
 #include "equilibrium/types.hpp"
+#include "shadow.hpp"
 
 namespace equilibrium::dealer_tools {
 
@@ -442,6 +443,9 @@ int run(std::span<const std::string_view> args, std::ostream& out, std::ostream&
     }
     if (args[0] == "measure") {
         return measure(args.subspan(1), out, err);
+    }
+    if (args[0] == "shadow") {
+        return runShadowCommand(args.subspan(1), out, err);
     }
     err << "dealer_tools: unknown subcommand: " << args[0] << '\n' << kUsage;
     return kExitUsage;
