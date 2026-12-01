@@ -689,3 +689,11 @@ These were written after the thresholds file (0c1ab93) and before REPRO and any 
   - D minus B12: also negative, but smaller.
   - Neither too-good trigger fires.
   - POP-D ANCHOR passes: D does not quote inside B10.
+
+### 2026-12-01 — REPRO (phase 4b)
+- PASS. Old build: faba345 (C:\eqb\repro-faba345). New build: da77e26, gcc-release, clean, not dirty.
+- Configs phase3_f, T and TC_10, seeds 1-10, `--log full`.
+- Byte-identical, 10 of 10 seeds per config: summary.csv, agents.csv, trades.csv and parents.csv.
+- market.csv: every old column is byte-identical, plus the new last column `pre_arrival_ref`.
+- run_meta.json: identical key by key, excluding git_commit; no `dealers` key.
+- **Still open before the attempt:** the advisor review of phase4b_gate.py (da77e26).
