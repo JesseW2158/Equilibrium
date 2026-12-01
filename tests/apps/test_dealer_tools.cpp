@@ -267,6 +267,110 @@ TEST_CASE("measure: reserved and test seeds are refused with exit code 2", "[dea
     }
 }
 
+TEST_CASE("measure: the gate accepts a matching config hash on a gate seed", "[dealer_tools]") {
+    TempDir dir("gate_ok");
+    for (const char* seed : {"51000", "51200", "51399"}) {
+        writeRun(dir.path(), kRef, kTrades, std::stoull(seed));
+        const Outcome o = measure(dir.path(), seed,
+                                  {"--h", "2", "--gate", "--expect-config-hash", "abcdef0123456789"});
+        INFO("seed " << seed << " err " << o.err);
+        REQUIRE(o.code == 0);
+        const auto j = nlohmann::json::parse(o.out);
+        CHECK(j.at("seed").get<std::uint64_t>() == std::stoull(seed));
+        CHECK(j.at("config_hash").get<std::string>() == "abcdef0123456789");
+    }
+}
+
+TEST_CASE("measure: the gate refuses a wrong or missing hash, a bad seed, or no --gate",
+          "[dealer_tools]") {
+    TempDir dir("gate_refuse");
+    const std::string hash = "abcdef0123456789";
+    writeRun(dir.path(), kRef, kTrades, 51000);
+    // wrong hash
+    Outcome o = measure(dir.path(), "51000",
+                        {"--h", "2", "--gate", "--expect-config-hash", "0000000000000000"});
+    CHECK(o.code == 2);
+    CHECK(o.out.empty());
+    // missing hash
+    o = measure(dir.path(), "51000", {"--h", "2", "--gate"});
+    CHECK(o.code == 2);
+    CHECK(o.out.empty());
+    // a gate seed without --gate (also with a hash)
+    o = measure(dir.path(), "51000", {"--h", "2"});
+    CHECK(o.code == 2);
+    CHECK(o.out.empty());
+    o = measure(dir.path(), "51000", {"--h", "2", "--expect-config-hash", hash});
+    CHECK(o.code == 2);
+    CHECK(o.out.empty());
+    // seeds outside 51000-51399, with --gate and the right hash
+    for (const char* seed : {"50000", "50999", "51400", "52000", "59999", "1000000", "7", "1999"}) {
+        writeRun(dir.path(), kRef, kTrades, std::stoull(seed));
+        o = measure(dir.path(), seed, {"--h", "2", "--gate", "--expect-config-hash", hash});
+        INFO("seed " << seed);
+        CHECK(o.code == 2);
+        CHECK(o.out.empty());
+    }
+}
+
+TEST_CASE("measure: a run dir with a dealer seat needs --plumbing on seeds 1900-1999 outside the gate",
+          "[dealer_tools]") {
+    TempDir dir("dealer_seat");
+    const auto write = [&](std::uint64_t seed, const std::string& dealers) {
+        writeRun(dir.path(), kRef, kTrades, seed);
+        writeFile(dir.path() / "run_meta.json",
+                  "{\"seed\": " + std::to_string(seed) +
+                      ", \"config_hash\": \"abcdef0123456789\"" + dealers + "}\n");
+    };
+    const std::string with_dealer = ", \"dealers\": [{\"seat\": 4}]";
+
+    write(1900, with_dealer);
+    Outcome o = measure(dir.path(), "1900", {"--h", "2", "--plumbing"});
+    CHECK(o.code == 0);
+    o = measure(dir.path(), "1900", {"--h", "2"});
+    CHECK(o.code == 2);
+    CHECK(o.out.empty());
+    write(1999, with_dealer);
+    CHECK(measure(dir.path(), "1999", {"--h", "2", "--plumbing"}).code == 0);
+    write(1000, with_dealer);
+    o = measure(dir.path(), "1000", {"--h", "2", "--plumbing"});
+    CHECK(o.code == 2);
+    CHECK(o.out.empty());
+    write(2000, with_dealer);
+    CHECK(measure(dir.path(), "2000", {"--h", "2", "--plumbing"}).code == 2);
+
+    // An empty or absent dealers array is not a dealer run.
+    write(7, ", \"dealers\": []");
+    CHECK(measure(dir.path(), "7", {"--h", "2"}).code == 0);
+    write(7, "");
+    CHECK(measure(dir.path(), "7", {"--h", "2"}).code == 0);
+
+    // The gate path takes a dealer run with its hash, on a gate seed, without --plumbing.
+    write(51000, with_dealer);
+    CHECK(measure(dir.path(), "51000",
+                  {"--h", "2", "--gate", "--expect-config-hash", "abcdef0123456789"})
+              .code == 0);
+}
+
+TEST_CASE("measure: every output line carries h, w, burn_in_from and volume_memory",
+          "[dealer_tools]") {
+    TempDir dir("keys");
+    writeRun(dir.path(), kRef, kTrades, 7);
+    Outcome o = measure(dir.path(), "7", {"--h", "2", "--w", "3", "--burn-in-from", "4",
+                                          "--volume-memory", "250"});
+    REQUIRE(o.code == 0);
+    auto j = nlohmann::json::parse(o.out);
+    CHECK(j.at("h").get<std::int64_t>() == 2);
+    CHECK(j.at("w").get<std::int64_t>() == 3);
+    CHECK(j.at("burn_in_from").get<std::int64_t>() == 4);
+    CHECK(j.at("volume_memory").get<double>() == 250.0);
+    o = measure(dir.path(), "7", {"--h", "2"});  // defaults
+    REQUIRE(o.code == 0);
+    j = nlohmann::json::parse(o.out);
+    CHECK(j.at("w").get<std::int64_t>() == 10);
+    CHECK(j.at("burn_in_from").get<std::int64_t>() == 501);
+    CHECK(j.at("volume_memory").get<double>() == 1000.0);
+}
+
 TEST_CASE("measure: usage and file errors give exit code 2", "[dealer_tools]") {
     TempDir dir("errors");
     writeRun(dir.path(), kRef, kTrades, 7);
@@ -294,7 +398,8 @@ TEST_CASE("measure: on a real full-log dealer run the burn-in mean ties to run_m
     REQUIRE(parsed.errors.empty());
     REQUIRE(parsed.config.has_value());
 
-    for (std::uint64_t seed = 1; seed <= 3; ++seed) {
+    // Plumbing seeds: a dealer run dir is only measured on 1900-1999 (with --plumbing).
+    for (std::uint64_t seed = 1900; seed <= 1902; ++seed) {
         Config config = *parsed.config;
         config.run.seed = seed;
         config.run.steps = 2000;
@@ -332,7 +437,7 @@ TEST_CASE("measure: on a real full-log dealer run the burn-in mean ties to run_m
         const double dealer_shares = dealer.at("burnin_shares").get<double>();
         REQUIRE(dealer_shares > 0.0);
 
-        const Outcome o = measure(dir.path(), std::to_string(seed));
+        const Outcome o = measure(dir.path(), std::to_string(seed), {"--plumbing"});
         REQUIRE(o.code == 0);
         const auto j = nlohmann::json::parse(o.out);
         CHECK(j.at("steps").get<std::int64_t>() == 2000);

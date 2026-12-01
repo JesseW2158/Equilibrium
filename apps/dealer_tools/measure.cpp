@@ -31,13 +31,20 @@ constexpr int kExitUsage = 2;
 constexpr std::uint64_t kReservedFirst = 50'000;
 constexpr std::uint64_t kReservedLast = 59'999;
 constexpr std::uint64_t kTestSeedFirst = 1'000'000;
+constexpr std::uint64_t kPlumbingFirst = 1'900;
+constexpr std::uint64_t kPlumbingLast = 1'999;
+constexpr std::uint64_t kGateFirst = 51'000;
+constexpr std::uint64_t kGateLast = 51'399;
 
 constexpr std::string_view kUsage =
     "Usage: dealer_tools measure --run-dir <dir> --seed <s> [--h 10] [--w 10]\n"
     "                            [--burn-in-from 501] [--volume-memory 1000]\n"
+    "                            [--gate --expect-config-hash HEX | --plumbing]\n"
     "Reads market.csv (with pre_arrival_ref), trades.csv and run_meta.json of one seed of a\n"
     "--log full run and writes one JSON line of sufficient statistics. Runs no simulation.\n"
-    "Seeds 50000-59999 and >= 1000000 are refused (exit code 2).\n";
+    "Seeds 50000-59999 and >= 1000000 are refused (exit code 2), except that --gate (which needs\n"
+    "--expect-config-hash) accepts only 51000-51399 and only that config hash. Outside --gate a\n"
+    "run dir with a dealer seat needs --plumbing and a seed in 1900-1999.\n";
 
 struct Failure {
     std::string message;
@@ -52,6 +59,10 @@ struct Options {
     std::int64_t w = 10;
     std::int64_t burn_in_from = 501;
     double volume_memory = 1000.0;
+    bool gate = false;
+    bool plumbing = false;
+    std::string expect_hash;
+    bool have_hash = false;
 };
 
 template <typename T>
@@ -66,6 +77,14 @@ bool parseNumber(std::string_view text, T& value) {
 std::optional<Failure> parseOptions(std::span<const std::string_view> args, Options& options) {
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string_view flag = args[i];
+        if (flag == "--gate") {
+            options.gate = true;
+            continue;
+        }
+        if (flag == "--plumbing") {
+            options.plumbing = true;
+            continue;
+        }
         if (i + 1 >= args.size()) {
             return Failure{"missing value for " + std::string(flag)};
         }
@@ -85,6 +104,10 @@ std::optional<Failure> parseOptions(std::span<const std::string_view> args, Opti
             ok = parseNumber(value, options.burn_in_from);
         } else if (flag == "--volume-memory") {
             ok = parseNumber(value, options.volume_memory);
+        } else if (flag == "--expect-config-hash") {
+            options.expect_hash = std::string(value);
+            options.have_hash = !options.expect_hash.empty();
+            ok = options.have_hash;
         } else {
             return Failure{"unknown argument: " + std::string(flag)};
         }
@@ -107,8 +130,14 @@ std::optional<Failure> parseOptions(std::span<const std::string_view> args, Opti
     return std::nullopt;
 }
 
-bool seedRefused(std::uint64_t seed) {
-    return (seed >= kReservedFirst && seed <= kReservedLast) || seed >= kTestSeedFirst;
+bool seedRefused(std::uint64_t seed, bool gate) {
+    if (seed >= kTestSeedFirst) {
+        return true;
+    }
+    if (gate) {
+        return seed < kGateFirst || seed > kGateLast;
+    }
+    return (seed >= kReservedFirst && seed <= kReservedLast);
 }
 
 bool readFile(const fs::path& path, std::string& text) {
@@ -320,9 +349,14 @@ int measure(std::span<const std::string_view> args, std::ostream& out, std::ostr
         err << "dealer_tools: " << failure->message << '\n' << kUsage;
         return kExitUsage;
     }
-    if (seedRefused(options.seed)) {
+    if (options.gate && !options.have_hash) {
+        err << "dealer_tools: --gate requires --expect-config-hash\n";
+        return kExitUsage;
+    }
+    if (seedRefused(options.seed, options.gate)) {
         err << "dealer_tools: seed " << options.seed
-            << " is reserved (50000-59999) or a test seed (>= 1000000); refused\n";
+            << (options.gate ? " is outside the gate window 51000-51399; refused\n"
+                             : " is reserved (50000-59999) or a test seed (>= 1000000); refused\n");
         return kExitUsage;
     }
 
@@ -334,12 +368,26 @@ int measure(std::span<const std::string_view> args, std::ostream& out, std::ostr
     }
     std::uint64_t meta_seed = 0;
     std::string config_hash;
+    bool has_dealer_seat = false;
     try {
         const auto meta = nlohmann::json::parse(meta_text);
+        const auto dealers = meta.find("dealers");
+        has_dealer_seat = dealers != meta.end() && dealers->is_array() && !dealers->empty();
         meta_seed = meta.at("seed").get<std::uint64_t>();
         config_hash = meta.at("config_hash").get<std::string>();
     } catch (const nlohmann::json::exception& e) {
         err << "dealer_tools: run_meta.json: " << e.what() << '\n';
+        return kExitUsage;
+    }
+    if (!options.gate && has_dealer_seat &&
+        !(options.plumbing && options.seed >= kPlumbingFirst && options.seed <= kPlumbingLast)) {
+        err << "dealer_tools: run_meta.json has a dealer seat; outside --gate that needs "
+               "--plumbing and a seed in 1900-1999; refused\n";
+        return kExitUsage;
+    }
+    if (options.gate && config_hash != options.expect_hash) {
+        err << "dealer_tools: run_meta.json config_hash " << config_hash << " is not the expected "
+            << options.expect_hash << "; refused\n";
         return kExitUsage;
     }
     if (meta_seed != options.seed) {
