@@ -1,0 +1,441 @@
+"""Phase 4b parameter measurement and power (ADR-010 s4, s6, s8).
+
+Subcommands:
+
+* ``run``: the runner on B10 and B10-off for seeds 1,000-1,199 (``--log full``, 10,000 steps),
+  then ``dealer_tools measure`` once per seed. Refuses any other seed set and any config with a
+  dealer seat.
+* ``analyze``: pools the per-seed measure lines into the dealer's parameters (beta, sigma prior,
+  a prior, gamma) and the A-NULL across-seed sd. It reads only the two ``measure.jsonl`` files;
+  it never opens a summary, agents or PnL file, and it never computes or prints the mean of the
+  A-NULL statistic (ADR-010 s6, Power).
+* ``power``: n from the across-seed sd of the A-NULL statistic and f_max. Exit codes: 0 ok,
+  4 n > 200 (the user must confirm), 5 the cap of 500 is exceeded.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import subprocess
+import sys
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from statistics import NormalDist
+from typing import Any
+
+import numpy as np
+
+from equilibrium_analysis import seeds as seedrange
+
+MEASURE_SEEDS = (1_000, 1_199)
+STEPS = 10_000
+ARM_ON = "B10"
+ARM_OFF = "B10-off"
+MEASURE_FILE = "measure.jsonl"
+ALPHA = 0.05
+FAMILY = 3
+MIN_N = 200
+CAP_N = 500
+EXIT_CONFIRM = 4
+EXIT_CAP = 5
+DEALER_TYPE = "competitive_dealer"
+
+Line = dict[str, Any]
+Launcher = Callable[[list[str]], tuple[int, str, str]]
+
+
+class MeasureError(RuntimeError):
+    """The measurement or its analysis refuses to continue."""
+
+
+# --------------------------------------------------------------------------------------
+# Guards
+# --------------------------------------------------------------------------------------
+
+
+def check_run_seeds(got: Sequence[int]) -> None:
+    """Exactly 1,000-1,199, each once."""
+    want = list(range(MEASURE_SEEDS[0], MEASURE_SEEDS[1] + 1))
+    if sorted(got) != want:
+        raise seedrange.SeedRangeError(
+            f"measurement needs exactly seeds {want[0]}-{want[-1]} ({len(want)} seeds); "
+            f"got {len(got)} seeds"
+        )
+    seedrange.check_range(got, [MEASURE_SEEDS])
+
+
+def check_run_config(path: Path) -> None:
+    """Only configs with no dealer seat may be measured."""
+    cfg = json.loads(Path(path).read_text(encoding="utf-8"))
+    if any(seat.get("type") == DEALER_TYPE for seat in cfg.get("seats", [])):
+        raise MeasureError(f"{path}: contains a {DEALER_TYPE} seat; measurement is dealer-free")
+
+
+# --------------------------------------------------------------------------------------
+# Pooling
+# --------------------------------------------------------------------------------------
+
+
+def read_measure(path: Path) -> list[Line]:
+    text = Path(path).read_text(encoding="utf-8")
+    return [json.loads(x) for x in text.splitlines() if x.strip()]
+
+
+def pooled_beta(lines: Sequence[Line]) -> float:
+    """OLS slope of y on x from the summed sufficient statistics."""
+    n = sum(x["ols"]["n"] for x in lines)
+    sx = sum(x["ols"]["sx"] for x in lines)
+    sy = sum(x["ols"]["sy"] for x in lines)
+    sxx = sum(x["ols"]["sxx"] for x in lines)
+    sxy = sum(x["ols"]["sxy"] for x in lines)
+    denom = n * sxx - sx * sx
+    if n < 2 or not denom > 0.0:
+        raise MeasureError("OLS: x has no variance (or too few observations)")
+    return (n * sxy - sx * sy) / denom
+
+
+def sigma_prior(lines: Sequence[Line]) -> float:
+    n = sum(x["sigma"]["n"] for x in lines)
+    sq = sum(x["sigma"]["sum_sq"] for x in lines)
+    if n < 1 or not sq > 0.0:
+        raise MeasureError("sigma prior: no squared first differences")
+    return math.sqrt(sq / n)
+
+
+def a_prior(lines: Sequence[Line]) -> float:
+    """Volume-weighted mean over all observations of set "a" (all steps)."""
+    shares = sum(x["a"]["sum_shares"] for x in lines)
+    if not shares > 0.0:
+        raise MeasureError("a prior: no aggressor volume")
+    return sum(x["a"]["sum_value_shares"] for x in lines) / shares
+
+
+def gamma_from(sigma: float, h: int) -> float:
+    return 1.0 / (sigma * sigma * h)
+
+
+def ewma_memory_steps(lines: Sequence[Line]) -> float:
+    """N divided by the mean aggressor volume per step. Observations cover steps with
+    t + h <= T, so a seed contributes steps - h steps of volume."""
+    n_mem = lines[0]["volume_memory"]
+    shares = sum(x["a"]["sum_shares"] for x in lines)
+    steps = sum(x["steps"] - x["h"] for x in lines)
+    if not shares > 0.0 or steps < 1:
+        raise MeasureError("EWMA memory: no aggressor volume")
+    return n_mem / (shares / steps)
+
+
+def a_null_statistic(line: Line) -> float:
+    """One seed's volume-weighted mean over the burn-in set of "a" (t >= burn-in, t + h <= T)."""
+    shares = line["a"]["burnin_sum_shares"]
+    if not shares > 0.0:
+        raise MeasureError(f"seed {line['seed']}: no burn-in aggressor volume")
+    return line["a"]["burnin_sum_value_shares"] / shares
+
+
+def a_null_sd(lines: Sequence[Line]) -> float:
+    """The across-seed standard deviation (ddof 1). The mean is never computed here."""
+    if len(lines) < 2:
+        raise MeasureError("A-NULL sd needs at least two seeds")
+    return float(np.std([a_null_statistic(x) for x in lines], ddof=1))
+
+
+def consistency_flags(lines: Sequence[Line]) -> dict[str, bool]:
+    return {
+        "ofi": all(x["ofi_consistent"] for x in lines),
+        "volatility": all(x["volatility_consistent"] for x in lines),
+        "adverse_selection": all(x["adverse_selection_consistent"] for x in lines),
+    }
+
+
+# --------------------------------------------------------------------------------------
+# Analyze
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Analysis:
+    beta_ticks: float
+    sigma_prior_ticks: float
+    a_prior_ticks: float
+    gamma: float
+    h: int
+    ewma_memory_steps: float
+    a_null_sd: float
+    n_on: int
+    n_off: int
+    flags_on: dict[str, bool]
+    flags_off: dict[str, bool]
+
+    def params(self) -> dict[str, float]:
+        return {
+            "beta_ticks": self.beta_ticks,
+            "gamma": self.gamma,
+            "sigma_prior_ticks": self.sigma_prior_ticks,
+            "a_prior_ticks": self.a_prior_ticks,
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            **self.params(),
+            "h": self.h,
+            "ewma_memory_steps": self.ewma_memory_steps,
+            "a_null_sd": self.a_null_sd,
+            "n_on": self.n_on,
+            "n_off": self.n_off,
+            "flags_on": self.flags_on,
+            "flags_off": self.flags_off,
+        }
+
+
+def _check_lines(lines: list[Line], arm: str) -> None:
+    check_run_seeds([x["seed"] for x in lines])
+    if len({x["config_hash"] for x in lines}) != 1:
+        raise MeasureError(f"{arm}: the seeds were not run on one config")
+    if len({(x["h"], x["w"], x["burn_in_from"], x["volume_memory"]) for x in lines}) != 1:
+        raise MeasureError(f"{arm}: the seeds were measured with different settings")
+
+
+def analyze(base: Path) -> Analysis:
+    """Read ``<base>/B10/measure.jsonl`` and ``<base>/B10-off/measure.jsonl`` and nothing else."""
+    base = Path(base)
+    on = read_measure(base / ARM_ON / MEASURE_FILE)
+    off = read_measure(base / ARM_OFF / MEASURE_FILE)
+    _check_lines(on, ARM_ON)
+    _check_lines(off, ARM_OFF)
+    if on[0]["config_hash"] == off[0]["config_hash"]:
+        raise MeasureError("B10 and B10-off have the same config hash")
+    h = int(on[0]["h"])
+    sigma = sigma_prior(on)
+    return Analysis(
+        beta_ticks=pooled_beta(on),
+        sigma_prior_ticks=sigma,
+        a_prior_ticks=a_prior(on),
+        gamma=gamma_from(sigma, h),
+        h=h,
+        ewma_memory_steps=ewma_memory_steps(on),
+        a_null_sd=a_null_sd(off),
+        n_on=len(on),
+        n_off=len(off),
+        flags_on=consistency_flags(on),
+        flags_off=consistency_flags(off),
+    )
+
+
+def report_markdown(res: Analysis) -> str:
+    def flags(f: dict[str, bool]) -> str:
+        return ", ".join(f"{k}: {'ok' if v else 'FAIL'}" for k, v in f.items())
+
+    return "\n".join(
+        [
+            "# Phase 4b measurement (ADR-010 s4)",
+            "",
+            f"B10: {res.n_on} seeds (1,000-1,199). B10-off: {res.n_off} seeds. No PnL read.",
+            "",
+            "| Quantity | Value |",
+            "|---|---|",
+            f"| beta (pooled OLS slope, B10), ticks per unit OFI | {res.beta_ticks:.6g} |",
+            f"| sigma_prior (RMS of first differences, B10), ticks | {res.sigma_prior_ticks:.6g} |",
+            f"| a_prior (volume-weighted mean, all steps, B10), ticks | {res.a_prior_ticks:.6g} |",
+            f"| gamma = 1 / (sigma_prior^2 h), h = {res.h} | {res.gamma:.6g} |",
+            f"| implied EWMA memory on B10 volume, steps | {res.ewma_memory_steps:.6g} |",
+            f"| A-NULL statistic, across-seed sd on B10-off (the mean is not read) "
+            f"| {res.a_null_sd:.6g} |",
+            "",
+            "Estimator-consistency flags",
+            "",
+            f"- B10: {flags(res.flags_on)}",
+            f"- B10-off: {flags(res.flags_off)}",
+            "",
+        ]
+    )
+
+
+# --------------------------------------------------------------------------------------
+# Run
+# --------------------------------------------------------------------------------------
+
+
+def default_launcher(cmd: list[str]) -> tuple[int, str, str]:
+    done = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    return done.returncode, done.stdout, done.stderr
+
+
+def _chunks(seeds: Sequence[int], parts: int) -> list[list[int]]:
+    parts = max(1, min(parts, len(seeds)))
+    size = math.ceil(len(seeds) / parts)
+    return [list(seeds[i : i + size]) for i in range(0, len(seeds), size)]
+
+
+def run_measurement(
+    *,
+    runner: Sequence[str],
+    tools: Sequence[str],
+    config_dir: Path,
+    out: Path,
+    processes: int,
+    launcher: Launcher = default_launcher,
+) -> None:
+    seeds = list(range(MEASURE_SEEDS[0], MEASURE_SEEDS[1] + 1))
+    check_run_seeds(seeds)
+    arms = {arm: Path(config_dir) / f"{arm}.json" for arm in (ARM_ON, ARM_OFF)}
+    for path in arms.values():
+        check_run_config(path)  # every config is checked before anything runs
+    out = Path(out)
+    pool_size = max(1, processes)
+
+    def call(cmd: list[str]) -> str:
+        code, stdout, stderr = launcher(cmd)
+        if code != 0:
+            raise MeasureError(f"exit {code} from {cmd[:2]}: {stderr.strip()[:300]}")
+        return stdout
+
+    with ThreadPoolExecutor(max_workers=pool_size) as pool:
+        jobs = []
+        for arm, path in arms.items():
+            for k, part in enumerate(_chunks(seeds, pool_size)):
+                part_dir = out / arm / f"part_{k}"
+                cmd = [
+                    *runner,
+                    "--config",
+                    str(path),
+                    "--out",
+                    str(part_dir),
+                    "--seeds",
+                    f"{part[0]}..{part[-1]}",
+                    "--log",
+                    "full",
+                    "--steps",
+                    str(STEPS),
+                ]
+                jobs.append((arm, part_dir, part, pool.submit(call, cmd)))
+        for _, _, _, fut in jobs:
+            fut.result()
+        measured = []
+        for arm, part_dir, part, _ in jobs:
+            for seed in part:
+                cmd = [
+                    *tools,
+                    "measure",
+                    "--run-dir",
+                    str(part_dir / f"seed_{seed}"),
+                    "--seed",
+                    str(seed),
+                ]
+                measured.append((arm, seed, pool.submit(call, cmd)))
+        by_arm: dict[str, list[tuple[int, str]]] = {arm: [] for arm in arms}
+        for arm, seed, fut in measured:
+            by_arm[arm].append((seed, fut.result()))
+    for arm, rows in by_arm.items():
+        rows.sort()
+        text = "".join(r.rstrip("\n") + "\n" for _, r in rows)
+        target = out / arm / MEASURE_FILE
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+
+
+# --------------------------------------------------------------------------------------
+# Power
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PowerPlan:
+    sd: float
+    f_max: float
+    z: float
+    target_half_width: float
+    n_power: int
+    n: int
+    needs_confirmation: bool
+    cap_exceeded: bool
+    half_width_at_cap: float
+
+
+def power_plan(sd: float, f_max: float) -> PowerPlan:
+    if not (math.isfinite(sd) and sd > 0.0 and math.isfinite(f_max) and f_max > 0.0):
+        raise ValueError("sd and f_max must be finite and positive")
+    z = NormalDist().inv_cdf(1.0 - ALPHA / FAMILY)
+    target = 0.5 * 0.5 / f_max
+    n_power = math.ceil((z * sd / target) ** 2)
+    n = max(MIN_N, math.ceil(n_power / 100) * 100)
+    return PowerPlan(
+        sd=sd,
+        f_max=f_max,
+        z=z,
+        target_half_width=target,
+        n_power=n_power,
+        n=n,
+        needs_confirmation=n > MIN_N,
+        cap_exceeded=n > CAP_N,
+        half_width_at_cap=z * sd / math.sqrt(CAP_N),
+    )
+
+
+# --------------------------------------------------------------------------------------
+# CLI
+# --------------------------------------------------------------------------------------
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="phase4b_measure", description=__doc__)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run", help="runner and dealer_tools on B10 and B10-off, seeds 1,000-1,199")
+    r.add_argument("--runner", required=True)
+    r.add_argument("--dealer-tools", required=True)
+    r.add_argument("--configs", default=str(Path("configs") / "phase4b"))
+    r.add_argument("--out", required=True)
+    r.add_argument("--processes", type=int, default=4)
+    a = sub.add_parser("analyze", help="pool the measure lines into params.json and report.md")
+    a.add_argument("--dir", required=True, help="the --out of run")
+    a.add_argument("--out", required=True)
+    p = sub.add_parser("power", help="n from the A-NULL across-seed sd")
+    p.add_argument("--sd", type=float, required=True)
+    p.add_argument("--f-max", type=float, required=True)
+    args = parser.parse_args(argv)
+
+    try:
+        if args.cmd == "run":
+            run_measurement(
+                runner=[args.runner],
+                tools=[args.dealer_tools],
+                config_dir=Path(args.configs),
+                out=Path(args.out),
+                processes=args.processes,
+            )
+            return 0
+        if args.cmd == "analyze":
+            res = analyze(Path(args.dir))
+            out = Path(args.out)
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "params.json").write_text(json.dumps(res.params(), indent=2) + "\n", "utf-8")
+            (out / "report.md").write_text(report_markdown(res), "utf-8")
+            return 0
+        plan = power_plan(args.sd, args.f_max)
+    except (MeasureError, seedrange.SeedRangeError, ValueError, OSError, KeyError) as err:
+        print(f"phase4b_measure: {err}", file=sys.stderr)
+        return 2
+    print(
+        f"sd = {plan.sd:.6g}, f_max = {plan.f_max:g}, z = {plan.z:.4f}, "
+        f"target half-width = {plan.target_half_width:.6g}"
+    )
+    print(f"n_power = {plan.n_power}, n = {plan.n}")
+    if plan.cap_exceeded:
+        print(
+            f"CAP EXCEEDED: n = {plan.n} > {CAP_N}; the half-width achieved at {CAP_N} seeds is "
+            f"{plan.half_width_at_cap:.6g} (target {plan.target_half_width:.6g})"
+        )
+        return EXIT_CAP
+    if plan.needs_confirmation:
+        print(f"n = {plan.n} > {MIN_N}: the user must confirm before the thresholds file")
+        return EXIT_CONFIRM
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

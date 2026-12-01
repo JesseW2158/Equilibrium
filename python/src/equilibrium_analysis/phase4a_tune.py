@@ -35,14 +35,14 @@ import numpy as np
 
 from equilibrium_analysis import phase4a_configs as pc
 from equilibrium_analysis import phase4a_metrics as pm
+from equilibrium_analysis import seeds as seedrange
 
 GRID = (1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20)
 EXTENSION = (24, 32, 48)
 EXTENDED_GRID = (*GRID, *EXTENSION)
 TUNE_SEEDS = (701, 900)
 PLUMBING_SEEDS = (901, 999)
-RESERVED_REFUSED = (50_000, 50_999)
-TEST_SEEDS_FROM = 1_000_000
+TEST_SEEDS_FROM = seedrange.TEST_FROM
 FIRST_MAKER_AGENT = 5  # four trader seats (indices 0-3) are accounts 1-4; maker seat 4 is account 5
 TUNE_STEPS = 10_000
 SIX_HOURS = 6 * 3600.0
@@ -71,8 +71,10 @@ def check_seed_range(use: str, lo: int, hi: int) -> None:
         raise SeedRangeError(f"seed range {lo}..{hi} is empty")
     if hi >= TEST_SEEDS_FROM:
         raise SeedRangeError(f"seeds {lo}..{hi} reach the test seeds (>= {TEST_SEEDS_FROM})")
-    if lo <= RESERVED_REFUSED[1] and hi >= RESERVED_REFUSED[0]:
-        raise SeedRangeError(f"seeds {lo}..{hi} overlap the reserved blocks 50,000-50,999")
+    if seedrange.range_overlaps_reserved(lo, hi):
+        raise SeedRangeError(
+            f"seeds {lo}..{hi} overlap the reserved blocks {list(seedrange.RESERVED)}"
+        )
     allowed = _USES[use]
     if lo < allowed[0] or hi > allowed[1]:
         raise SeedRangeError(f"{use} accepts seeds {allowed[0]}-{allowed[1]} only, got {lo}..{hi}")
