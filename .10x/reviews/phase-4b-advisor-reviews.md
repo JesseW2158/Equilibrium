@@ -114,3 +114,24 @@ Non-blocking items applied:
 ## Review 6: thresholds second confirmation (2026-12-01)
 
 **Advisor model:** Opus 5.5. **Verdict:** APPROVE. Every review 5 item is resolved. The hashes of B10 and B12 match 4a's TC(10) and TC(12), and the config differences were checked against the JSON files. Three wording notes were applied before the commit: the status-line parenthesis, the check that B12 equals TC_12, and pinning the configs to 2f36d34.
+
+## Review 7: gate analysis (2026-12-02)
+**Advisor model:** Opus 5.5. **Verdict:** CHANGES REQUIRED: 2 blocking (a missing seed must void, B10-off's hash check) and 13 non-blocking items, all applied (4ccbfd4).
+
+## Review 8: gate analysis fixes (2026-12-02)
+**Advisor model:** Opus 5.5. **Verdict:** CHANGES REQUIRED: 3 blocking crash paths that refused instead of voiding, and 2 hardening items, all applied (183fd6f).
+
+## Review 9: attempt 1, too-good trigger (2026-12-02)
+**Advisor model:** Opus 5.5. **Verdict:** CLEARED. There is no path from V or from current arrivals into the dealer (code inspection), and ACCT, LOOK and inventory_fund are consistent. The mechanism is the noise-set touch plus the public OFI shift.
+- Required before the exit documents:
+  - (1) a post-hoc money decomposition by account;
+  - (4) record the false premise behind the predictions.
+- Recommended:
+  - (2) a public-data replay of the shift;
+  - (3) extend the core include guard to `dealer/`;
+  - the B10-off A-NULL mean.
+- Wording:
+  - the decomposition's c_t is partly set by D;
+  - A-BIAS went the opposite way to carry-forward (iv);
+  - INV-BASE reads cleanly.
+- The Welch E row is a chance exclusion. A-NULL fails as found. 51,200-51,399 is released.

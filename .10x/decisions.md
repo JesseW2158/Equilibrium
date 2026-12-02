@@ -716,3 +716,44 @@ These were written after the thresholds file (0c1ab93) and before REPRO and any 
 ### 2026-12-02 — Advisor review 8 (gate fixes) applied
 - Review 8 (Opus 5.5) of 4ccbfd4 found B2 resolved. It found three more crash paths that refused instead of voiding: a halted dealer seat, a failed measure call, and an arm with no readable seed. It also asked for two hardening items: settings must equal REAL on a real block, and a malformed run_meta counts as damage. All five are fixed in python/ only, with tests that failed first; pytest 736 passed.
 - The attempt build is gcc-release at the commit below. The core, apps and io are unchanged since da77e26, so REPRO covers it.
+
+### 2026-12-02 — Phase 4b attempt 1 (51,000-51,199): result
+- Build and analysis at 183fd6f. The REAL settings were used, and the run was made once. The first `run` call failed on a relative path before any seed ran; nothing was written. The report is `.10x/sanity/phase-4b-attempt1-report.md`.
+- **Verdict: GATE FAIL, on A-NULL. Not void.**
+  - Every integrity item passes in every arm. LOOK is not flagged (look_flags is empty).
+  - **INV-SKEW: PASS.** D minus D0 = -198,208 shares^2; the one-sided upper bound is -173,890.
+  - **INV-BASE: PASS, and it reads cleanly as consistent with Ho-Stoll.** D minus B10 = -271,428; the bound is -215,600. Neither confound applies: D's volume share (0.868) is above B10's (0.783), and D's limit_binding_share is 0.
+  - **A-NULL: FAIL.** The D-off estimate is 2.240 ticks, with a one-sided upper bound of 2.273, against the 0.25 bound. Supporting figures:
+    - floor_binding_share: 0.467 in D-off and 0.303 in D; f_high = 2;
+    - achieved half-width 0.032 (0.021 expected; below 0.125, so adequately powered);
+    - raw sign positive in 100% of seeds;
+    - D's own raw statistic is 3.478, a ratio of 0.644.
+- **Too-good trigger (a) fired.** D minus B10 = +71,340 in E [67,137, 75,549] and +78,212 in pnl_fund. Trigger (b) did not fire: the adverse part is -1.89 per share.
+  - Advisor review 9: **CLEARED.** By code inspection there is no path from V or from the current step's arrivals into the dealer. ACCT ties out, and inventory_fund is about 0.
+  - The mechanism is the touch, which is set by thin noise limit orders (small_rival_share 0.74), plus the public order-flow shift (beta 6.51). D0 earns 113k in E at the same volume share, so the skew costs about 10.8k in E for the INV-SKEW reduction.
+- **The Welch E row** (B10 against TC(10) in 4a: +4,464 [73, 8,855]) is read as a single chance exclusion, one of two 95% tests. The configs are SHA-identical and REPRO passed. The pnl_fund row is -88 [-38k, 38k].
+- **No attempt 2.** 51,200-51,399 is released to later phases.
+
+### 2026-12-02 — Post-hoc: why the predictions missed (written after the result)
+- The predictions rested on a false premise: "D behaves like a 16-wide seat at the touch with the fixed makers".
+- In fact the touch is usually set by thin noise limit orders (small_rival_share 0.74; the mean spread in 4a's T was about 11 ticks). So "join" puts D about 5.5 ticks from the mid, inside B10's 10.
+- That explains both the higher volume share and the sign of D minus B10.
+- The A-NULL size (2.24, against 0.1-1 predicted) is discussed under the B10-off check below.
+
+### 2026-12-02 — Post-hoc analyses, expectations written before computing (advisor review 9, items 1-3)
+These are labelled post hoc and reported only. Nothing frozen in 4b changes. They are input to the 4c header review.
+- **(A) Where the +71k comes from.** Re-read of the reserved outputs only, with no rerun.
+  - Paired D minus B10 difference in E, for every account, with 95% CIs, and the zero sum shown.
+  - Expected:
+    - the noise trader loses more in D than in B10, and is the main source;
+    - the three 16-wide makers each earn less in D;
+    - the informed seats' E changes little;
+    - the focal seat's gain is mostly a per-share effect (E per share higher in D), and less a volume effect.
+  - Also: the focal seat's E per share and shares per seed in D and B10, the volume and per-share split, and D's V-based markout per share by counterparty type. Expected: D is least adversely selected against noise and most against informed.
+- **(B) Replay of the shift from public data:**
+  - inputs: OFI over t-10..t-1 from trades.csv, sigma from the pre_arrival_ref EWMA (frozen prior and half-life), q at the end of t-1;
+  - the replayed per-seed kappa and |shift| quantiles and sigma_mean must equal the dealers export within 1e-9 relative;
+  - pass/fail, on plumbing seeds 1,900-1,999 and on the reserved D outputs (re-read only).
+  - Expected: PASS.
+- **(C) The B10-off A-NULL mean,** from the existing measurement outputs on 1,000-1,199 (only its sd was read before).
+  - Expected: positive, about 1-2 ticks, below D-off's 2.24. That would mean most of the mechanical `a` is the field's persistent impact, and part is the dealer's own feedback.
