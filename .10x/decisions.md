@@ -757,3 +757,52 @@ These are labelled post hoc and reported only. Nothing frozen in 4b changes. The
   - Expected: PASS.
 - **(C) The B10-off A-NULL mean,** from the existing measurement outputs on 1,000-1,199 (only its sd was read before).
   - Expected: positive, about 1-2 ticks, below D-off's 2.24. That would mean most of the mechanical `a` is the field's persistent impact, and part is the dealer's own feedback.
+
+### 2026-12-02 — Post-hoc results (phase4b_posthoc.py; reported only, nothing gated)
+Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measurement); new runs on plumbing 1,900-1,909. 95% bootstrap CIs, seed 20261113.
+
+**(A) Where the +71k comes from.** Most of my expectations were wrong.
+- Paired D minus B10 in E, by account:
+
+  | Account | D minus B10 in E | 95% CI |
+  |---|---|---|
+  | noise | +6.7k | [4.96k, 8.44k] |
+  | informed lag0 | -7.3k | [-9.2k, -5.4k] |
+  | informed lag5 | -32.3k | [-34.5k, -30.2k] |
+  | informed lag20 | -46.2k | [-48.1k, -44.4k] |
+  | institutional | -1.1k | [-1.6k, -0.7k] |
+  | focal | +71.3k | [67.1k, 75.5k] |
+  | 16-wide makers, each | +2.6k to +3.2k | |
+
+  The sum over accounts is 6e-11.
+- The prediction (noise as the source, informed little changed, makers worse) was wrong on all three:
+  - the gain comes from the lagged informed seats, lag20 and lag5;
+  - noise loses less in D;
+  - the other makers gain.
+- **The focal seat:**
+  - shares per seed: 40,838 in D against 19,911 in B10;
+  - E per share: 2.50 in D against 1.55 in B10;
+  - split of the gain: volume part +32.4k [28.6k, 36.4k], per-share part +38.9k [30.8k, 46.9k]. Per-share is the larger, as expected, but the CIs overlap.
+- **D's V-based m0 per share, by counterparty:**
+
+  | Counterparty | D's m0 per share | B10's m0 per share |
+  |---|---|---|
+  | noise | +6.14 | +10.09 |
+  | lag0 | -9.70 | -17.99 |
+  | lag5 | -5.48 | -14.13 |
+  | lag20 | +7.97 | +12.32 |
+  | institutional | +6.33 | +10.81 |
+
+  - D's spread part is about 4.6 per share, against B10's 10.0.
+  - As expected, D is most adversely selected by informed flow (lag0 and lag5).
+  - D trades about 3x more with lag20, whose information is stale, and earns +8 per share on it.
+  - Reading: lag20 trades on a V from 20 steps ago, which the order flow of lag0 and lag5 has already moved through. The OFI shift leans D's quote with that flow, so D takes the other side of stale informed orders at a profit. This is consistent with the public-information mechanism, not a leak.
+
+**(B) Replay of the shift from public data: PASS.**
+- 200 of 200 reserved D seeds; max relative error 8.5e-15.
+- 10 of 10 plumbing seeds (1,900-1,909); max 3.7e-15.
+- Tolerance 1e-9; steps_acted matched exactly. Kappa, the |shift| quantiles and sigma_mean are reproduced from the logs: OFI from trades.csv, sigma from pre_arrival_ref, q from agents.csv.
+
+**(C) B10-off A-NULL mean: +1.434 [1.415, 1.453] ticks** (sd 0.141, range 1.11-1.81). As expected: positive, in 1-2, and below D-off's 2.240.
+- So about 64% of D-off's mechanical `a` is already in a dealer-free field.
+- The remaining 0.81 ticks are attributable to the dealer's own presence or feedback.
