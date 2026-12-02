@@ -17,6 +17,7 @@ import pytest
 from test_phase3_sanity import build_seed, write_item
 from test_phase4a_sanity import summary_rows, write_summary
 
+from equilibrium_analysis import phase2_long_horizon as lh
 from equilibrium_analysis import phase4a_metrics as pm
 from equilibrium_analysis import phase4a_roles as pr
 from equilibrium_analysis import phase4b_gate as g
@@ -154,6 +155,7 @@ def build_world(
     leak=(),
     off_values=None,
     d_values=None,
+    measure_steps=None,
     extra_manifest=None,
 ):
     entries = {}
@@ -184,6 +186,8 @@ def build_world(
                 elif arm == "D":
                     val = (d_values or {}).get(seed, val)
                 line = measure_line(seed, f"hash-{arm}", val)
+                if measure_steps and (arm, seed) in measure_steps:
+                    line["steps"] = measure_steps[(arm, seed)]
                 lines.append(json.dumps(line))
             # the tie: run_meta carries the same number unless a test breaks it
             mpath = d / "measure.jsonl"
@@ -947,7 +951,10 @@ def test_measure_output_must_match_hash_and_seeds(tmp_path):
     mpath.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
     with pytest.raises(InputError, match="hash"):
         g.run_gate(g.load_manifest(manifest), SET)
-    mpath.write_text("\n".join(json.dumps(x) for x in lines[:-1]) + "\n", encoding="utf-8")
+    lines[1]["config_hash"] = "hash-D"
+    extra = {**lines[0], "seed": 51_999}
+    body = chr(10).join(json.dumps(x) for x in [*lines, extra]) + chr(10)
+    mpath.write_text(body, encoding="utf-8")
     with pytest.raises(InputError, match="seeds"):
         g.run_gate(g.load_manifest(manifest), SET)
 
@@ -1263,7 +1270,7 @@ def test_plumbing_counts_b12_failures_by_distinct_seed(tmp_path):
 
 
 def test_plumbing_summary_arm_reads_no_focal_numbers(tmp_path):
-    scan = g.lh._scan(g.load_manifest(plumb_world(tmp_path)).entries["B12"].dir)
+    scan = lh._scan(g.load_manifest(plumb_world(tmp_path)).entries["B12"].dir)
     arm = g.reduce_summary_arm("B12", scan, PLUMB, focal=False)
     assert arm.pnl.size == 0 and arm.edge.size == 0 and arm.volume.size == 0
 
@@ -1711,3 +1718,147 @@ def test_plumbing_command_keeps_the_measure_output_in_memory(tmp_path):
     assert set(sink) == {"D", "D0", "D-off"}
     assert sorted(sink["D"]) == list(PLUMB_SEEDS)
     assert not list((tmp_path / "out").rglob("measure.jsonl"))
+
+
+# --------------------------------------------------------------------------------------
+# Advisor review 8
+# --------------------------------------------------------------------------------------
+
+
+def halt_d_seed(arm, seed, data, tr, rows, parents):
+    """A halted dealer seat: the run stopped at step 35 (ledger_overflow), output complete."""
+    if arm == "D" and seed == GATE_SEEDS[0]:
+        h = 35
+        data.market = {k: v[:h] for k, v in data.market.items()}
+        for name in ("inventory", "cash", "pnl_mid", "pnl_fund", "volume", "fills"):
+            setattr(data, name, getattr(data, name)[:h])
+        data.meta["steps_completed"] = h
+        data.meta["status"] = "ledger_overflow"
+        for r in rows:
+            r["steps"] = h
+            r["status"] = "ledger_overflow"
+
+
+def test_a_halted_dealer_seat_fails_mk4_and_voids(tmp_path):
+    manifest = build_world(tmp_path, tweak=halt_d_seed, measure_steps={("D", GATE_SEEDS[0]): 35})
+    rep = g.run_gate(g.load_manifest(manifest), SET)
+    assert rep.verdict == "VOID" and "MK4" in rep.void_reasons
+    assert get(rep, "MK4", "D").status == "fail"
+
+
+def test_measure_lines_steps_are_compared_with_each_seeds_steps_completed(tmp_path):
+    manifest = build_world(tmp_path)
+    arm = g.load_manifest(manifest).entries["D"]
+    want = {s: T for s in GATE_SEEDS}
+    g.read_measure_lines(arm.measure, "D", GATE_SEEDS, SET, steps_by_seed=want)
+    with pytest.raises(InputError, match="steps"):
+        g.read_measure_lines(
+            arm.measure, "D", GATE_SEEDS, SET, steps_by_seed={**want, GATE_SEEDS[0]: 35}
+        )
+
+
+def test_a_measure_failure_is_recorded_and_the_manifest_is_written(tmp_path):
+    inner = Fake()
+
+    def flaky(cmd):
+        if "--out" not in cmd and cmd[cmd.index("--seed") + 1] == str(GATE_SEEDS[3]):
+            return 4, "", "no run_meta"
+        return inner(cmd)
+
+    kw = {**run_args(tmp_path, "gate", list(GATE_SEEDS)), "settings": SET}
+    manifest = g.run_arms(**kw, decisions=decisions_file(tmp_path), launcher=flaky)
+    doc = json.loads(Path(manifest).read_text())
+    assert any("no run_meta" in x for x in doc["failures"]["D"])
+    lines = Path(doc["arms"]["D"]["measure"]).read_text().splitlines()
+    assert len(lines) == N - 1
+
+
+def test_a_missing_measure_line_fails_dl_anull_tie_and_voids(tmp_path):
+    manifest = build_world(tmp_path)
+    mpath = Path(json.loads(manifest.read_text())["arms"]["D0"]["measure"])
+    lines = mpath.read_text().splitlines()
+    mpath.write_text(chr(10).join(lines[1:]) + chr(10), encoding="utf-8")
+    rep = g.run_gate(g.load_manifest(manifest), SET)
+    assert rep.verdict == "VOID" and "DL-ANULL-TIE" in rep.void_reasons
+    assert get(rep, "DL-ANULL-TIE", "D0").status == "fail"
+
+
+def test_an_arm_with_no_readable_seed_voids(tmp_path):
+    import shutil
+
+    manifest = build_world(tmp_path)
+    arms = json.loads(manifest.read_text())["arms"]
+    for sub in Path(arms["D0"]["dir"]).glob("seed_*"):
+        shutil.rmtree(sub)
+    for sub in Path(arms["B12"]["dir"]).glob("seed_*"):
+        shutil.rmtree(sub)
+    rep = g.run_gate(g.load_manifest(manifest), SET)
+    assert rep.verdict == "VOID" and "MK4" in rep.void_reasons
+    assert get(rep, "MK4", "D0").status == "fail" and get(rep, "MK4", "B12").status == "fail"
+    assert get(rep, "MK4", "D").status == "pass"
+
+
+def test_an_empty_arm_still_has_its_config_bytes_checked(tmp_path):
+    import shutil
+
+    manifest = build_world(tmp_path)
+    arms = json.loads(manifest.read_text())["arms"]
+    for sub in Path(arms["D0"]["dir"]).glob("seed_*"):
+        shutil.rmtree(sub)
+    cfg = committed("D0")
+    cfg["noise"]["arrival_rate"] = 3.0
+    path = tmp_path / "D0-edited.json"
+    path.write_text(json.dumps(cfg), encoding="utf-8")
+    edit(manifest, lambda d: d["arms"]["D0"].update(config=str(path)))
+    real_sha = dataclasses.replace(SET, config_sha256=g.CONFIG_SHA256)
+    with pytest.raises(InputError, match="D0.*bytes"):
+        g.run_gate(g.load_manifest(manifest), real_sha)
+
+
+def test_other_modes_still_refuse_an_empty_arm(tmp_path):
+    root = tmp_path / "w"
+    root.mkdir()
+    manifest = build_world(root, seeds=REP_SEEDS, arms=("D",))
+    import shutil
+
+    for sub in Path(json.loads(manifest.read_text())["arms"]["D"]["dir"]).glob("seed_*"):
+        shutil.rmtree(sub)
+    with pytest.raises(InputError):
+        g.run_replicate(g.load_manifest(manifest), [FLAG_D], SET, trigger_hashes=REP_HASHES)
+
+
+def test_settings_must_equal_real_when_no_seed_override_is_given(tmp_path):
+    manifest = build_world(tmp_path)
+    bad = dataclasses.replace(g.REAL, n_resamples=5)
+    with pytest.raises(InputError, match="real"):
+        g.run_gate(g.load_manifest(manifest), bad)
+    with pytest.raises(InputError, match="real"):
+        g.run_replicate(g.load_manifest(manifest), [FLAG_D], bad, trigger_hashes=REP_HASHES)
+
+
+def test_run_arms_refuses_seed_overrides_with_the_real_launcher(tmp_path):
+    kw = {**run_args(tmp_path, "gate", list(GATE_SEEDS)), "settings": SET}
+    with pytest.raises(InputError, match="override"):
+        g.run_arms(**kw, decisions=decisions_file(tmp_path))
+    kw = {**run_args(tmp_path / "r", "replicate", list(REP_SEEDS)), "settings": SET}
+    with pytest.raises(InputError, match="override"):
+        g.run_arms(**kw)
+
+
+@pytest.mark.parametrize("damage", ["no_config", "no_seed", "null_config", "string_seed"])
+def test_a_run_meta_without_config_or_seed_is_damage_not_a_keyerror(tmp_path, damage):
+    manifest = build_world(tmp_path)
+    path = Path(json.loads(manifest.read_text())["arms"]["B10"]["dir"])
+    path = path / f"seed_{GATE_SEEDS[2]}" / "run_meta.json"
+    meta = json.loads(path.read_text())
+    if damage == "no_config":
+        del meta["config"]
+    elif damage == "no_seed":
+        del meta["seed"]
+    elif damage == "null_config":
+        meta["config"] = None
+    else:
+        meta["seed"] = "x"
+    path.write_text(json.dumps(meta), encoding="utf-8")
+    rep = g.run_gate(g.load_manifest(manifest), SET)
+    assert rep.verdict == "VOID" and get(rep, "MK4", "B10").status == "fail"

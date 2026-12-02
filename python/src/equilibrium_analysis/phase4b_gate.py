@@ -43,7 +43,6 @@ from typing import Any
 
 import numpy as np
 
-from equilibrium_analysis import phase2_long_horizon as lh
 from equilibrium_analysis import phase2_sanity as ps
 from equilibrium_analysis import phase3_sanity as p3
 from equilibrium_analysis import phase4a_metrics as pm
@@ -335,10 +334,10 @@ def expected_block(mode: str, attempt: str, settings: Settings) -> list[int]:
 def check_real_settings(mode: str, settings: Settings) -> None:
     """A run on the real block needs the real hashes and the real step count."""
     override = settings.gate_seeds if mode == "gate" else settings.replicate_seeds
-    if override is None and (not settings.check_hashes or settings.steps != STEPS):
+    if override is None and settings != REAL:
         raise InputError(
-            f"{mode} on the real block needs check_hashes and steps = {STEPS}; these settings "
-            "are not the real ones"
+            f"{mode} on the real block needs the real settings (hashes, steps = {STEPS}, "
+            "windows, bootstrap size); these are not the real ones"
         )
 
 
@@ -689,7 +688,7 @@ def input_problems(label: str, scan: Scan, entry: ArmEntry, settings: Settings) 
     metas = [m for _, _, m in scan]
     want_hash = settings.expected_hashes[label]
     hashes = sorted({str(m.get("config_hash")) for m in metas})
-    if len(hashes) != 1 or (settings.check_hashes and hashes != [want_hash]):
+    if metas and (len(hashes) != 1 or (settings.check_hashes and hashes != [want_hash])):
         problems.append(f"{label}: config_hash {hashes} != the expected hash {want_hash!r}")
     if any(m.get("steps_requested") != settings.steps for m in metas):
         problems.append(f"{label}: steps_requested is not {settings.steps} in every seed")
@@ -867,11 +866,13 @@ def reduce_full_arm(
     ``gate`` (plumbing passes False and never reaches ``focal_seed``). A seed whose output cannot
     be read is recorded in ``unreadable`` (an MK4 failure), never skipped silently."""
     p3s = settings.p3()
+    out = FullArm(label, [], [], [], [], [], {}, {}, {}, [], [])
+    if not scan:
+        return out
     try:
         all_rows = sn.read_summary(scan[0][1].parent)
     except UNREADABLE:
         all_rows = {}
-    out = FullArm(label, [], [], [], [], [], {}, {}, {}, [], [])
     for seed, directory, meta in scan:
         try:
             data, trades, parents = _load_seed(directory, meta)
@@ -915,7 +916,7 @@ def reduce_summary_arm(
     """A summary-log arm: MK4, CONS-T, ACCT's runner parts, and (``focal``) the focal row's
     numbers. Plumbing passes ``focal=False`` and reads nothing else."""
     try:
-        rows = sn.read_summary(scan[0][1].parent)
+        rows = sn.read_summary(scan[0][1].parent) if scan else {}
     except UNREADABLE:
         rows = {}
     by_seed: dict[str, dict[int, list[str]]] = {"MK4": {}, "ACCT": {}, "CONS-T": {}}
@@ -971,9 +972,16 @@ def reduce_summary_arm(
 
 
 def read_measure_lines(
-    path: Path | None, label: str, seeds: Sequence[int], settings: Settings
+    path: Path | None,
+    label: str,
+    seeds: Sequence[int],
+    settings: Settings,
+    steps_by_seed: Mapping[int, int] | None = None,
 ) -> dict[int, dict[str, Any]]:
-    """The ``dealer_tools measure`` lines of one arm, checked against the arm."""
+    """The ``dealer_tools measure`` lines of one arm, checked against the arm. A line's ``steps``
+    must equal that seed's ``steps_completed`` (a halted seat recorded fewer than T). A seed with
+    no line is absent from the result (DL-ANULL-TIE fails it); a line for a seed the arm does not
+    have is refused."""
     if path is None:
         raise InputError(f"{label}: the manifest has no measure output")
     try:
@@ -981,7 +989,7 @@ def read_measure_lines(
     except (OSError, ValueError) as exc:
         raise InputError(f"{label}: cannot read the measure output {path}: {exc}") from None
     got = sorted(int(x["seed"]) for x in lines)
-    if got != sorted(seeds):
+    if len(set(got)) != len(got) or not set(got) <= set(seeds):
         raise InputError(f"{label}: the measure output's seeds differ from the arm's seeds")
     seen = {str(x.get("config_hash")) for x in lines}
     want = {
@@ -989,11 +997,11 @@ def read_measure_lines(
         "w": MEASURE_W,
         "burn_in_from": MEASURE_BURN_IN,
         "volume_memory": MEASURE_VOLUME_MEMORY,
-        "steps": settings.steps,
         "config_hash": settings.expected_hashes[label] if settings.check_hashes else seen.pop(),
     }
     for x in lines:
-        for key, value in want.items():
+        steps_want = (steps_by_seed or {}).get(int(x["seed"]), settings.steps)
+        for key, value in {**want, "steps": steps_want}.items():
             if x.get(key) != value:
                 if key == "config_hash":
                     raise InputError(
@@ -1132,6 +1140,9 @@ def dealer_items(
         tie: dict[int, list[str]] = {}
         for seed, meta in zip(arm.seeds, arm.metas, strict=True):
             d = dealer_diag(meta)
+            if seed not in measure:
+                tie[seed] = [f"seed {seed}: no dealer_tools measure line"]
+                continue
             x = _a_ratio(measure[seed]["a_dealer_timing"])
             y = None if d is None else d.get("raw_markout_mean_after_burnin")
             tie[seed] = [] if tie_ok(x, y) else [f"seed {seed}: tool {x!r} != run_meta {y!r}"]
@@ -1592,6 +1603,9 @@ def scan_tolerant(directory: Path, want: Sequence[int]) -> tuple[Scan, dict[int,
         except UNREADABLE as exc:
             damaged[seed] = f"unreadable run_meta ({type(exc).__name__})"
             continue
+        if not isinstance(meta.get("config"), dict) or not isinstance(meta.get("seed"), int):
+            damaged[seed] = "run_meta has no usable seed or config"
+            continue
         if meta["seed"] != seed:
             raise InputError(f"{d}: run_meta.json says seed {meta['seed']}")
         scan.append((seed, d, meta))
@@ -1618,17 +1632,20 @@ def load_scans(
         entry = m.entries.get(label)
         if entry is None or entry.dir is None:
             raise InputError(f"the manifest has no directory for arm {label}")
-        if mode == "plumbing":
-            scan, dmg = lh._scan(entry.dir), {}
-        else:
-            scan, dmg = scan_tolerant(entry.dir, want)
+        scan, dmg = scan_tolerant(entry.dir, want)
+        if mode == "plumbing" and (dmg or not scan):
+            raise InputError(f"{label}: no readable seed output or damaged seeds {sorted(dmg)[:5]}")
         if not scan:
-            raise InputError(f"{label}: no readable seed output at all")
-        seeds = [s for s, _, _ in scan]
+            if mode != "gate":
+                raise InputError(f"{label}: no readable seed output at all")
+            # every seed of the block is damaged: the arm's config bytes are still checked
+            cfg = _read_cfg(entry.config, label, settings)
+        else:
+            cfg = scan[0][2]["config"]
+        seeds = [s for s, _, _ in scan] or list(want)
         try:
             check_config_use(
-                scan[0][2].get("config", {}), mode, seeds, settings, attempt, void_fix,
-                allow_missing=mode == "gate",
+                cfg, mode, seeds, settings, attempt, void_fix, allow_missing=mode == "gate"
             )  # fmt: skip
         except SeedRangeError as exc:
             raise SeedRangeError(f"{label}: {exc}") from None
@@ -1734,15 +1751,29 @@ def run_gate(
     else:
         check_same_seeds(arms, b12)
         measure = {
-            lb: read_measure_lines(m.entries[lb].measure, lb, arms[lb].seeds, settings)
+            lb: read_measure_lines(
+                m.entries[lb].measure,
+                lb,
+                arms[lb].seeds,
+                settings,
+                steps_by_seed={
+                    sd: int(mt.get("steps_completed", settings.steps))
+                    for sd, mt in zip(arms[lb].seeds, arms[lb].metas, strict=True)
+                },
+            )  # fmt: skip
             for lb in DEALER_ARMS
         }
+        no_line = {lb: [sd for sd in arms[lb].seeds if sd not in measure[lb]] for lb in DEALER_ARMS}
         for lb in DEALER_ARMS:
             items += dealer_items(arms[lb], measure[lb], counts_only=False)
             items.append(cross_item(arms[lb], items))
         incomplete = {lb: a.incomplete for lb, a in arms.items() if a.incomplete}
-        if incomplete:
-            items += _placeholders(f"seeds did not complete {settings.steps} steps: {incomplete}")
+        no_line = {lb: v for lb, v in no_line.items() if v}
+        if incomplete or no_line:
+            items += _placeholders(
+                f"seeds did not complete {settings.steps} steps: {incomplete}; "
+                f"seeds without a measure line: {no_line}"
+            )
         else:
             items += look_items(arms, settings)
             a_values = [_a_ratio(measure["D-off"][x]["a"]) for x in arms["D-off"].seeds]
@@ -2087,6 +2118,13 @@ def run_arms(
     the measure output in memory (plumbing) instead of writing it."""
     seeds = sorted(seeds)
     check_seed_guard(mode, seeds, settings, attempt, void_fix)
+    if launcher is meas.default_launcher and (
+        settings.gate_seeds is not None or settings.replicate_seeds is not None
+    ):
+        raise InputError(
+            "a gate_seeds or replicate_seeds override is for unit tests with a fake launcher; "
+            "it is refused with the real launcher"
+        )
     if mode in ("gate", "replicate"):
         check_real_settings(mode, settings)
         if steps != settings.steps:
@@ -2160,7 +2198,14 @@ def run_arms(
         for arm in run_arm_list:
             entries[arm] = {"dir": str((out / arm).resolve()), "config": str(paths[arm].resolve())}
             if arm in measured:
-                results = sorted((sd, f.result()) for sd, f in measured[arm])
+                results = []
+                for sd, fut in sorted(measured[arm], key=lambda t: t[0]):
+                    try:
+                        results.append((sd, fut.result()))
+                    except GateError as exc:
+                        if mode != "gate":
+                            raise
+                        failures.setdefault(arm, []).append(f"measure seed {sd}: {exc}")
                 if measure_sink is not None:
                     measure_sink[arm] = {sd: json.loads(r) for sd, r in results}
                     continue

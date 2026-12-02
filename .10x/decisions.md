@@ -712,3 +712,7 @@ These were written after the thresholds file (0c1ab93) and before REPRO and any 
   - (a) **A-BIAS:** the dealer's final EWMA of `a` is not exported. Exporting it would change the `dealers` simulation output after REPRO. The row reports the raw mean after burn-in, weighted by `burnin_shares`, against the V-based adverse part. It is a reported row only.
   - (b) **Replicate mode** skips the cross-arm config checks, because only the flagged arms are run. Each arm's hash is still checked against the table, against the trigger report's hash, and its config against the committed bytes.
 - **A void caused by missing seeds** reports the integrity items for the seeds present. The paired rows cannot be computed and are not reported.
+
+### 2026-12-02 — Advisor review 8 (gate fixes) applied
+- Review 8 (Opus 5.5) of 4ccbfd4 found B2 resolved. It found three more crash paths that refused instead of voiding: a halted dealer seat, a failed measure call, and an arm with no readable seed. It also asked for two hardening items: settings must equal REAL on a real block, and a malformed run_meta counts as damage. All five are fixed in python/ only, with tests that failed first; pytest 736 passed.
+- The attempt build is gcc-release at the commit below. The core, apps and io are unchanged since da77e26, so REPRO covers it.
