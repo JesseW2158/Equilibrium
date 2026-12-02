@@ -30,8 +30,10 @@ REP_SEEDS = tuple(range(1_300, 1_300 + N))
 PLUMB_SEEDS = tuple(range(1_900, 1_904))
 TEST_HASHES = {a: f"hash-{a}" for a in ("D", "D0", "D-off", "B10", "B12", "B10-off")}
 TEST_HASHES["TC_10"] = "hash-B10"
+TEST_HASHES["TC_12"] = "hash-B12"
 SET = g.Settings(
     expected_hashes=TEST_HASHES,
+    config_sha256={},
     steps=T,
     window_a=(11, 20),
     window_b=(31, 40),
@@ -538,6 +540,10 @@ def test_a_null_item_in_the_gate(base):
     assert item.status == "pass" and item.config == "D-off" and item.high <= 0.25
     extra = get(report, "A-NULL-EXTRA")
     assert "ratio" in extra.note and "sign" in extra.note
+    # D's statistic is over D's own non-null seeds; the ratio is A-NULL's estimate over it
+    k = np.arange(N)
+    d_stat = float(np.mean(0.05 + 0.01 * (k % 3)))
+    assert extra.estimate == pytest.approx(item.estimate / d_stat)
 
 
 def test_a_null_fails_when_high(tmp_path):
@@ -709,6 +715,7 @@ def test_expected_hashes_are_hard_coded():
         "B12": "3f92fb21b94cd0a8",
         "B10-off": "80c2aafb885e0ccd",
         "TC_10": "244d9613af5306e2",
+        "TC_12": "3f92fb21b94cd0a8",
     }
     assert g.REAL.expected_hashes == g.EXPECTED_HASHES
 
@@ -730,6 +737,40 @@ def test_hash_table_must_have_b10_off_and_b10_equal_to_tc10(tmp_path):
     bad = {**TEST_HASHES, "TC_10": "other"}
     with pytest.raises(InputError, match="TC_10"):
         g.run_gate(g.load_manifest(manifest), dataclasses.replace(SET, expected_hashes=bad))
+    bad = {**TEST_HASHES, "TC_12": "other"}
+    with pytest.raises(InputError, match="TC_12"):
+        g.run_gate(g.load_manifest(manifest), dataclasses.replace(SET, expected_hashes=bad))
+
+
+def test_config_file_bytes_are_pinned():
+    import hashlib
+
+    for label in (*ARMS, "B10-off"):
+        raw = (CONFIGS / f"{label}.json").read_bytes()
+        assert hashlib.sha256(raw).hexdigest() == g.CONFIG_SHA256[label], label
+    phase4a = CONFIGS.parent / "phase4a"
+    for label in ("TC_10", "TC_12"):
+        raw = (phase4a / f"{label}.json").read_bytes()
+        assert hashlib.sha256(raw).hexdigest() == g.CONFIG_SHA256[label], label
+    assert g.CONFIG_SHA256["B10"] == g.CONFIG_SHA256["TC_10"]
+    assert g.CONFIG_SHA256["B12"] == g.CONFIG_SHA256["TC_12"]
+    assert g.REAL.config_sha256 == g.CONFIG_SHA256
+
+
+def test_b10_off_config_bytes_are_checked(tmp_path):
+    (tmp_path / "bad").mkdir()
+    (tmp_path / "ok").mkdir()
+    manifest = build_world(tmp_path / "bad")
+    cfg = committed("B10-off")
+    cfg["noise"]["arrival_rate"] = 3.0
+    path = tmp_path / "B10-off-edited.json"
+    path.write_text(json.dumps(cfg), encoding="utf-8")
+    edit(manifest, lambda d: d["arms"]["B10-off"].update(config=str(path)))
+    real_sha = dataclasses.replace(SET, config_sha256=g.CONFIG_SHA256)
+    with pytest.raises(InputError, match="B10-off.*bytes"):
+        g.run_gate(g.load_manifest(manifest), real_sha)
+    good = build_world(tmp_path / "ok")
+    g.run_gate(g.load_manifest(good), real_sha)
 
 
 def test_run_meta_config_must_equal_the_committed_file(tmp_path):
@@ -802,14 +843,69 @@ def test_b12_must_be_width_12(tmp_path):
     )
 
 
-def test_every_arm_has_the_same_seeds(tmp_path):
+def test_a_missing_seed_fails_mk4_and_voids_the_attempt(tmp_path):
     manifest = build_world(tmp_path)
     d0 = Path(json.loads(manifest.read_text())["arms"]["D0"]["dir"])
     import shutil
 
     shutil.rmtree(d0 / f"seed_{GATE_SEEDS[-1]}")
+    rep = g.run_gate(g.load_manifest(manifest), SET)
+    assert rep.verdict == "VOID" and rep.void and "MK4" in rep.void_reasons
+    item = get(rep, "MK4", "D0")
+    assert item.status == "fail" and str(GATE_SEEDS[-1]) in item.note
+    assert get(rep, "MK4", "D").status == "pass"
+
+
+def test_an_unreadable_file_fails_mk4_and_voids(tmp_path):
+    manifest = build_world(tmp_path)
+    arms = json.loads(manifest.read_text())["arms"]
+    (Path(arms["D"]["dir"]) / f"seed_{GATE_SEEDS[1]}" / "market.csv").write_text("junk\n")
+    (Path(arms["B12"]["dir"]) / f"seed_{GATE_SEEDS[2]}" / "run_meta.json").write_text("{")
+    rep = g.run_gate(g.load_manifest(manifest), SET)
+    assert rep.verdict == "VOID" and "MK4" in rep.void_reasons
+    assert get(rep, "MK4", "D").status == "fail" and str(GATE_SEEDS[1]) in get(rep, "MK4", "D").note
+    assert get(rep, "MK4", "B12").status == "fail"
+    assert json.loads(g.report_json(rep))["void"] is True
+
+
+def test_hash_checks_come_before_the_missing_seed_rule(tmp_path):
+    def tweak(arm, seed, data, tr, rows, parents):
+        if arm == "D":
+            data.meta["config_hash"] = "bad"
+
+    manifest = build_world(tmp_path, tweak=tweak)
+    d0 = Path(json.loads(manifest.read_text())["arms"]["D0"]["dir"])
+    import shutil
+
+    shutil.rmtree(d0 / f"seed_{GATE_SEEDS[0]}")
+    with pytest.raises(InputError, match="hash"):
+        g.run_gate(g.load_manifest(manifest), SET)
+
+
+def test_a_seed_directory_outside_the_block_is_refused(tmp_path):
+    manifest = build_world(tmp_path)
+    d = Path(json.loads(manifest.read_text())["arms"]["D"]["dir"])
+    (d / "seed_51500").mkdir()
     with pytest.raises(g.SeedRangeError):
         g.run_gate(g.load_manifest(manifest), SET)
+
+
+def test_same_seed_lists_are_asserted():
+    a = g.FullArm("D", [1, 2], [], [], [], [], {}, {}, {}, [], [])
+    b = dataclasses.replace(a, label="D0", seeds=[1, 3])
+    with pytest.raises(InputError, match="same seeds"):
+        g.check_same_seeds({"D": a, "D0": b}, None)
+    g.check_same_seeds({"D": a, "D0": dataclasses.replace(a, label="D0")}, None)
+
+
+def test_cross_item_needs_both_mk4_and_book():
+    arm = g.FullArm("D", [1], [], [], [], [], {}, {}, {}, [], [])
+    ok = g.sn.Item("MK4", "D", "s", "t", "pass")
+    book = g.sn.Item("BOOK", "D", "s", "t", "pass")
+    assert g.cross_item(arm, [ok, book]).status == "pass"
+    assert g.cross_item(arm, [ok]).status == "fail"
+    assert g.cross_item(arm, [book]).status == "fail"
+    assert g.cross_item(arm, []).status == "fail"
 
 
 def test_log_mode_per_arm(tmp_path):
@@ -929,6 +1025,49 @@ def test_decomposition_and_a_bias_rows(base):
     assert {"spread", "adverse", "total"} <= set(dec.detail)
     bias = get(report, "A-BIAS")
     assert "final EWMA" in bias.note and "not exported" in bias.note
+    assert "sign convention" in bias.note and "weighted by burnin_shares" in bias.note
+    m0 = get(report, "M0-VS-A")
+    assert "mean of per-seed ratios" in m0.note and "D-off" not in m0.note
+
+
+def test_a_bias_weights_the_raw_mean_by_burnin_shares(tmp_path):
+    raw = {s: (0.0 if k % 2 else 1.0) for k, s in enumerate(GATE_SEEDS)}
+    weights = {s: (1.0 if k % 2 else 3.0) for k, s in enumerate(GATE_SEEDS)}
+
+    def tweak(arm, seed, data, tr, rows, parents):
+        if arm == "D":
+            d = data.meta["dealers"][0]
+            d["raw_markout_mean_after_burnin"] = raw[seed]
+            d["burnin_shares"] = weights[seed]
+
+    manifest = build_world(tmp_path, tweak=tweak, d_values=raw)
+    rep = g.run_gate(g.load_manifest(manifest), SET)
+    pooled = sum(raw[s] * weights[s] for s in GATE_SEEDS) / sum(weights.values())
+    adverse = get(rep, "DECOMP").detail["adverse"]["estimate"]
+    assert get(rep, "A-BIAS").estimate == pytest.approx(pooled + adverse)
+
+
+def test_reading_notes_for_failing_inv_skew_and_a_null(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    old = dict(AMP)
+    try:
+        AMP["D"] = 40
+        manifest = build_world(tmp_path / "a")
+    finally:
+        AMP.clear()
+        AMP.update(old)
+    rep = g.run_gate(g.load_manifest(manifest), SET)
+    assert "bug hunt first" in get(rep, "INV-SKEW").note
+
+    def tweak(arm, seed, data, tr, rows, parents):
+        if arm == "D-off":
+            data.meta["dealers"][0]["raw_markout_mean_after_burnin"] = 0.6
+
+    manifest = build_world(tmp_path / "b", off_values={s: 0.6 for s in GATE_SEEDS}, tweak=tweak)
+    rep = g.run_gate(g.load_manifest(manifest), SET)
+    note = get(rep, "A-NULL").note
+    assert "floor_binding_share" in note and "f_high = 2" in note
 
 
 def test_welch_unavailable_without_a_path(base):
@@ -937,7 +1076,7 @@ def test_welch_unavailable_without_a_path(base):
     assert item.status in ("info", "unevaluable") and "unavailable" in item.note
 
 
-def write_tc10(root: Path, seeds, pnl, edge) -> Path:
+def write_tc10(root: Path, seeds, pnl, edge, hash_="hash-B10") -> Path:
     d = root / "tc10"
     d.mkdir()
     lines = [
@@ -947,6 +1086,10 @@ def write_tc10(root: Path, seeds, pnl, edge) -> Path:
     for k, s in enumerate(seeds):
         lines.append(f"{s},5,0,0,0,{pnl[k]},0,0,10,1,10000,running,{edge[k]},0")
     (d / "summary.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    for s in seeds:
+        (d / f"seed_{s}").mkdir()
+        meta = {"seed": s, "config_hash": hash_}
+        (d / f"seed_{s}" / "run_meta.json").write_text(json.dumps(meta), encoding="utf-8")
     return d
 
 
@@ -979,6 +1122,15 @@ def test_welch_row_and_unexplained_flag(base, tmp_path):
 def write_vals(d):
     rows = g.sn.read_summary(d)
     return np.array([rows[s][0]["final_pnl_fund"] for s in sorted(rows)])
+
+
+def test_welch_needs_the_tc10_config_hash(base, tmp_path):
+    manifest, _ = base
+    s = dataclasses.replace(SET, tc10_seeds=(50_300, 50_315))
+    d = write_tc10(tmp_path, range(50_300, 50_316), [1.0] * 16, [1.0] * 16, hash_="other")
+    rep = g.run_gate(g.load_manifest(manifest), s, tc10=d)
+    note = get(rep, "WELCH", unit="E").note
+    assert "unavailable" in note and "config_hash" in note
 
 
 def test_welch_unavailable_for_missing_or_wrong_seeds(base, tmp_path):
@@ -1078,7 +1230,7 @@ def boom(*_a, **_k):
     raise AssertionError("a forbidden function was reached")
 
 
-def test_plumbing_computes_integrity_counts_only(tmp_path, monkeypatch, capsys):
+def test_plumbing_computes_integrity_counts_only(tmp_path, monkeypatch):
     manifest = plumb_world(tmp_path)
     for name in g.PLUMBING_FORBIDDEN:
         assert hasattr(g, name), name
@@ -1087,13 +1239,33 @@ def test_plumbing_computes_integrity_counts_only(tmp_path, monkeypatch, capsys):
         monkeypatch.setattr(pm, name, boom)
     for name in ("maker_stats_agent", "check_mk2_agent"):
         monkeypatch.setattr(pr, name, boom)
-    rc = g.main(["plumbing-analyze", "--manifest", str(manifest)], settings=PLUMB)
-    out = capsys.readouterr().out
-    assert rc == 0
+    out = g.render_text(g.run_plumbing(g.load_manifest(manifest), PLUMB))
     for word in STAT_WORDS:
         assert word not in out, word
     assert "CONS" in out and "DL-POST" in out and "DL-ANULL-TIE" in out
     assert "seeds pass, 0 fail" in out
+
+
+def test_plumbing_analyze_is_not_a_command():
+    with pytest.raises(SystemExit):
+        g.main(["plumbing-analyze", "--manifest", "x"], settings=PLUMB)
+
+
+def test_plumbing_counts_b12_failures_by_distinct_seed(tmp_path):
+    def tweak(arm, seed, data, tr, rows, parents):
+        if arm == "B12" and seed == PLUMB_SEEDS[0]:
+            rows[1]["final_inventory"] += 1
+            rows[2]["final_cash"] += 1
+            rows[3]["final_inventory"] -= 1
+
+    rep = g.run_plumbing(g.load_manifest(plumb_world(tmp_path, tweak=tweak)), PLUMB)
+    assert get(rep, "CONS-T", "B12").note == "3 seeds pass, 1 fail"
+
+
+def test_plumbing_summary_arm_reads_no_focal_numbers(tmp_path):
+    scan = g.lh._scan(g.load_manifest(plumb_world(tmp_path)).entries["B12"].dir)
+    arm = g.reduce_summary_arm("B12", scan, PLUMB, focal=False)
+    assert arm.pnl.size == 0 and arm.edge.size == 0 and arm.volume.size == 0
 
 
 def test_plumbing_report_has_no_values(tmp_path):
@@ -1142,9 +1314,13 @@ def test_plumbing_checks_hashes(tmp_path):
 # --------------------------------------------------------------------------------------
 
 
-def trigger_file(tmp_path, flags, mode="gate"):
+REP_HASHES = {"D": ["hash-D"], "D0": ["hash-D0"]}
+
+
+def trigger_file(tmp_path, flags, mode="gate", hashes=None):
     path = tmp_path / "trigger.json"
-    path.write_text(json.dumps({"mode": mode, "look_flags": flags}), encoding="utf-8")
+    doc = {"mode": mode, "look_flags": flags, "config_hashes": hashes or REP_HASHES}
+    path.write_text(json.dumps(doc), encoding="utf-8")
     return path
 
 
@@ -1196,11 +1372,13 @@ def test_replicate_replicates_on_the_same_side_and_voids(tmp_path):
     root = tmp_path / "w"
     root.mkdir()
     manifest = build_world(root, seeds=REP_SEEDS, arms=("D",), leak=("D",))
-    rep = g.run_replicate(g.load_manifest(manifest), [FLAG_D], SET)
+    rep = g.run_replicate(g.load_manifest(manifest), [FLAG_D], SET, trigger_hashes=REP_HASHES)
     item = get(rep, "LOOK", "D")
     assert item.level == pytest.approx(0.95) and item.replicated is True
     assert rep.void is True and rep.verdict.startswith("VOID")
-    wrong = g.run_replicate(g.load_manifest(manifest), [FLAG_D | {"side": "below"}], SET)
+    wrong = g.run_replicate(
+        g.load_manifest(manifest), [FLAG_D | {"side": "below"}], SET, trigger_hashes=REP_HASHES
+    )
     assert wrong.void is False and get(wrong, "LOOK", "D").replicated is False
     assert "flagged, not replicated" in get(wrong, "LOOK", "D").note
 
@@ -1209,7 +1387,9 @@ def test_replicate_not_replicated_when_ci_contains_zero(tmp_path):
     root = tmp_path / "w"
     root.mkdir()
     manifest = build_world(root, seeds=REP_SEEDS, arms=("D0",))
-    rep = g.run_replicate(g.load_manifest(manifest), [FLAG_D | {"arm": "D0"}], SET)
+    rep = g.run_replicate(
+        g.load_manifest(manifest), [FLAG_D | {"arm": "D0"}], SET, trigger_hashes=REP_HASHES
+    )
     assert rep.void is False and get(rep, "LOOK", "D0").replicated is False
     assert rep.verdict == "NOT REPLICATED (LOOK counts as passed)"
 
@@ -1218,14 +1398,14 @@ def test_replicate_only_reads_flagged_arms(tmp_path):
     root = tmp_path / "w"
     root.mkdir()
     manifest = build_world(root, seeds=REP_SEEDS, arms=("D",))
-    rep = g.run_replicate(g.load_manifest(manifest), [FLAG_D], SET)
+    rep = g.run_replicate(g.load_manifest(manifest), [FLAG_D], SET, trigger_hashes=REP_HASHES)
     assert {i.config for i in rep.items} == {"D"}
 
 
 def test_replicate_guards_seeds_and_trigger(tmp_path):
     manifest = build_world(tmp_path, arms=("D",))  # gate seeds
     with pytest.raises(g.SeedRangeError):
-        g.run_replicate(g.load_manifest(manifest), [FLAG_D], SET)
+        g.run_replicate(g.load_manifest(manifest), [FLAG_D], SET, trigger_hashes=REP_HASHES)
     assert g.main(["replicate", "--manifest", str(manifest)], settings=SET) == 2 if False else True
     with pytest.raises(SystemExit):
         g.main(["replicate", "--manifest", str(manifest)], settings=SET)
@@ -1245,7 +1425,7 @@ def test_replicate_checks_hash_and_committed_config(tmp_path):
 
     manifest = build_world(root, seeds=REP_SEEDS, arms=("D",), tweak=tweak)
     with pytest.raises(InputError, match="hash"):
-        g.run_replicate(g.load_manifest(manifest), [FLAG_D], SET)
+        g.run_replicate(g.load_manifest(manifest), [FLAG_D], SET, trigger_hashes=REP_HASHES)
 
 
 # --------------------------------------------------------------------------------------
@@ -1330,7 +1510,7 @@ def test_run_plumbing_layout_and_modes(tmp_path):
 def test_run_gate_mode_calls_measure_with_the_gate_path(tmp_path):
     fake = Fake()
     kw = run_args(tmp_path, "gate", list(GATE_SEEDS))
-    g.run_arms(**{**kw, "settings": SET}, launcher=fake)
+    g.run_arms(**{**kw, "settings": SET}, decisions=decisions_file(tmp_path), launcher=fake)
     measured = [c for c in fake.calls if "--out" not in c]
     assert len(measured) == 3 * N and all("--gate" in c for c in measured)
     assert not any("--plumbing" in c for c in measured)
@@ -1435,3 +1615,99 @@ def test_scaled_settings_relax_the_hash_check_only_for_short_plumbing_runs():
     short = g.scaled_settings(2_000)
     assert short.check_hashes is False and short.steps == 2_000
     assert short.window_b[1] == 2_000 and short.window_a[0] > 1
+
+
+def test_replicate_checks_steps_completed_and_the_trigger_hash(tmp_path):
+    root = tmp_path / "w"
+    root.mkdir()
+    manifest = build_world(root, seeds=REP_SEEDS, arms=("D",))
+    wrong = {"D": ["hash-other"]}
+    with pytest.raises(InputError, match="trigger"):
+        g.run_replicate(g.load_manifest(manifest), [FLAG_D], SET, trigger_hashes=wrong)
+    (tmp_path / "w2").mkdir()
+
+    def tweak(arm, seed, data, tr, rows, parents):
+        data.meta["steps_completed"] = T - 1
+
+    manifest = build_world(tmp_path / "w2", seeds=REP_SEEDS, arms=("D",), tweak=tweak)
+    with pytest.raises(InputError, match="steps"):
+        g.run_replicate(g.load_manifest(manifest), [FLAG_D], SET, trigger_hashes=REP_HASHES)
+
+
+def test_replicate_refuses_a_missing_seed(tmp_path):
+    root = tmp_path / "w"
+    root.mkdir()
+    manifest = build_world(root, seeds=REP_SEEDS, arms=("D",))
+    import shutil
+
+    shutil.rmtree(
+        Path(json.loads(manifest.read_text())["arms"]["D"]["dir"]) / f"seed_{REP_SEEDS[0]}"
+    )
+    with pytest.raises(InputError, match="missing"):
+        g.run_replicate(g.load_manifest(manifest), [FLAG_D], SET, trigger_hashes=REP_HASHES)
+
+
+def test_trigger_hashes_are_loaded(tmp_path):
+    assert g.load_trigger_hashes(trigger_file(tmp_path, [FLAG_D])) == REP_HASHES
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"mode": "gate", "look_flags": [FLAG_D]}), encoding="utf-8")
+    with pytest.raises(InputError):
+        g.load_trigger_hashes(bad)
+
+
+def test_gate_refuses_non_real_settings_on_the_real_block(tmp_path):
+    manifest = build_world(tmp_path)
+    for bad in (
+        dataclasses.replace(g.REAL, check_hashes=False),
+        dataclasses.replace(g.REAL, steps=T),
+    ):
+        with pytest.raises(InputError, match="real"):
+            g.run_gate(g.load_manifest(manifest), bad)
+
+
+def decisions_file(tmp_path):
+    path = tmp_path / "decisions.md"
+    path.write_text("## REPRO (phase 4b)\n## Predictions (phase 4b)\n", encoding="utf-8")
+    return path
+
+
+def test_run_gate_needs_preconditions_and_the_settings_steps(tmp_path):
+    fake = Fake()
+    kw = {**run_args(tmp_path / "a", "gate", list(GATE_SEEDS)), "settings": SET}
+    with pytest.raises(InputError, match="decisions"):
+        g.run_arms(**kw, decisions=tmp_path / "missing.md", launcher=fake)
+    with pytest.raises(InputError, match="REPRO"):
+        (tmp_path / "bad.md").write_text("nothing\n", encoding="utf-8")
+        g.run_arms(**kw, decisions=tmp_path / "bad.md", launcher=fake)
+    with pytest.raises(InputError, match="steps"):
+        g.run_arms(**{**kw, "steps": 2_000}, decisions=decisions_file(tmp_path), launcher=fake)
+    assert fake.calls == []
+
+
+def test_a_failed_runner_chunk_is_recorded_and_the_manifest_is_written(tmp_path):
+    inner = Fake()
+    state = {"failed": False}
+
+    def flaky(cmd):
+        if "--out" in cmd and "/D/" in Path(cmd[cmd.index("--out") + 1]).as_posix() + "/":
+            if not state["failed"] and cmd[cmd.index("--seeds") + 1].startswith(str(GATE_SEEDS[0])):
+                state["failed"] = True
+                return 3, "", "chunk exploded"
+        return inner(cmd)
+
+    kw = {**run_args(tmp_path, "gate", list(GATE_SEEDS)), "settings": SET}
+    manifest = g.run_arms(**kw, decisions=decisions_file(tmp_path), launcher=flaky)
+    doc = json.loads(Path(manifest).read_text())
+    assert state["failed"] and any("chunk exploded" in x for x in doc["failures"]["D"])
+    assert g.load_manifest(manifest).failures["D"]
+
+
+def test_plumbing_command_keeps_the_measure_output_in_memory(tmp_path):
+    fake = Fake()
+    sink: dict = {}
+    g.run_arms(
+        **run_args(tmp_path, "plumbing", list(PLUMB_SEEDS)), launcher=fake, measure_sink=sink
+    )
+    assert set(sink) == {"D", "D0", "D-off"}
+    assert sorted(sink["D"]) == list(PLUMB_SEEDS)
+    assert not list((tmp_path / "out").rglob("measure.jsonl"))

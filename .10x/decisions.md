@@ -697,3 +697,18 @@ These were written after the thresholds file (0c1ab93) and before REPRO and any 
 - market.csv: every old column is byte-identical, plus the new last column `pre_arrival_ref`.
 - run_meta.json: identical key by key, excluding git_commit; no `dealers` key.
 - **Still open before the attempt:** the advisor review of phase4b_gate.py (da77e26).
+
+### 2026-12-02 — Gate analysis review (advisor review 7) and the deviations it accepted
+- **Review 7** (Opus 5.5) of phase4b_gate.py at cc06ab0: CHANGES REQUIRED, 2 blocking and 13 non-blocking items, all applied in python/ only. The core and apps are untouched, so REPRO at da77e26 still covers the simulation build.
+  - B1: a missing or unreadable seed now fails MK4 and voids the attempt. Before, the analysis refused it, which could have hidden a crash as a rerunnable input error.
+  - B2: the config bytes are pinned by SHA-256, which realises the B10-off hash check by transitivity. The bytes are as committed at 2f36d34:
+    - D: 6fbb77e49f73a3cdd3e9fb267976e13e830c17ee6a7d75d9c32588c2f4941326
+    - D0: efb16dc4667fe95a940702a6061b3d9b424f4674b4578faa45a199ceb30a42dc
+    - D-off: 3a4dbb72e184c73255c44f5ad09f545528223287da05a5f2f464c575dc556136
+    - B10 = TC_10: 431b781880e4966f97305f9d5030a7e46ac384e2727209825be0e2e4bcb8b249
+    - B12 = TC_12: 6fb0cdc59bd5d25dc34e83d94c2cd11365206593d8b6ba0cf9f061d0855908fa
+    - B10-off: 5f3bfae752a7b4c6e0ae134058d8c4f71bf0b30df93d4b60daed523e41b5bb99
+- **Accepted deviations from the frozen thresholds file,** recorded before the attempt:
+  - (a) **A-BIAS:** the dealer's final EWMA of `a` is not exported. Exporting it would change the `dealers` simulation output after REPRO. The row reports the raw mean after burn-in, weighted by `burnin_shares`, against the V-based adverse part. It is a reported row only.
+  - (b) **Replicate mode** skips the cross-arm config checks, because only the flagged arms are run. Each arm's hash is still checked against the table, against the trigger report's hash, and its config against the committed bytes.
+- **A void caused by missing seeds** reports the integrity items for the seeds present. The paired rows cannot be computed and are not reported.

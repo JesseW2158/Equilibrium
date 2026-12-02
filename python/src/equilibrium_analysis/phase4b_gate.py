@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import copy
 import dataclasses
+import hashlib
 import json
 import math
 import re
@@ -89,6 +90,20 @@ EXPECTED_HASHES = {
     "B12": "3f92fb21b94cd0a8",
     "B10-off": "80c2aafb885e0ccd",
     "TC_10": "244d9613af5306e2",
+    "TC_12": "3f92fb21b94cd0a8",
+}
+
+# SHA-256 of each committed config file as of 2f36d34 (configs/phase4b/*.json), and of 4a's
+# TC_10 and TC_12 (configs/phase4a). A manifest config file whose bytes differ is refused.
+CONFIG_SHA256 = {
+    "D": "6fbb77e49f73a3cdd3e9fb267976e13e830c17ee6a7d75d9c32588c2f4941326",
+    "D0": "efb16dc4667fe95a940702a6061b3d9b424f4674b4578faa45a199ceb30a42dc",
+    "D-off": "3a4dbb72e184c73255c44f5ad09f545528223287da05a5f2f464c575dc556136",
+    "B10": "431b781880e4966f97305f9d5030a7e46ac384e2727209825be0e2e4bcb8b249",
+    "B12": "6fb0cdc59bd5d25dc34e83d94c2cd11365206593d8b6ba0cf9f061d0855908fa",
+    "B10-off": "5f3bfae752a7b4c6e0ae134058d8c4f71bf0b30df93d4b60daed523e41b5bb99",
+    "TC_10": "431b781880e4966f97305f9d5030a7e46ac384e2727209825be0e2e4bcb8b249",
+    "TC_12": "6fb0cdc59bd5d25dc34e83d94c2cd11365206593d8b6ba0cf9f061d0855908fa",
 }
 
 # Windows, bootstrap, family
@@ -174,6 +189,7 @@ class Settings:
     # False only for plumbing at fewer than 10,000 steps: the hash includes the step count, so
     # the committed hashes cannot apply; each arm's hash must then be one value across seeds.
     check_hashes: bool = True
+    config_sha256: Mapping[str, str] = field(default_factory=lambda: dict(CONFIG_SHA256))
     steps: int = STEPS
     window_a: tuple[int, int] = ps.WINDOW_A
     window_b: tuple[int, int] = ps.WINDOW_B
@@ -230,6 +246,8 @@ def check_seed_guard(
     settings: Settings = REAL,
     attempt: str = "1",
     void_fix: str | None = None,
+    *,
+    allow_missing: bool = False,
 ) -> None:
     """Refuse any seed set the mode may not touch. Test seeds (1,000,000 and up) and
     50,500-50,999 are refused in every mode."""
@@ -257,7 +275,7 @@ def check_seed_guard(
             lo, hi = GATE_BLOCKS[attempt]
             seedrange.check_range(got, [(lo, hi)], allow_reserved=True)
             want = list(settings.gate_seeds) if settings.gate_seeds else list(range(lo, hi + 1))
-            _exact(mode, got, want)
+            _exact(mode, got, want, allow_missing)
         elif mode == "replicate":
             seedrange.check_range(got, [REPLICATE_BLOCK])
             lo, hi = REPLICATE_BLOCK
@@ -266,16 +284,16 @@ def check_seed_guard(
                 if settings.replicate_seeds
                 else list(range(lo, hi + 1))
             )
-            _exact(mode, got, want)
+            _exact(mode, got, want, allow_missing)
         else:
             seedrange.check_range(got, [PLUMBING_BLOCK])
     except seedrange.SeedRangeError as exc:
         raise SeedRangeError(f"{mode}: {exc}") from None
 
 
-def _exact(mode: str, got: list[int], want: list[int]) -> None:
-    if sorted(want) != got:
-        missing, extra = sorted(set(want) - set(got)), sorted(set(got) - set(want))
+def _exact(mode: str, got: list[int], want: list[int], allow_missing: bool = False) -> None:
+    missing, extra = sorted(set(want) - set(got)), sorted(set(got) - set(want))
+    if extra or (missing and not allow_missing):
         raise SeedRangeError(
             f"{mode} needs exactly seeds {min(want)}-{max(want)} ({len(want)} seeds); found "
             f"{len(got)}, missing {len(missing)} {missing[:3]}, extra {len(extra)} {extra[:3]}"
@@ -289,14 +307,39 @@ def check_config_use(
     settings: Settings = REAL,
     attempt: str = "1",
     void_fix: str | None = None,
+    *,
+    allow_missing: bool = False,
 ) -> None:
     """A config with a dealer seat is accepted only in one of the three modes and its range."""
     try:
-        check_seed_guard(mode, seeds, settings, attempt, void_fix)
+        check_seed_guard(mode, seeds, settings, attempt, void_fix, allow_missing=allow_missing)
     except SeedRangeError as exc:
         if has_dealer(cfg):
             raise SeedRangeError(f"a competitive_dealer config is refused here: {exc}") from None
         raise
+
+
+def expected_block(mode: str, attempt: str, settings: Settings) -> list[int]:
+    """The exact seed set a mode evaluates (``[]`` for plumbing, which has no fixed set)."""
+    if mode == "gate":
+        lo, hi = GATE_BLOCKS[attempt]
+        return list(settings.gate_seeds) if settings.gate_seeds else list(range(lo, hi + 1))
+    if mode == "replicate":
+        lo, hi = REPLICATE_BLOCK
+        return (
+            list(settings.replicate_seeds) if settings.replicate_seeds else list(range(lo, hi + 1))
+        )
+    return []
+
+
+def check_real_settings(mode: str, settings: Settings) -> None:
+    """A run on the real block needs the real hashes and the real step count."""
+    override = settings.gate_seeds if mode == "gate" else settings.replicate_seeds
+    if override is None and (not settings.check_hashes or settings.steps != STEPS):
+        raise InputError(
+            f"{mode} on the real block needs check_hashes and steps = {STEPS}; these settings "
+            "are not the real ones"
+        )
 
 
 def check_preconditions(path: Path | str = DECISIONS_PATH) -> None:
@@ -490,6 +533,7 @@ class ArmEntry:
 @dataclass(frozen=True)
 class Manifest:
     entries: dict[str, ArmEntry]
+    failures: dict[str, list[str]] = field(default_factory=dict)
 
 
 def load_manifest(path: str | Path) -> Manifest:
@@ -510,16 +554,23 @@ def load_manifest(path: str | Path) -> Manifest:
     entries = {}
     for label, e in raw.items():
         entries[label] = ArmEntry(label, p(e.get("dir")), p(e.get("config")), p(e.get("measure")))
-    return Manifest(entries)
+    failures = {str(k): [str(x) for x in v] for k, v in (doc.get("failures") or {}).items()}
+    return Manifest(entries, failures)
 
 
 def check_hash_table(settings: Settings) -> None:
     table = settings.expected_hashes
-    missing = [k for k in ("D", "D0", "D-off", "B10", "B12", "B10-off", "TC_10") if k not in table]
+    names = ("D", "D0", "D-off", "B10", "B12", "B10-off", "TC_10", "TC_12")
+    missing = [k for k in names if k not in table]
     if missing:
         raise InputError(f"the expected-hash table lacks {missing}")
     if table["B10"] != table["TC_10"]:
         raise InputError("B10's expected hash differs from TC_10's")
+    if table["B12"] != table["TC_12"]:
+        raise InputError("B12's expected hash differs from TC_12's")
+    shas = settings.config_sha256
+    if shas and (shas.get("B10") != shas.get("TC_10") or shas.get("B12") != shas.get("TC_12")):
+        raise InputError("B10 or B12's config bytes differ from TC_10's or TC_12's")
 
 
 # ======================================================================================
@@ -538,13 +589,19 @@ def _strip(cfg: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _read_cfg(path: Path | None, label: str) -> dict[str, Any]:
+def _read_cfg(path: Path | None, label: str, settings: Settings | None = None) -> dict[str, Any]:
+    """A committed config file, refused unless its bytes are the pinned ones."""
     if path is None:
         raise InputError(f"{label}: the manifest has no committed config")
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        raw = path.read_bytes()
+        cfg = json.loads(raw.decode("utf-8"))
     except (OSError, ValueError) as exc:
         raise InputError(f"{label}: cannot read the committed config {path}: {exc}") from None
+    want = None if settings is None else settings.config_sha256.get(label)
+    if want is not None and hashlib.sha256(raw).hexdigest() != want:
+        raise InputError(f"{label}: the config file {path} differs in bytes from the committed one")
+    return cfg
 
 
 def _seat_diff(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[int]:
@@ -649,7 +706,7 @@ def input_problems(label: str, scan: Scan, entry: ArmEntry, settings: Settings) 
             break
     want_type = DEALER_TYPE if label in DEALER_ARMS else "fixed_spread_maker"
     try:
-        committed = _read_cfg(entry.config, label)
+        committed = _read_cfg(entry.config, label, settings)
     except InputError as exc:
         return [*problems, str(exc)]
     if committed["seats"][FOCAL_SEAT].get("type") != want_type:
@@ -710,6 +767,7 @@ class FullArm:
     inert: dict[int, list[int]]
     incomplete: list[int]
     gate: list[FocalSeed]
+    unreadable: dict[int, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -726,6 +784,8 @@ class SummaryArm:
     runner_msq: np.ndarray
     volume: np.ndarray
     maker_volume: np.ndarray
+    by_seed: dict[str, dict[int, list[str]]] = field(default_factory=dict)
+    unreadable: dict[int, str] = field(default_factory=dict)
 
 
 def _maker_agents(meta: Mapping[str, Any]) -> list[int]:
@@ -789,18 +849,38 @@ def acct_problems_seed(
     return problems
 
 
+def _load_seed(directory: Path, meta: Mapping[str, Any]) -> tuple[SeedData, Trades, list]:
+    data = ps.load_seed_dir(directory)
+    trades = p3.load_trades(directory / "trades.csv")
+    has_inst = bool(pr.roles_of(dict(meta)).institutional)
+    parents = p3.load_parents(directory / "parents.csv") if has_inst else []
+    return data, trades, parents
+
+
+UNREADABLE = (InputError, OSError, ValueError, KeyError, IndexError)
+
+
 def reduce_full_arm(
     label: str, scan: Scan, settings: Settings, *, gate: bool, keep_thin: bool
 ) -> FullArm:
     """Stream one full-log arm: integrity reductions always; the dealer-level numbers only when
-    ``gate`` (plumbing passes False and never reaches ``focal_seed``)."""
+    ``gate`` (plumbing passes False and never reaches ``focal_seed``). A seed whose output cannot
+    be read is recorded in ``unreadable`` (an MK4 failure), never skipped silently."""
     p3s = settings.p3()
-    all_rows = sn.read_summary(scan[0][1].parent)
+    try:
+        all_rows = sn.read_summary(scan[0][1].parent)
+    except UNREADABLE:
+        all_rows = {}
     out = FullArm(label, [], [], [], [], [], {}, {}, {}, [], [])
-    for data, trades, parents in p3._items(scan):
-        seed = data.seed
+    for seed, directory, meta in scan:
+        try:
+            data, trades, parents = _load_seed(directory, meta)
+        except UNREADABLE as exc:
+            out.unreadable[seed] = f"unreadable output ({type(exc).__name__})"
+            continue
         if seed not in all_rows:
-            raise InputError(f"{label}: summary.csv has no rows for seed {seed}")
+            out.unreadable[seed] = "no rows in summary.csv"
+            continue
         rows = all_rows[seed]
         sn.check_summary_steps(label, seed, rows, data.meta)
         out.seeds.append(seed)
@@ -829,45 +909,59 @@ def reduce_full_arm(
     return out
 
 
-def reduce_summary_arm(label: str, scan: Scan, settings: Settings) -> SummaryArm:
-    """A summary-log arm: MK4, CONS-T, ACCT's runner parts, and the focal row's numbers."""
-    rows = sn.read_summary(scan[0][1].parent)
-    mk4: list[str] = []
-    acct: list[str] = []
-    cons_t: list[str] = []
+def reduce_summary_arm(
+    label: str, scan: Scan, settings: Settings, *, focal: bool = True
+) -> SummaryArm:
+    """A summary-log arm: MK4, CONS-T, ACCT's runner parts, and (``focal``) the focal row's
+    numbers. Plumbing passes ``focal=False`` and reads nothing else."""
+    try:
+        rows = sn.read_summary(scan[0][1].parent)
+    except UNREADABLE:
+        rows = {}
+    by_seed: dict[str, dict[int, list[str]]] = {"MK4": {}, "ACCT": {}, "CONS-T": {}}
     cols: dict[str, list[float]] = {k: [] for k in ("pnl", "edge", "inv", "msq", "vol", "mvol")}
-    for seed, _, meta in scan:
+    good: list[tuple[int, Path, dict[str, Any]]] = []
+    unreadable: dict[int, str] = {}
+    for seed, directory, meta in scan:
         if seed not in rows:
-            raise InputError(f"{label}: summary.csv has no rows for seed {seed}")
+            unreadable[seed] = "no rows in summary.csv"
+            continue
         sn.check_summary_steps(label, seed, rows[seed], meta)
-        mk4 += pt.mk4_problems(meta, seed)
-        acct += pm.acct_problems_summary(rows[seed], seed)
+        good.append((seed, directory, meta))
+        by_seed["MK4"][seed] = list(pt.mk4_problems(meta, seed))
+        by_seed["ACCT"][seed] = list(pm.acct_problems_summary(rows[seed], seed))
+        cons: list[str] = []
         for column in ("final_inventory", "final_cash"):
             total = sum(r[column] for r in rows[seed])
             if total != 0.0:
-                cons_t.append(f"seed {seed}: {column} sums to {total:g}, not 0")
-        r = sn._row(rows[seed], FOCAL_AGENT, f"{label} seed {seed}")
-        cols["pnl"].append(r["final_pnl_fund"])
-        cols["edge"].append(r["edge_fund"])
-        cols["inv"].append(r["inventory_fund"])
-        cols["msq"].append(r["mean_sq_inventory"])
-        cols["vol"].append(r["volume"])
-        cols["mvol"].append(
-            sum(sn._row(rows[seed], a, label)["volume"] for a in _maker_agents(meta))
-        )
+                cons.append(f"seed {seed}: {column} sums to {total:g}, not 0")
+        by_seed["CONS-T"][seed] = cons
+        if focal:
+            r = sn._row(rows[seed], FOCAL_AGENT, f"{label} seed {seed}")
+            cols["pnl"].append(r["final_pnl_fund"])
+            cols["edge"].append(r["edge_fund"])
+            cols["inv"].append(r["inventory_fund"])
+            cols["msq"].append(r["mean_sq_inventory"])
+            cols["vol"].append(r["volume"])
+            cols["mvol"].append(
+                sum(sn._row(rows[seed], a, label)["volume"] for a in _maker_agents(meta))
+            )
+    flat = {k: [x for v in d.values() for x in v] for k, d in by_seed.items()}
     return SummaryArm(
         label,
-        [s for s, _, _ in scan],
-        [m for _, _, m in scan],
-        mk4,
-        acct,
-        cons_t,
+        [s for s, _, _ in good],
+        [m for _, _, m in good],
+        flat["MK4"],
+        flat["ACCT"],
+        flat["CONS-T"],
         np.array(cols["pnl"]),
         np.array(cols["edge"]),
         np.array(cols["inv"]),
         np.array(cols["msq"]),
         np.array(cols["vol"]),
         np.array(cols["mvol"]),
+        by_seed,
+        unreadable,
     )
 
 
@@ -1056,7 +1150,9 @@ def dealer_items(
 
 
 def cross_item(arm: FullArm, items: Sequence[sn.Item]) -> sn.Item:
-    ok = all(i.status == "pass" for i in items if i.config == arm.label and i.id in ("MK4", "BOOK"))
+    """DL-CROSS: the conjunction of MK4 and BOOK. Both must be present and pass."""
+    mine = {i.id: i for i in items if i.config == arm.label and i.id in ("MK4", "BOOK")}
+    ok = set(mine) == {"MK4", "BOOK"} and all(i.status == "pass" for i in mine.values())
     return sn.Item(
         "DL-CROSS", arm.label, "implied by MK4 (maker_marketable = 0) and BOOK: their conjunction",
         "MK4 and BOOK pass", "pass" if ok else "fail", True,
@@ -1123,7 +1219,22 @@ def gated_items(
             base_item.note += "; confounded by the inventory limit"
     elif base_item.status == "fail" and skew.status == "pass":
         base_item.note += "; INV-BASE fails while INV-SKEW passes: reported as found"
-    out = [skew, base_item, a_null_item(a_values, settings)]
+    if skew.status != "pass":
+        skew.note = "; ".join(
+            x for x in (skew.note, "bug hunt first: before any other reading of this result") if x
+        )
+    a_item = a_null_item(a_values, settings)
+    if a_item.status != "pass":
+        floors = [float(x.dealer["floor_binding_share"]) for x in arms["D-off"].gate if x.dealer]
+        a_item.note = "; ".join(
+            x
+            for x in (
+                a_item.note,
+                f"D-off mean floor_binding_share {float(np.mean(floors)):.4f}; f_high = {F_MAX:g}",
+            )
+            if x
+        )
+    out = [skew, base_item, a_item]
     for name, arm in (("INV-SKEW-RUNNER", "D0"), ("INV-BASE-RUNNER", "B10")):
         r_d = np.array([x.runner_msq for x in arms["D"].gate])
         r_o = np.array([x.runner_msq for x in arms[arm].gate])
@@ -1162,6 +1273,19 @@ def load_tc10(path: Path | str | None, gate_seeds: Sequence[int], settings: Sett
         return None, f"the file does not hold exactly seeds {want[0]}-{want[-1]}"
     if set(want) & set(gate_seeds):
         return None, "4a's seeds overlap the attempt's seeds (the row must be unpaired)"
+    want_hash = settings.expected_hashes["TC_10"]
+    for s in want:
+        try:
+            meta = json.loads(
+                (directory / f"seed_{s}" / "run_meta.json").read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError):
+            return None, f"4a seed {s} has no readable run_meta.json to check config_hash"
+        if meta.get("config_hash") != want_hash:
+            return (
+                None,
+                f"4a seed {s}: config_hash {meta.get('config_hash')!r} is not {want_hash!r}",
+            )
     try:
         vals = [sn._row(rows[s], FOCAL_AGENT, f"4a seed {s}") for s in want]
     except InputError as exc:
@@ -1252,37 +1376,42 @@ def reported_items(
         )  # fmt: skip
     )
 
-    # D's m_0 against the market-wide a, and the bias of D's a
-    def pooled_a(label: str) -> float | None:
-        lines = measure.get(label)
-        if not lines:
-            return None
-        shares = sum(x["a"]["burnin_sum_shares"] for x in lines.values())
-        tot = sum(x["a"]["burnin_sum_value_shares"] for x in lines.values())
-        return tot / shares if shares > 0 else None
-
-    a_d, a_off = pooled_a("D"), pooled_a("D-off")
+    # D's m_0 against D's raw statistic (mean of per-seed ratios, on D's tapes), and the bias
+    d_ratios = [_a_ratio(measure["D"][x]["a"]) for x in arms["D"].seeds]
+    d_ok = np.array([v for v in d_ratios if v is not None], dtype=float)
+    d_stat = float(np.mean(d_ok)) if d_ok.size else None
     out.append(
-        sn.Item("M0-VS-A", "D", "D's own m_0 against the market-wide a (carry-forward iii)",
-                "none (reported)", "info", False, "ticks per share", estimate=m0.estimate,
-                note=f"market-wide a on D's tapes {a_d}, on D-off's {a_off}")
+        sn.Item(
+            "M0-VS-A", "D", "D's own m_0 against D's raw statistic `a` (carry-forward iii)",
+            "none (reported)", "info", False, "ticks per share", estimate=m0.estimate,
+            note=f"D's raw statistic, mean of per-seed ratios over D's non-null seeds, on D's "
+            f"tapes: {d_stat}",
+        )
     )  # fmt: skip
-    raws = [x.dealer["raw_markout_mean_after_burnin"] for x in d_seeds if x.dealer]
-    raws_ok = [r for r in raws if r is not None]
-    raw_mean = float(np.mean(raws_ok)) if raws_ok else None
+    pairs_raw = [
+        (float(x.dealer["raw_markout_mean_after_burnin"]), float(x.dealer["burnin_shares"]))
+        for x in d_seeds
+        if x.dealer and x.dealer.get("raw_markout_mean_after_burnin") is not None
+    ]
+    weight = sum(w for _, w in pairs_raw)
+    raw_pooled = sum(r * w for r, w in pairs_raw) / weight if weight > 0 else None
     out.append(
         sn.Item(
             "A-BIAS",
             "D",
-            "D's raw mean `a` after burn-in against the V-based adverse part "
-            "(estimate: raw mean + adverse part, 0 if unbiased)",
+            "D's raw `a` after burn-in against the V-based adverse part "
+            "(estimate: pooled raw + adverse part)",
             "none (reported)",
             "info",
             False,
             "ticks per share",
-            estimate=None if raw_mean is None else raw_mean + adverse,
-            note=f"raw mean {raw_mean}; V-based adverse part {adverse}; the final EWMA is not "
-            "exported by the dealers diagnostics, so it is not reported",
+            estimate=None if raw_pooled is None else raw_pooled + adverse,
+            note=f"raw `a` pooled, weighted by burnin_shares: {raw_pooled}; V-based adverse part "
+            f"{adverse}; sign convention: `a` is the adverse cost per share (positive = adverse), "
+            "the adverse part s (V_t - c_t) is a signed gain (negative = adverse), so an unbiased "
+            "`a` is minus it and the estimate is 0; above 0 means `a` overstates the V-based "
+            "cost; the final EWMA is not exported by the dealers diagnostics, so it is not "
+            "reported",
         )  # fmt: skip
     )
     # volume share, every arm
@@ -1314,37 +1443,30 @@ def reported_items(
                         f"D mean {means[('D', key)]:.4g}")  # fmt: skip
             out.append(_boot_item("DEALER", label, key, f"mean over seeds of dealers.{key}",
                                   _ci(vals, settings), note=note))  # fmt: skip
-    # A-NULL extras
-    d_vals = [_a_ratio(measure["D"][s]["a"]) for s in arms["D"].seeds]
-    off_vals = [_a_ratio(measure["D-off"][s]["a"]) for s in arms["D-off"].seeds]
-    pairs = [
-        (o, d) for o, d in zip(off_vals, d_vals, strict=True) if o is not None and d is not None
-    ]
-    if len(pairs) >= 2:
-        o_arr, d_arr = np.array([p[0] for p in pairs]), np.array([p[1] for p in pairs])
-        ratio = pm.cluster_bootstrap(
-            [o_arr, d_arr],
-            lambda x, y: math.nan if float(np.mean(y)) == 0.0 else float(np.mean(x) / np.mean(y)),
-            **kw,
-        )
-        pos = float(np.mean(o_arr > 0.0))
+    # A-NULL extras: D's statistic over D's own non-null seeds; the ratio is A-NULL's estimate
+    # (D-off's mean over its non-null seeds) divided by it
+    off_vals = [v for v in (_a_ratio(measure["D-off"][x]["a"]) for x in arms["D-off"].seeds)
+                if v is not None]  # fmt: skip
+    if d_ok.size >= 2 and len(off_vals) >= 2 and d_stat:
+        off_arr = np.array(off_vals)
+        d_ci = pm.mean_ci(d_ok, **kw)
         out.append(
-            _boot_item(
-                "A-NULL-EXTRA",
-                "D-off / D",
-                "ratio",
-                "ratio of D-off's mean raw statistic to D's, and the raw sign",
-                ratio,
-                note=f"ratio D-off / D; D's raw statistic {float(np.mean(d_arr)):.6g}; "
-                f"D-off mean sign {'+' if np.mean(o_arr) > 0 else '-'}, "
-                f"{pos:.3f} of seeds above 0",
+            sn.Item(
+                "A-NULL-EXTRA", "D-off / D", "ratio of A-NULL's estimate to D's raw statistic, "
+                "and the raw sign", "none (reported)", "info", False, "ratio",
+                estimate=float(np.mean(off_arr)) / d_stat,
+                note=f"ratio D-off / D; D's raw statistic {d_stat:.6g} "
+                f"[{d_ci.low:.6g}, {d_ci.high:.6g}] over {d_ok.size} non-null seeds; D-off mean "
+                f"{float(np.mean(off_arr)):.6g}; raw sign of D-off "
+                f"{'+' if np.mean(off_arr) > 0 else '-'}, {float(np.mean(off_arr > 0.0)):.3f} of "
+                "seeds above 0",
             )
-        )
+        )  # fmt: skip
     else:
         out.append(
             sn._unevaluable(
                 "A-NULL-EXTRA", "D-off / D", "ratio and sign", "none (reported)",
-                "fewer than 2 seeds", gated=False,
+                "fewer than 2 non-null seeds", gated=False,
             )
         )  # fmt: skip
     # POP-D
@@ -1440,6 +1562,42 @@ def _meta_summary(
     return seeds, hashes, commits
 
 
+def scan_tolerant(directory: Path, want: Sequence[int]) -> tuple[Scan, dict[int, str]]:
+    """The seeds of ``want`` in an arm directory. A seed that is absent or whose run_meta cannot
+    be read is returned in the second item (an MK4 failure); a seed directory outside ``want``
+    is refused."""
+    root = Path(directory)
+    if not root.is_dir():
+        raise InputError(f"{root} is not a directory")
+    found: dict[int, Path] = {}
+    for d in root.iterdir():
+        if d.is_dir() and d.name.startswith("seed_"):
+            try:
+                found[int(d.name[len("seed_") :])] = d
+            except ValueError:
+                raise InputError(f"{d}: directory name is not seed_<integer>") from None
+    if want:
+        extra = sorted(set(found) - set(want))
+        if extra:
+            raise SeedRangeError(f"{root}: seed directories outside the block: {extra[:5]}")
+    scan: Scan = []
+    damaged: dict[int, str] = {}
+    for seed in sorted(set(found) | set(want)):
+        d = found.get(seed)
+        if d is None:
+            damaged[seed] = "absent"
+            continue
+        try:
+            meta = ps._load_meta(d)
+        except UNREADABLE as exc:
+            damaged[seed] = f"unreadable run_meta ({type(exc).__name__})"
+            continue
+        if meta["seed"] != seed:
+            raise InputError(f"{d}: run_meta.json says seed {meta['seed']}")
+        scan.append((seed, d, meta))
+    return scan, damaged
+
+
 def load_scans(
     m: Manifest,
     labels: Sequence[str],
@@ -1449,38 +1607,59 @@ def load_scans(
     void_fix: str | None,
     *,
     cross: bool = True,
-) -> dict[str, Scan]:
+) -> tuple[dict[str, Scan], dict[str, dict[int, str]]]:
+    """Scan every arm and run the hash, config and log checks on the seeds present. Gate mode
+    returns the absent or unreadable seeds (an MK4 failure); the other modes refuse them."""
     check_hash_table(settings)
+    want = expected_block(mode, attempt, settings)
     scans: dict[str, Scan] = {}
+    damaged: dict[str, dict[int, str]] = {}
     for label in labels:
         entry = m.entries.get(label)
         if entry is None or entry.dir is None:
             raise InputError(f"the manifest has no directory for arm {label}")
-        scan = lh._scan(entry.dir)
+        if mode == "plumbing":
+            scan, dmg = lh._scan(entry.dir), {}
+        else:
+            scan, dmg = scan_tolerant(entry.dir, want)
+        if not scan:
+            raise InputError(f"{label}: no readable seed output at all")
         seeds = [s for s, _, _ in scan]
         try:
-            check_config_use(scan[0][2].get("config", {}), mode, seeds, settings, attempt, void_fix)
+            check_config_use(
+                scan[0][2].get("config", {}), mode, seeds, settings, attempt, void_fix,
+                allow_missing=mode == "gate",
+            )  # fmt: skip
         except SeedRangeError as exc:
             raise SeedRangeError(f"{label}: {exc}") from None
+        if dmg:
+            damaged[label] = dmg
         scans[label] = scan
     problems: list[str] = []
     for label in labels:
         problems += input_problems(label, scans[label], m.entries[label], settings)
     if cross and not problems:
-        cfgs: dict[str, dict[str, Any]] = {lb: _read_cfg(m.entries[lb].config, lb) for lb in labels}
+        cfgs: dict[str, dict[str, Any]] = {
+            lb: _read_cfg(m.entries[lb].config, lb, settings) for lb in labels
+        }
         if "D-off" in labels:
             if "B10-off" not in m.entries:
                 raise InputError("the manifest has no B10-off entry (its committed config)")
-            cfgs["B10-off"] = _read_cfg(m.entries["B10-off"].config, "B10-off")
+            cfgs["B10-off"] = _read_cfg(m.entries["B10-off"].config, "B10-off", settings)
         problems += cross_problems(cfgs)
-        first = scans[labels[0]]
-        ref = [s for s, _, _ in first]
-        for label in labels[1:]:
-            if [s for s, _, _ in scans[label]] != ref:
-                problems.append(f"{label} does not have the same seeds as {labels[0]}")
     if problems:
         raise InputError("; ".join(problems))
-    return scans
+    if damaged and mode != "gate":
+        raise InputError(
+            f"{mode}: seeds missing or unreadable (the file's MK4 rule applies to the gate): "
+            + "; ".join(f"{k}: {sorted(v)[:5]}" for k, v in damaged.items())
+        )
+    if not damaged and len(labels) > 1:
+        ref = [s for s, _, _ in scans[labels[0]]]
+        for label in labels[1:]:
+            if [s for s, _, _ in scans[label]] != ref:
+                raise InputError(f"{label} does not have the same seeds as {labels[0]}")
+    return scans, damaged
 
 
 def _placeholders(why: str) -> list[sn.Item]:
@@ -1488,6 +1667,26 @@ def _placeholders(why: str) -> list[sn.Item]:
         sn._unevaluable(i, "", "see thresholds file", "see thresholds file", why)
         for i in ("INV-SKEW", "INV-BASE", "A-NULL")
     ]
+
+
+def check_same_seeds(arms: Mapping[str, FullArm], b12: SummaryArm | None) -> None:
+    """The paired rows and the gated family assume one seed list across the arms."""
+    ref = None
+    for label, arm in arms.items():
+        ref = arm.seeds if ref is None else ref
+        if arm.seeds != ref:
+            raise InputError(f"{label} does not have the same seeds as the other arms")
+    if b12 is not None and ref is not None and b12.seeds != ref:
+        raise InputError("B12 does not have the same seeds as the other arms")
+
+
+def _damage_note(damage: Mapping[int, str], failures: Sequence[str]) -> str:
+    shown = ", ".join(f"{s} ({why})" for s, why in sorted(damage.items())[:8])
+    more = f" and {len(damage) - 8} more" if len(damage) > 8 else ""
+    note = f"seeds absent or unreadable: {shown}{more}"
+    if failures:
+        note += "; runner failures: " + " | ".join(failures[:3])
+    return note
 
 
 def run_gate(
@@ -1498,37 +1697,58 @@ def run_gate(
     void_fix: str | None = None,
     analysis_commit: str = "",
 ) -> Report:
-    """Evaluate the whole gate on one attempt block and read it by the thresholds file."""
+    """Evaluate the whole gate on one attempt block and read it by the thresholds file. A seed
+    that is absent or unreadable fails MK4 and voids the attempt (the thresholds file's missing-
+    output rule), after the hash, config and log checks have run on the seeds present."""
+    check_real_settings("gate", settings)
     labels = [*FULL_ARMS, *SUMMARY_ARMS]
-    scans = load_scans(m, labels, "gate", settings, attempt, void_fix)
+    scans, damaged = load_scans(m, labels, "gate", settings, attempt, void_fix)
     arms = {
         lb: reduce_full_arm(lb, scans[lb], settings, gate=True, keep_thin=lb in ("D", "D0"))
         for lb in FULL_ARMS
     }
     b12 = reduce_summary_arm("B12", scans["B12"], settings)
-    measure = {
-        lb: read_measure_lines(m.entries[lb].measure, lb, arms[lb].seeds, settings)
-        for lb in DEALER_ARMS
-    }
+    for lb in labels:
+        extra = arms[lb].unreadable if lb in arms else b12.unreadable
+        if extra:
+            damaged.setdefault(lb, {}).update(extra)
     items: list[sn.Item] = []
     for lb in FULL_ARMS:
         items += sn.full_integrity_items(arms[lb], explore=False)
     items += sn.tc_integrity_items(b12)  # MK4, CONS-T and ACCT's runner parts
-    for lb in DEALER_ARMS:
-        items += dealer_items(arms[lb], measure[lb], counts_only=False)
-        items.append(cross_item(arms[lb], items))
-    incomplete = {lb: a.incomplete for lb, a in arms.items() if a.incomplete}
     look_flags: list[dict[str, Any]] = []
     too_good: list[str] = []
     welch_flag = False
-    if incomplete:
-        items += _placeholders(f"seeds did not complete {settings.steps} steps: {incomplete}")
+    if damaged:
+        for lb in DEALER_ARMS:
+            items += dealer_items(arms[lb], None, counts_only=False)
+            items.append(cross_item(arms[lb], items))
+        for lb, dmg in damaged.items():
+            mk4 = [i for i in items if i.id == "MK4" and i.config == lb]
+            for i in mk4:
+                i.status = "fail"
+                i.note = "; ".join(
+                    x for x in (i.note, _damage_note(dmg, m.failures.get(lb, []))) if x
+                )
+        items += _placeholders("seeds absent or unreadable: the attempt is void")
     else:
-        items += look_items(arms, settings)
-        a_values = [_a_ratio(measure["D-off"][s]["a"]) for s in arms["D-off"].seeds]
-        items += gated_items(arms, a_values, settings)
-        rep, too_good, welch_flag = reported_items(arms, b12, measure, tc10, settings)
-        items += rep
+        check_same_seeds(arms, b12)
+        measure = {
+            lb: read_measure_lines(m.entries[lb].measure, lb, arms[lb].seeds, settings)
+            for lb in DEALER_ARMS
+        }
+        for lb in DEALER_ARMS:
+            items += dealer_items(arms[lb], measure[lb], counts_only=False)
+            items.append(cross_item(arms[lb], items))
+        incomplete = {lb: a.incomplete for lb, a in arms.items() if a.incomplete}
+        if incomplete:
+            items += _placeholders(f"seeds did not complete {settings.steps} steps: {incomplete}")
+        else:
+            items += look_items(arms, settings)
+            a_values = [_a_ratio(measure["D-off"][x]["a"]) for x in arms["D-off"].seeds]
+            items += gated_items(arms, a_values, settings)
+            rep, too_good, welch_flag = reported_items(arms, b12, measure, tc10, settings)
+            items += rep
     for i in items:
         if i.status == "flagged" and i.flag is not None:
             look_flags.append(
@@ -1557,7 +1777,7 @@ def run_plumbing(
 ) -> Report:
     """Integrity pass/fail counts on seeds within 1,900-1,999. No statistic is computed."""
     labels = [*FULL_ARMS, *SUMMARY_ARMS]
-    scans = load_scans(m, labels, "plumbing", settings, "1", None)
+    scans, _ = load_scans(m, labels, "plumbing", settings, "1", None)
     items: list[sn.Item] = []
     metas: dict[str, list[dict[str, Any]]] = {}
     for lb in FULL_ARMS:
@@ -1572,11 +1792,10 @@ def run_plumbing(
             items += dealer_items(arm, lines, counts_only=True)
             items.append(cross_item(arm, items))
         metas[lb] = arm.metas
-    b12 = reduce_summary_arm("B12", scans["B12"], settings)
+    b12 = reduce_summary_arm("B12", scans["B12"], settings, focal=False)
     for it in sn.tc_integrity_items(b12):
         n = len(b12.seeds)
-        problems = {"MK4": b12.mk4, "CONS-T": b12.cons_t, "ACCT": b12.acct}[it.id]
-        failing = len({p.split(":")[0] for p in problems})
+        failing = sum(1 for v in b12.by_seed[it.id].values() if v)
         it.estimate, it.note = None, f"{n - failing} seeds pass, {failing} fail"
         it.statistic = f"{it.id} (counts only)"
         it.detail = {}
@@ -1613,6 +1832,16 @@ def load_trigger(path: Path | str) -> list[dict[str, Any]]:
     return out
 
 
+def load_trigger_hashes(path: Path | str) -> dict[str, list[str]]:
+    """The attempt report's ``config_hashes``: each replicated arm must match its entry."""
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        hashes = doc["config_hashes"]
+        return {str(k): [str(x) for x in v] for k, v in hashes.items()}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise InputError(f"the trigger has no usable config_hashes: {exc!r}") from None
+
+
 def replicate_look(scan: Scan, settings: Settings) -> pm.Boot:
     """LOOK of one unit on the replication seeds: a 95% percentile CI, no Bonferroni."""
     totals = []
@@ -1628,10 +1857,24 @@ def run_replicate(
     flags: Sequence[Mapping[str, Any]],
     settings: Settings = REAL,
     void_fix: str | None = None,
+    *,
+    trigger_hashes: Mapping[str, Sequence[str]],
 ) -> Report:
-    """LOOK only, for the flagged units, on 1,300-1,399."""
+    """LOOK only, for the flagged units, on 1,300-1,399. Each replicated arm's config hash must
+    equal the attempt report's, and every seed must have completed all its steps."""
+    check_real_settings("replicate", settings)
     labels = sorted({str(f["arm"]) for f in flags}, key=FULL_ARMS.index)
-    scans = load_scans(m, labels, "replicate", settings, "1", void_fix, cross=False)
+    scans, _ = load_scans(m, labels, "replicate", settings, "1", void_fix, cross=False)
+    for lb in labels:
+        seen = sorted({str(x.get("config_hash")) for _, _, x in scans[lb]})
+        if seen != sorted(trigger_hashes.get(lb, [])):
+            raise InputError(
+                f"{lb}: config_hash {seen} differs from the trigger report's "
+                f"{sorted(trigger_hashes.get(lb, []))}"
+            )
+        short = [sd for sd, _, x in scans[lb] if x.get("steps_completed") != settings.steps]
+        if short:
+            raise InputError(f"{lb}: seeds {short[:5]} did not complete {settings.steps} steps")
     items: list[sn.Item] = []
     for f in flags:
         label = str(f["arm"])
@@ -1796,17 +2039,25 @@ def _write(path: Path, text: str) -> None:
 
 
 def _merge_parts(arm_dir: Path, parts: Sequence[Path]) -> None:
+    """Gather the chunk directories. A chunk that failed may have no summary.csv; its seeds are
+    whatever it wrote, and the analysis counts the rest as absent."""
     header = ""
     rows: list[tuple[int, str]] = []
+    arm_dir.mkdir(parents=True, exist_ok=True)
     for part in parts:
+        if not part.is_dir():
+            continue
         for d in part.glob("seed_*"):
             shutil.move(str(d), str(arm_dir / d.name))
-        lines = (part / "summary.csv").read_text(encoding="utf-8").splitlines()
-        header = lines[0]
-        rows += [(int(x.split(",")[0]), x) for x in lines[1:] if x]
+        summary = part / "summary.csv"
+        if summary.is_file():
+            lines = summary.read_text(encoding="utf-8").splitlines()
+            header = lines[0]
+            rows += [(int(x.split(",")[0]), x) for x in lines[1:] if x]
         shutil.rmtree(part)
     rows.sort(key=lambda r: r[0])
-    _write(arm_dir / "summary.csv", "\n".join([header, *(r for _, r in rows)]) + "\n")
+    if header:
+        _write(arm_dir / "summary.csv", "\n".join([header, *(r for _, r in rows)]) + "\n")
 
 
 def run_arms(
@@ -1824,11 +2075,24 @@ def run_arms(
     void_fix: str | None = None,
     arms: Sequence[str] | None = None,
     launcher: Launcher = meas.default_launcher,
+    decisions: Path | str | None = None,
+    measure_sink: dict[str, dict[int, dict[str, Any]]] | None = None,
 ) -> Path:
     """Run the arms for ``seeds`` with the right log modes, then ``dealer_tools measure`` on D,
-    D0 and D-off (gate and plumbing). Returns the manifest path."""
+    D0 and D-off (gate and plumbing). Returns the manifest path.
+
+    A runner chunk that fails is recorded in the manifest (``failures``) and the manifest is
+    still written: the analysis counts those seeds as absent, an MK4 failure. Plumbing raises
+    instead. Gate mode needs the decisions.md records and 10,000 steps. ``measure_sink`` keeps
+    the measure output in memory (plumbing) instead of writing it."""
     seeds = sorted(seeds)
     check_seed_guard(mode, seeds, settings, attempt, void_fix)
+    if mode in ("gate", "replicate"):
+        check_real_settings(mode, settings)
+        if steps != settings.steps:
+            raise InputError(f"{mode} runs {settings.steps} steps, not {steps}")
+    if mode == "gate":
+        check_preconditions(decisions if decisions is not None else DECISIONS_PATH)
     run_arm_list = list(arms) if arms is not None else list(ARMS)
     unknown = [a for a in run_arm_list if a not in ARMS]
     if unknown:
@@ -1837,7 +2101,7 @@ def run_arms(
     config_dir, out = Path(config_dir), Path(out)
     paths = {a: config_dir / f"{a}.json" for a in (*run_arm_list, "B10-off")}
     for a, p in paths.items():
-        cfg = _read_cfg(p, a)
+        cfg = _read_cfg(p, a, settings)
         check_config_use(cfg, mode, seeds, settings, attempt, void_fix)
     existing = [a for a in run_arm_list if (out / a).exists()]
     if existing:
@@ -1849,12 +2113,12 @@ def run_arms(
             raise GateError(f"exit {code} from {cmd[:2]}: {stderr.strip()[:300]}")
         return stdout
 
+    failures: dict[str, list[str]] = {}
     pool_size = max(1, processes)
-    jobs = []
     with ThreadPoolExecutor(max_workers=pool_size) as pool:
         for arm in run_arm_list:
             log = "summary" if arm in SUMMARY_ARMS else "full"
-            parts = []
+            parts, jobs = [], []
             for k, part in enumerate(meas._chunks(seeds, pool_size)):
                 part_dir = out / arm / f"part_{k}"
                 parts.append(part_dir)
@@ -1862,9 +2126,14 @@ def run_arms(
                     *runner, "--config", str(paths[arm]), "--out", str(part_dir),
                     "--seeds", f"{part[0]}..{part[-1]}", "--log", log, "--steps", str(steps),
                 ]  # fmt: skip
-                jobs.append(pool.submit(call, cmd))
-            for fut in jobs:
-                fut.result()
+                jobs.append((part, pool.submit(call, cmd)))
+            for part, fut in jobs:
+                try:
+                    fut.result()
+                except GateError as exc:
+                    if mode == "plumbing":
+                        raise
+                    failures.setdefault(arm, []).append(f"seeds {part[0]}..{part[-1]}: {exc}")
             _merge_parts(out / arm, parts)
         measured: dict[str, list[tuple[int, Any]]] = {}
         if mode != "replicate":
@@ -1877,6 +2146,8 @@ def run_arms(
                     else ["--plumbing"]
                 )
                 for s in seeds:
+                    if not (out / arm / f"seed_{s}").is_dir():
+                        continue  # a failed runner chunk: the analysis counts the seed absent
                     cmd = [
                         *tools, "measure", "--run-dir", str(out / arm / f"seed_{s}"),
                         "--seed", str(s), *flags,
@@ -1889,15 +2160,19 @@ def run_arms(
         for arm in run_arm_list:
             entries[arm] = {"dir": str((out / arm).resolve()), "config": str(paths[arm].resolve())}
             if arm in measured:
-                text = "".join(
-                    r.rstrip("\n") + "\n"
-                    for _, r in sorted((s, f.result()) for s, f in measured[arm])
-                )
+                results = sorted((sd, f.result()) for sd, f in measured[arm])
+                if measure_sink is not None:
+                    measure_sink[arm] = {sd: json.loads(r) for sd, r in results}
+                    continue
+                text = "".join(r.rstrip("\n") + "\n" for _, r in results)
                 _write(out / arm / meas.MEASURE_FILE, text)
                 entries[arm]["measure"] = str((out / arm / meas.MEASURE_FILE).resolve())
     entries["B10-off"] = {"config": str(paths["B10-off"].resolve())}
     manifest = out / "manifest.json"
-    _write(manifest, json.dumps({"arms": entries}, indent=2) + "\n")
+    doc: dict[str, Any] = {"arms": entries}
+    if failures:
+        doc["failures"] = failures
+    _write(manifest, json.dumps(doc, indent=2) + "\n")
     return manifest
 
 
@@ -1930,15 +2205,16 @@ def plumbing_command(
     timings: dict[str, float] = {}
     try:
         t0 = time.perf_counter()
+        sink: dict[str, dict[int, dict[str, Any]]] = {}
         manifest = run_arms(
             mode="plumbing", runner=runner, tools=tools, config_dir=config_dir,
             out=work / "run", seeds=seeds, processes=processes, steps=steps, settings=settings,
-            launcher=launcher,
+            launcher=launcher, measure_sink=sink,
         )  # fmt: skip
         timings["run_seconds"] = time.perf_counter() - t0
         t1 = time.perf_counter()
         try:
-            report = run_plumbing(load_manifest(manifest), settings)
+            report = run_plumbing(load_manifest(manifest), settings, sink)
         except InputError as exc:
             if isinstance(exc, GateError):
                 raise
@@ -1971,10 +2247,6 @@ def _parser() -> argparse.ArgumentParser:
     rep.add_argument("--trigger", required=True, help="the attempt report JSON (look_flags)")
     rep.add_argument("--void-fix")
     rep.add_argument("--out")
-    pa = sub.add_parser("plumbing-analyze", help="integrity counts on an existing 1,900-1,999 run")
-    pa.add_argument("--manifest", required=True)
-    pa.add_argument("--steps", type=int, default=STEPS)
-    pa.add_argument("--out")
     pl = sub.add_parser("plumbing", help="run, count and delete (1,900-1,999)")
     for p in (pl,):
         p.add_argument("--runner", required=True)
@@ -1996,6 +2268,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--attempt", choices=sorted(GATE_BLOCKS), default="1")
     run.add_argument("--void-fix")
     run.add_argument("--trigger", help="the attempt report JSON (replicate mode)")
+    run.add_argument("--decisions", default=str(DECISIONS_PATH))
     return parser
 
 
@@ -2022,16 +2295,13 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings = REAL) -> int
             return 0 if report.verdict == "PASS" else 1
         if args.command == "replicate":
             flags = load_trigger(args.trigger)
-            report = run_replicate(load_manifest(args.manifest), flags, settings, args.void_fix)
+            report = run_replicate(
+                load_manifest(args.manifest), flags, settings, args.void_fix,
+                trigger_hashes=load_trigger_hashes(args.trigger),
+            )  # fmt: skip
             sys.stdout.write(render_text(report))
             _write_reports(report, args.out)
             return 1 if report.void else 0
-        if args.command == "plumbing-analyze":
-            s = settings if settings is not REAL else scaled_settings(args.steps)
-            report = run_plumbing(load_manifest(args.manifest), s)
-            sys.stdout.write(render_text(report))
-            _write_reports(report, args.out)
-            return 0 if report.verdict == "INTEGRITY OK" else 1
         if args.command == "plumbing":
             report, timings = plumbing_command(
                 runner=[args.runner], tools=[args.dealer_tools], config_dir=Path(args.configs),
@@ -2048,7 +2318,7 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings = REAL) -> int
             mode=args.mode, runner=[args.runner], tools=[args.dealer_tools],
             config_dir=Path(args.configs), out=Path(args.out), seeds=_parse_seeds(args.seeds),
             processes=args.processes, steps=args.steps, settings=settings,
-            attempt=args.attempt, void_fix=args.void_fix,
+            attempt=args.attempt, void_fix=args.void_fix, decisions=args.decisions,
             arms=sorted({f["arm"] for f in flags}) if flags else None,
         )  # fmt: skip
         print(f"manifest: {manifest}")
