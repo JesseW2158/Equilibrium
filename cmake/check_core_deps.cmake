@@ -16,6 +16,8 @@
 #     equilibrium/agents/informed_trader.hpp only in informed_trader.* files), and it
 #     may not use the tokens forStream, deriveSeed, Stream::, RunConfig or run.seed
 #     (no agent ever receives a seed); or
+#   - is under a directory named dealer/ and includes equilibrium/market.hpp,
+#     fundamental_oracle.hpp, step_sink.hpp or engine.hpp (hard rule 3, ADR-010); or
 #   - names a std:: distribution or sampler (std::shuffle, std::sample,
 #     std::generate_canonical, std::rand, std::srand, random_device,
 #     default_random_engine; our own samplers only, ADR-004). Text inside // and
@@ -71,6 +73,12 @@ set(AGENTS_ALLOWED_INCLUDES
 )
 set(AGENTS_ORACLE_INCLUDE "equilibrium/fundamental_oracle.hpp")
 set(AGENTS_INFORMED_INCLUDE "equilibrium/agents/informed_trader.hpp")
+# What a dealer/ file (competitive dealer quote logic, ADR-010) may never include: the
+# same information-boundary list as agents/ (no market view, oracle, sink or engine).
+set(DEALER_FORBIDDEN_INCLUDES
+    equilibrium/market.hpp equilibrium/fundamental_oracle.hpp
+    equilibrium/step_sink.hpp equilibrium/engine.hpp
+)
 set(AGENTS_FORBIDDEN_TOKEN_REGEXES
     "forStream" "deriveSeed" "Stream::" "RunConfig" "run\\.seed"
 )
@@ -117,6 +125,10 @@ foreach(scan_dir IN LISTS SCAN_DIRS)
         set(in_agents FALSE)
         if("agents" IN_LIST rel_parts)
             set(in_agents TRUE)
+        endif()
+        set(in_dealer FALSE)
+        if("dealer" IN_LIST rel_parts)
+            set(in_dealer TRUE)
         endif()
         file(READ "${path}" text)
         # Make the text safe to treat as a CMake list of lines.
@@ -215,6 +227,12 @@ foreach(scan_dir IN LISTS SCAN_DIRS)
                             "\n  ${path}:${line_no}: agents/ file may not include "
                             "\"${included}\" (hard rule 3)")
                     endif()
+                endif()
+
+                if(in_dealer AND included IN_LIST DEALER_FORBIDDEN_INCLUDES)
+                    string(APPEND violations
+                        "\n  ${path}:${line_no}: dealer/ file may not include "
+                        "\"${included}\" (hard rule 3)")
                 endif()
             endif()
 

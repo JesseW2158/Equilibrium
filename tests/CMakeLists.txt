@@ -433,6 +433,23 @@ equilibrium_add_guard_selftest(NAME core_dependency_guard_agents_token_after_com
     DIR dep_guard_bad_agents
     VIOLATION [=[bad_tokens\.hpp:11: agents/ file uses forbidden token 'forStream']=])
 
+# Hard rule 3 (ADR-010): dealer/ may not include the market, oracle, step sink or
+# engine. bad_includes.hpp lines 4-7.
+foreach(entry IN ITEMS "4|market" "5|fundamental_oracle" "6|step_sink" "7|engine")
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 line)
+    list(GET parts 1 header)
+    equilibrium_add_guard_selftest(NAME core_dependency_guard_dealer_include_${header}_selftest
+        DIR dep_guard_bad_dealer
+        VIOLATION "bad_includes[.]hpp:${line}: dealer/ file may not include \"equilibrium/${header}[.]hpp\" [(]hard rule 3[)]")
+endforeach()
+
+add_test(NAME core_dependency_guard_dealer_ok
+    COMMAND ${CMAKE_COMMAND}
+        "-DSCAN_DIRS=${EQUILIBRIUM_GUARD_FIXTURES}/dep_guard_good_dealer"
+        -P "${EQUILIBRIUM_GUARD_SCRIPT}"
+)
+
 # Allowed agents/ includes, tokens only in comments, agents rules not applied outside
 # agents/, and a bare quoted include of a file that exists beside the includer.
 add_test(NAME core_dependency_guard_agents_ok
