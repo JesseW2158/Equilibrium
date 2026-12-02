@@ -793,7 +793,7 @@ Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measure
   | lag20 | +7.97 | +12.32 |
   | institutional | +6.33 | +10.81 |
 
-  - D's spread part is about 4.6 per share, against B10's 10.0.
+  - D's spread part is 4.4 per share pooled (2.502 total minus -1.893 adverse; about 4.6 for every class except lag20, which is 3.57), against B10's 10.0.
   - As expected, D is most adversely selected by informed flow (lag0 and lag5).
   - D trades about 3x more with lag20, whose information is stale, and earns +8 per share on it.
   - Reading: lag20 trades on a V from 20 steps ago, which the order flow of lag0 and lag5 has already moved through. The OFI shift leans D's quote with that flow, so D takes the other side of stale informed orders at a profit. This is consistent with the public-information mechanism, not a leak.
