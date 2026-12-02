@@ -238,7 +238,7 @@ def test_constants_block():
     assert g.A_NULL_BOUND == 0.25 == 0.5 / g.F_MAX
     assert g.ALPHA == pytest.approx(0.05 / 3)
     assert g.TOO_GOOD_PNL == 28_038.0
-    assert g.GATE_BLOCKS == {"1": (51_000, 51_199), "1r": (51_200, 51_399)}
+    assert g.GATE_BLOCKS == {"1": (51_000, 51_199)}
     assert g.VOID_IDS == {
         "CONS", "CONS-T", "BOOK", "MK4", "CAP", "INF-PX", "PAR", "ACCT",
         "DL-POST", "DL-INERT", "DL-FLOOR", "DL-EST", "DL-ANULL-TIE",
@@ -249,9 +249,9 @@ def test_constants_block():
 def test_guard_gate_blocks():
     real = g.REAL
     g.check_seed_guard("gate", range(51_000, 51_200), real, "1")
-    g.check_seed_guard("gate", range(51_200, 51_400), real, "1r", void_fix="abc1234")
     bad = [
         (range(51_200, 51_400), "1"),
+        (range(51_200, 51_400), "1r"),
         (range(51_000, 51_200), "1r"),
         (range(51_000, 51_199), "1"),
         (range(51_001, 51_201), "1"),
@@ -267,10 +267,16 @@ def test_guard_gate_blocks():
             g.check_seed_guard("gate", seeds, real, attempt, void_fix="abc1234")
 
 
-def test_guard_void_rerun_needs_a_recorded_fix():
-    for fix in (None, "", "  "):
-        with pytest.raises(g.SeedRangeError, match="void"):
-            g.check_seed_guard("gate", range(51_200, 51_400), g.REAL, "1r", void_fix=fix)
+def test_guard_refuses_the_released_block_even_with_a_void_fix():
+    # 51,200-51,399 was released after attempt 1 was not void (decisions 2026-12-02)
+    for fix in (None, "", "  ", "abc1234"):
+        for seeds in (range(51_200, 51_400), range(51_000, 51_200)):
+            with pytest.raises(g.SeedRangeError, match="released"):
+                g.check_seed_guard("gate", seeds, g.REAL, "1r", void_fix=fix)
+    with pytest.raises(g.SeedRangeError):
+        g.check_seed_guard("gate", range(51_200, 51_400), g.REAL, "1", void_fix="abc1234")
+    with pytest.raises(g.SeedRangeError, match="released"):
+        g.expected_block("gate", "1r", g.REAL)
 
 
 def test_guard_replicate_exact_block():
@@ -1212,7 +1218,7 @@ def test_main_void_exit_code_and_refused_seeds(tmp_path):
         "--analysis-commit", "abc",
     ]  # fmt: skip
     assert g.main(base_args, settings=SET) == 1
-    # attempt 1r needs --void-fix, and the seeds of 1r are not these
+    # attempt 1r is refused: its block (51,200-51,399) was released
     assert g.main([*base_args, "--attempt", "1r"], settings=SET) == 2
 
 
@@ -1546,7 +1552,7 @@ def test_run_refuses_other_seeds_and_modes(tmp_path):
         g.run_arms(**run_args(tmp_path / "y", "plumbing", [1_300, 1_301]), launcher=fake)
     with pytest.raises(g.SeedRangeError):
         g.run_arms(**run_args(tmp_path / "z", "explore", [501]), launcher=fake)
-    with pytest.raises(g.SeedRangeError, match="void"):
+    with pytest.raises(g.SeedRangeError, match="released"):
         g.run_arms(
             **run_args(tmp_path / "w", "gate", list(range(51_200, 51_400)), attempt="1r"),
             launcher=fake,

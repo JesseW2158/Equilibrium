@@ -450,3 +450,66 @@ TEST_CASE("CompetitiveDealer: the quote is a pure function of state and view",
         refs.push_back(105.0 + static_cast<double>(step));
     }
 }
+
+namespace {
+
+// Appends its seat index to a shared log each time the wrapped seat acts.
+class OrderLogger final : public equilibrium::Agent {
+public:
+    OrderLogger(std::unique_ptr<equilibrium::Agent> inner, std::size_t seat,
+                std::vector<std::size_t>& log)
+        : inner_(std::move(inner)), seat_(seat), log_(log) {}
+    AgentAction act(const BookView& view) override {
+        log_.push_back(seat_);
+        return inner_->act(view);
+    }
+    void onFill(const Fill& fill) override { inner_->onFill(fill); }
+
+private:
+    std::unique_ptr<equilibrium::Agent> inner_;
+    std::size_t seat_;
+    std::vector<std::size_t>& log_;
+};
+
+}  // namespace
+
+TEST_CASE("CompetitiveDealer: a dealer seat is a Maker seat and is reshuffled every step",
+          "[competitive_dealer][engine]") {
+    constexpr std::int64_t kSteps = 300;
+    const Config config = marketConfig(1'900, kSteps, dealerConfig());  // seats 0 (dealer), 1, 2
+    std::vector<std::size_t> log;
+    SimulationEngine engine(
+        config,
+        [&](const equilibrium::MarketGenerator& market) {
+            std::vector<Seat> seats = equilibrium::makeSeats(config, market);
+            REQUIRE(seats.size() == 3);
+            for (const Seat& seat : seats) {
+                REQUIRE(seat.role == SeatRole::Maker);  // the dealer by SeatRole, like the fixed makers
+            }
+            for (std::size_t i = 0; i < seats.size(); ++i) {
+                seats[i].agent = std::make_unique<OrderLogger>(std::move(seats[i].agent), i, log);
+            }
+            return seats;
+        });
+    REQUIRE(engine.run(kSteps) == EngineStatus::Running);
+    // Makers act first and only makers exist as non-noise seats: 3 acts per step, each seat once.
+    REQUIRE(log.size() == 3 * static_cast<std::size_t>(kSteps));
+    std::vector<std::size_t> dealer_position_count(3, 0);
+    for (std::size_t step = 0; step < static_cast<std::size_t>(kSteps); ++step) {
+        std::vector<std::size_t> seen(log.begin() + static_cast<std::ptrdiff_t>(3 * step),
+                                      log.begin() + static_cast<std::ptrdiff_t>(3 * step + 3));
+        for (std::size_t position = 0; position < 3; ++position) {
+            if (seen[position] == kDealerSeat) {
+                ++dealer_position_count[position];
+            }
+        }
+        std::sort(seen.begin(), seen.end());
+        CHECK(seen == std::vector<std::size_t>{0, 1, 2});
+    }
+    // Reshuffled: the dealer acts first, in the middle and last, each in a real share of steps
+    // (a uniform shuffle gives 100 of 300 each; a fixed order would give 300 in one position).
+    for (std::size_t position = 0; position < 3; ++position) {
+        INFO("position " << position << " count " << dealer_position_count[position]);
+        CHECK(dealer_position_count[position] > 50);
+    }
+}

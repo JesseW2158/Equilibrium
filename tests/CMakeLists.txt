@@ -68,7 +68,7 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
 # 340 listed test cases (one more, hidden, in the sources).
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 439)
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 440)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
@@ -442,6 +442,28 @@ foreach(entry IN ITEMS "4|market" "5|fundamental_oracle" "6|step_sink" "7|engine
     equilibrium_add_guard_selftest(NAME core_dependency_guard_dealer_include_${header}_selftest
         DIR dep_guard_bad_dealer
         VIOLATION "bad_includes[.]hpp:${line}: dealer/ file may not include \"equilibrium/${header}[.]hpp\" [(]hard rule 3[)]")
+endforeach()
+
+# dealer/ gets the same allowlist as agents/: noise_flow.hpp and ledger.hpp are rejected
+# too (bad_includes.hpp lines 9-10), and the seed/stream tokens (bad_tokens.hpp 6-8).
+foreach(entry IN ITEMS "9|noise_flow" "10|ledger")
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 line)
+    list(GET parts 1 header)
+    equilibrium_add_guard_selftest(NAME core_dependency_guard_dealer_include_${header}_selftest
+        DIR dep_guard_bad_dealer
+        VIOLATION "bad_includes[.]hpp:${line}: dealer/ file may not include \"equilibrium/${header}[.]hpp\" [(]hard rule 3[)]")
+endforeach()
+
+foreach(entry IN ITEMS "6|forStream" "7|RunConfig" "8|run.seed")
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 line)
+    list(GET parts 1 token)
+    string(REGEX REPLACE "[^A-Za-z0-9]" "_" label "${token}")
+    string(REPLACE "." "[.]" pattern "${token}")
+    equilibrium_add_guard_selftest(NAME core_dependency_guard_dealer_token_${label}_selftest
+        DIR dep_guard_bad_dealer
+        VIOLATION "bad_tokens[.]hpp:${line}: dealer/ file uses forbidden token '${pattern}'")
 endforeach()
 
 add_test(NAME core_dependency_guard_dealer_ok

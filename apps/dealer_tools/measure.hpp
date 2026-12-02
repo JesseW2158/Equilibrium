@@ -13,7 +13,7 @@
 // Seeds 50,000-59,999 and >= 1,000,000 are refused. Python decides the finer windows.
 // Outside --gate, a run dir whose run_meta.json has a non-empty "dealers" array (a dealer
 // seat) is refused unless --plumbing is given and the seed is in 1,900-1,999.
-// Gate path: `--gate --expect-config-hash HEX` accepts only seeds 51,000-51,399 (both flags are
+// Gate path: `--gate --expect-config-hash HEX` accepts only seeds 51,000-51,199 (both flags are
 // required together; a seed in that range without --gate is refused) and exits 2 if
 // run_meta.json's config_hash differs from HEX. Seeds >= 1,000,000 are refused even then.
 //

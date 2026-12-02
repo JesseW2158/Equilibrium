@@ -642,6 +642,7 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
   - 04f37a0: the shadow tool, and the ADR-010 f_high rule clarified, with the plumbing disclosure.
   - 4e55268: the shared seeds.py, which makes the 4a guards also refuse 51,000-59,999; configs B10, B12 and B10-off; the measure, power and distinct modules.
 - **Plumbing, disclosed:** a check on seed 1,900 at 300 steps, with fake parameters, ran the whole chain: configs, then shadow, then distinct, then runner D and D-off, then measure. It gave f_high = 2, and placement was not distinct at f = 8. This was a 300-step plumbing check with fake parameters and nothing was set from it.
+  - **Added 2026-12-02 (final review, seed disclosure):** I checked this entry and every later text in decisions.md, the ADR-010 disclosure, the thresholds file, the walkthrough and the handoff. None of them quotes an a-statistic (A-NULL) value from this check; the only outputs recorded from it are f_high = 2 and placement not distinct at f = 8. So no a value from that check was recorded or used in the record; 300 steps with fake parameters; the A-NULL bound rule (0.5 / f_max) was fixed in ADR-010 before it, and the bound's value of 0.25 comes from f_high measured on 1,200-1,299. The record cannot show what was displayed on screen during the check, only what was written down.
 - **Measurement, next:** `phase4b_measure run` on B10 and B10-off, seeds 1,000-1,199, 10,000 steps, `--log full`, at the gcc-release build of 4e55268. Then `analyze`. Only beta, sigma_prior, a_prior, gamma, the EWMA memory and the across-seed sd of the A-NULL statistic on B10-off are read.
 
 ### 2026-12-01 — Phase 4b measurement (ADR-010 s4), seeds 1,000-1,199
@@ -730,13 +731,13 @@ These were written after the thresholds file (0c1ab93) and before REPRO and any 
     - D's own raw statistic is 3.478, a ratio of 0.644.
 - **Too-good trigger (a) fired.** D minus B10 = +71,340 in E [67,137, 75,549] and +78,212 in pnl_fund. Trigger (b) did not fire: the adverse part is -1.89 per share.
   - Advisor review 9: **CLEARED.** By code inspection there is no path from V or from the current step's arrivals into the dealer. ACCT ties out, and inventory_fund is about 0.
-  - The mechanism is the touch, which is set by thin noise limit orders (small_rival_share 0.74), plus the public order-flow shift (beta 6.51). D0 earns 113k in E at the same volume share, so the skew costs about 10.8k in E for the INV-SKEW reduction.
+  - The mechanism, as read at the time, is a thin touch (small_rival_share 0.74; small_rival_share counts steps where either side's best rival level holds under 10 shares; that is weaker evidence than "the touch is set by noise orders", because it does not show who owns the level), plus the public order-flow shift (beta 6.51). Qualified in the 2026-12-02 final review: this is a reading consistent with the data, not a tested cause. Advisor review 9 cleared the trigger on code inspection, ACCT, LOOK and inventory_fund; the later replay is supporting evidence. D0 earns 113k in E at the same volume share, so the skew costs about 10.8k in E for the INV-SKEW reduction.
 - **The Welch E row** (B10 against TC(10) in 4a: +4,464 [73, 8,855]) is read as a single chance exclusion, one of two 95% tests. The configs are SHA-identical and REPRO passed. The pnl_fund row is -88 [-38k, 38k].
 - **No attempt 2.** 51,200-51,399 is released to later phases.
 
 ### 2026-12-02 — Post-hoc: why the predictions missed (written after the result)
 - The predictions rested on a false premise: "D behaves like a 16-wide seat at the touch with the fixed makers".
-- In fact the touch is usually set by thin noise limit orders (small_rival_share 0.74; the mean spread in 4a's T was about 11 ticks). So "join" puts D about 5.5 ticks from the mid, inside B10's 10.
+- In fact the touch is often thin (small_rival_share 0.74; small_rival_share counts steps where either side's best rival level holds under 10 shares; that is weaker evidence than "the touch is set by noise orders", because it does not show who owns the level; the mean spread in 4a's T was about 11 ticks). So "join" puts D about 5.5 ticks from the mid, inside B10's 10.
 - That explains both the higher volume share and the sign of D minus B10.
 - The A-NULL size (2.24, against 0.1-1 predicted) is discussed under the B10-off check below.
 
@@ -796,13 +797,25 @@ Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measure
   - D's spread part is 4.4 per share pooled (2.502 total minus -1.893 adverse; about 4.6 for every class except lag20, which is 3.57), against B10's 10.0.
   - As expected, D is most adversely selected by informed flow (lag0 and lag5).
   - D trades about 3x more with lag20, whose information is stale, and earns +8 per share on it.
-  - Reading: lag20 trades on a V from 20 steps ago, which the order flow of lag0 and lag5 has already moved through. The OFI shift leans D's quote with that flow, so D takes the other side of stale informed orders at a profit. This is consistent with the public-information mechanism, not a leak.
+  - Reading: lag20 trades on a V from 20 steps ago, which the order flow of lag0 and lag5 has already moved through. The OFI shift leans D's quote with that flow, so D takes the other side of stale informed orders at a profit. This is consistent with the data, not a proven cause.
 
-**(B) Replay of the shift from public data: PASS.**
+**(B) Replay of the shift from public data: PASS** (on per-seed summaries only; supporting evidence that ran after review 9 had cleared the trigger on code inspection, ACCT, LOOK and inventory_fund).
 - 200 of 200 reserved D seeds; max relative error 8.5e-15.
 - 10 of 10 plumbing seeds (1,900-1,909); max 3.7e-15.
-- Tolerance 1e-9; steps_acted matched exactly. Kappa, the |shift| quantiles and sigma_mean are reproduced from the logs: OFI from trades.csv, sigma from pre_arrival_ref, q from agents.csv.
+- Tolerance 1e-9; the comparison is on per-seed summaries (steps_acted, sigma_mean, kappa and |shift| q05/q50/q95), not on each step's shift; steps_acted matched exactly. Kappa, the |shift| quantiles and sigma_mean are reproduced from the logs: OFI from trades.csv, sigma from pre_arrival_ref, q from agents.csv.
 
 **(C) B10-off A-NULL mean: +1.434 [1.415, 1.453] ticks** (sd 0.141, range 1.11-1.81). As expected: positive, in 1-2, and below D-off's 2.240.
 - So about 64% of D-off's mechanical `a` is already in a dealer-free field.
-- The remaining 0.81 ticks are attributable to the dealer's own presence or feedback.
+- The remaining 0.81 ticks are the difference between D-off (seeds 51,000-51,199) and B10-off (seeds 1,000-1,199): an unpaired difference across seed blocks, with no interval, so indicative only. Reading it as the dealer's own presence or feedback is an interpretation, not isolated.
+
+### 2026-12-02 — Final review (Opus final-reviewer) of phase-4b: no blocking findings
+- Reviewed at 2355606 (the commit with the exit documents). CI run 46823434274 is green on it. The final review recorded gcc 504/504 and pytest 764 (after the post-hoc module; the earlier 736 in the docs was the count after review 8). No exact commit count or later HEAD is recorded in the exit documents; see git log.
+- **Findings and dispositions (7 non-blocking):**
+  1. Stale branch state in status, handoff and walkthrough (commit count and HEAD, "exit documents not yet committed", "CI on final HEAD not recorded"). Docs fixed.
+  2. The replay was overstated. It compared per-seed summaries (steps_acted, sigma_mean, kappa and |shift| q05/q50/q95), not each step's shift; and the trigger was cleared by advisor review 9 on code inspection, ACCT, LOOK and inventory_fund, with the replay running afterwards as supporting evidence. "Not a leak" became "consistent with the data, not a proven cause". Docs fixed.
+  3. "0.81 ticks attributable to the dealer" is an unpaired difference across seed blocks (D-off on 51,000-51,199 against B10-off on 1,000-1,199) with no interval, so indicative only; small_rival_share is weaker evidence than "the touch is set by noise orders". Docs fixed.
+  4. The `dealer/` core dependency guard is being tightened to the `agents/` allowlist and token rules. Being done by another agent now (code, not part of this docs edit).
+  5. The seed guards no longer accept 51,200-51,399 (released, not reserved for any attempt). Being done by another agent now.
+  6. Seed disclosure for the 300-step plumbing check on seed 1,900: a dated line added to the 2026-12-01 "tools complete" entry. No a value from that check appears in the record.
+  7. An engine test that a competitive_dealer seat is a maker and is reshuffled every step (CLAUDE.md rule 4). Being done by another agent now.
+- Items 4, 5 and 7 change code and tests only; none changes a frozen parameter, threshold, statistic or result of the attempt.

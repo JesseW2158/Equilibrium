@@ -269,7 +269,7 @@ TEST_CASE("measure: reserved and test seeds are refused with exit code 2", "[dea
 
 TEST_CASE("measure: the gate accepts a matching config hash on a gate seed", "[dealer_tools]") {
     TempDir dir("gate_ok");
-    for (const char* seed : {"51000", "51200", "51399"}) {
+    for (const char* seed : {"51000", "51100", "51199"}) {
         writeRun(dir.path(), kRef, kTrades, std::stoull(seed));
         const Outcome o = measure(dir.path(), seed,
                                   {"--h", "2", "--gate", "--expect-config-hash", "abcdef0123456789"});
@@ -302,8 +302,8 @@ TEST_CASE("measure: the gate refuses a wrong or missing hash, a bad seed, or no 
     o = measure(dir.path(), "51000", {"--h", "2", "--expect-config-hash", hash});
     CHECK(o.code == 2);
     CHECK(o.out.empty());
-    // seeds outside 51000-51399, with --gate and the right hash
-    for (const char* seed : {"50000", "50999", "51400", "52000", "59999", "1000000", "7", "1999"}) {
+    // seeds outside 51000-51199 (51200-51399 was released after attempt 1 was not void), with --gate and the right hash
+    for (const char* seed : {"50000", "50999", "51200", "51399", "51400", "52000", "59999", "1000000", "7", "1999"}) {
         writeRun(dir.path(), kRef, kTrades, std::stoull(seed));
         o = measure(dir.path(), seed, {"--h", "2", "--gate", "--expect-config-hash", hash});
         INFO("seed " << seed);

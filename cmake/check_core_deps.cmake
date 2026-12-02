@@ -16,8 +16,11 @@
 #     equilibrium/agents/informed_trader.hpp only in informed_trader.* files), and it
 #     may not use the tokens forStream, deriveSeed, Stream::, RunConfig or run.seed
 #     (no agent ever receives a seed); or
-#   - is under a directory named dealer/ and includes equilibrium/market.hpp,
-#     fundamental_oracle.hpp, step_sink.hpp or engine.hpp (hard rule 3, ADR-010); or
+#   - is under a directory named dealer/ and breaks the same information boundary as
+#     agents/ (hard rule 3, ADR-010): it may include only the agents/ allowlist above
+#     (types, order_book, agent, config, rng) and equilibrium/dealer/*.hpp, so no
+#     market, oracle, ledger, noise_flow, step sink or engine, and it may not use the
+#     tokens forStream, deriveSeed, Stream::, RunConfig or run.seed; or
 #   - names a std:: distribution or sampler (std::shuffle, std::sample,
 #     std::generate_canonical, std::rand, std::srand, random_device,
 #     default_random_engine; our own samplers only, ADR-004). Text inside // and
@@ -73,12 +76,8 @@ set(AGENTS_ALLOWED_INCLUDES
 )
 set(AGENTS_ORACLE_INCLUDE "equilibrium/fundamental_oracle.hpp")
 set(AGENTS_INFORMED_INCLUDE "equilibrium/agents/informed_trader.hpp")
-# What a dealer/ file (competitive dealer quote logic, ADR-010) may never include: the
-# same information-boundary list as agents/ (no market view, oracle, sink or engine).
-set(DEALER_FORBIDDEN_INCLUDES
-    equilibrium/market.hpp equilibrium/fundamental_oracle.hpp
-    equilibrium/step_sink.hpp equilibrium/engine.hpp
-)
+# A dealer/ file (competitive dealer quote logic, ADR-010) gets the agents/ allowlist
+# above plus equilibrium/dealer/*.hpp, and never the oracle or informed_trader.
 set(AGENTS_FORBIDDEN_TOKEN_REGEXES
     "forStream" "deriveSeed" "Stream::" "RunConfig" "run\\.seed"
 )
@@ -229,7 +228,9 @@ foreach(scan_dir IN LISTS SCAN_DIRS)
                     endif()
                 endif()
 
-                if(in_dealer AND included IN_LIST DEALER_FORBIDDEN_INCLUDES)
+                if(in_dealer AND included MATCHES "^equilibrium/"
+                        AND NOT included IN_LIST AGENTS_ALLOWED_INCLUDES
+                        AND NOT included MATCHES "^equilibrium/dealer/[^/]+\\.hpp$")
                     string(APPEND violations
                         "\n  ${path}:${line_no}: dealer/ file may not include "
                         "\"${included}\" (hard rule 3)")
@@ -245,6 +246,19 @@ foreach(scan_dir IN LISTS SCAN_DIRS)
                         "(hard rule 5: use the equilibrium::Rng samplers)")
                 endif()
             endforeach()
+
+            if(in_dealer)
+                foreach(regex IN LISTS AGENTS_FORBIDDEN_TOKEN_REGEXES)
+                    if(code MATCHES "(${regex})")
+                        set(token "${CMAKE_MATCH_1}")
+                        string(APPEND violations
+                            "
+  ${path}:${line_no}: dealer/ file uses forbidden token "
+                            "'${token}' (no dealer code ever receives a seed: ADR-004, "
+                            "ADR-010)")
+                    endif()
+                endforeach()
+            endif()
 
             if(in_agents)
                 foreach(regex IN LISTS AGENTS_FORBIDDEN_TOKEN_REGEXES)
@@ -276,7 +290,7 @@ if(violations)
         "JSON), use its own samplers (no std:: distributions or samplers, "
         "std::shuffle or random_device), keep agents/ behind the information "
         "boundary (no engine, ledger, step sink, seeds or streams; the oracle only "
-        "in informed_trader.*), and contain only .hpp and .cpp files.${violations}")
+        "in informed_trader.*) and keep dealer/ behind the same boundary, and contain only .hpp and .cpp files.${violations}")
 endif()
 
 if(DEFINED EXPECT_VIOLATION)

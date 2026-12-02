@@ -6,8 +6,9 @@ block (hard rules 6 and 7).
 
 Modes, each with its own seed guard (``check_seed_guard``; ``seeds.py`` underneath):
 
-* ``gate``: exactly 51,000-51,199 (attempt 1) or 51,200-51,399 (attempt 1r, only with a recorded
-  void fix). Computes every item of the file.
+* ``gate``: exactly 51,000-51,199 (attempt 1). The void-rerun block 51,200-51,399 (attempt 1r)
+  was released after attempt 1 was not void (decisions 2026-12-02) and is refused. Computes
+  every item of the file.
 * ``replicate``: exactly 1,300-1,399, for the units flagged in an attempt report's
   ``look_flags``. Computes LOOK only.
 * ``plumbing``: a subset of 1,900-1,999. Integrity pass/fail counts and timings only: no LOOK and
@@ -59,7 +60,15 @@ from equilibrium_analysis.phase3_sanity import Trades
 # ======================================================================================
 
 # Seeds
-GATE_BLOCKS = {"1": (51_000, 51_199), "1r": (51_200, 51_399)}
+GATE_BLOCKS = {"1": (51_000, 51_199)}
+# The void-rerun block 51,200-51,399 was released after attempt 1 was not void (decisions
+# 2026-12-02): "1r" stays a legal CLI value only so that it is refused with this reason.
+RELEASED_ATTEMPT = "1r"
+RELEASED_MESSAGE = (
+    "gate attempt 1r (51,200-51,399) is refused: the block was released after attempt 1 was "
+    "not void (decisions 2026-12-02)"
+)
+ATTEMPT_CHOICES = (*GATE_BLOCKS, RELEASED_ATTEMPT)
 REPLICATE_BLOCK = (1_300, 1_399)
 PLUMBING_BLOCK = (1_900, 1_999)
 NEVER_BLOCK = (50_500, 50_999)
@@ -264,13 +273,10 @@ def check_seed_guard(
         raise SeedRangeError(f"{mode}: repeated seeds")
     try:
         if mode == "gate":
+            if attempt == RELEASED_ATTEMPT:
+                raise SeedRangeError(RELEASED_MESSAGE)
             if attempt not in GATE_BLOCKS:
                 raise SeedRangeError(f"unknown attempt {attempt!r}; expected {list(GATE_BLOCKS)}")
-            if attempt == "1r" and not (void_fix and void_fix.strip()):
-                raise SeedRangeError(
-                    "gate attempt 1r (51,200-51,399) is the void rerun and needs --void-fix "
-                    "<the decisions.md commit that records the void fix>"
-                )
             lo, hi = GATE_BLOCKS[attempt]
             seedrange.check_range(got, [(lo, hi)], allow_reserved=True)
             want = list(settings.gate_seeds) if settings.gate_seeds else list(range(lo, hi + 1))
@@ -321,6 +327,8 @@ def check_config_use(
 def expected_block(mode: str, attempt: str, settings: Settings) -> list[int]:
     """The exact seed set a mode evaluates (``[]`` for plumbing, which has no fixed set)."""
     if mode == "gate":
+        if attempt == RELEASED_ATTEMPT:
+            raise SeedRangeError(RELEASED_MESSAGE)
         lo, hi = GATE_BLOCKS[attempt]
         return list(settings.gate_seeds) if settings.gate_seeds else list(range(lo, hi + 1))
     if mode == "replicate":
@@ -2281,8 +2289,8 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     gate = sub.add_parser("gate", help="the whole Phase 4b gate on a reserved block")
     gate.add_argument("--manifest", required=True)
-    gate.add_argument("--attempt", choices=sorted(GATE_BLOCKS), default="1")
-    gate.add_argument("--void-fix", help="decisions.md commit that records the void fix (1r)")
+    gate.add_argument("--attempt", choices=ATTEMPT_CHOICES, default="1")
+    gate.add_argument("--void-fix", help="unused: the void-rerun block (1r) is refused")
     gate.add_argument("--analysis-commit", required=True)
     gate.add_argument("--decisions", default=str(DECISIONS_PATH))
     gate.add_argument("--tc10-4a", help="4a's TC(10) summary.csv (or its directory)")
@@ -2310,7 +2318,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--out", required=True)
     run.add_argument("--steps", type=int, default=STEPS)
     run.add_argument("--processes", type=int, default=4)
-    run.add_argument("--attempt", choices=sorted(GATE_BLOCKS), default="1")
+    run.add_argument("--attempt", choices=ATTEMPT_CHOICES, default="1")
     run.add_argument("--void-fix")
     run.add_argument("--trigger", help="the attempt report JSON (replicate mode)")
     run.add_argument("--decisions", default=str(DECISIONS_PATH))

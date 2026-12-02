@@ -34,7 +34,7 @@ constexpr std::uint64_t kTestSeedFirst = 1'000'000;
 constexpr std::uint64_t kPlumbingFirst = 1'900;
 constexpr std::uint64_t kPlumbingLast = 1'999;
 constexpr std::uint64_t kGateFirst = 51'000;
-constexpr std::uint64_t kGateLast = 51'399;
+constexpr std::uint64_t kGateLast = 51'199;
 
 constexpr std::string_view kUsage =
     "Usage: dealer_tools measure --run-dir <dir> --seed <s> [--h 10] [--w 10]\n"
@@ -43,7 +43,7 @@ constexpr std::string_view kUsage =
     "Reads market.csv (with pre_arrival_ref), trades.csv and run_meta.json of one seed of a\n"
     "--log full run and writes one JSON line of sufficient statistics. Runs no simulation.\n"
     "Seeds 50000-59999 and >= 1000000 are refused (exit code 2), except that --gate (which needs\n"
-    "--expect-config-hash) accepts only 51000-51399 and only that config hash. Outside --gate a\n"
+    "--expect-config-hash) accepts only 51000-51199 and only that config hash. Outside --gate a\n"
     "run dir with a dealer seat needs --plumbing and a seed in 1900-1999.\n";
 
 struct Failure {
@@ -355,7 +355,7 @@ int measure(std::span<const std::string_view> args, std::ostream& out, std::ostr
     }
     if (seedRefused(options.seed, options.gate)) {
         err << "dealer_tools: seed " << options.seed
-            << (options.gate ? " is outside the gate window 51000-51399; refused\n"
+            << (options.gate ? " is outside the gate window 51000-51199; refused\n"
                              : " is reserved (50000-59999) or a test seed (>= 1000000); refused\n");
         return kExitUsage;
     }

@@ -6,3 +6,5 @@
 #include "equilibrium/step_sink.hpp"
 #include "equilibrium/engine.hpp"
 #include "equilibrium/types.hpp"
+#include "equilibrium/noise_flow.hpp"
+#include "equilibrium/ledger.hpp"
