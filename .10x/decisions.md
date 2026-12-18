@@ -819,3 +819,25 @@ Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measure
   6. Seed disclosure for the 300-step plumbing check on seed 1,900: a dated line added to the 2026-12-01 "tools complete" entry. No a value from that check appears in the record.
   7. An engine test that a competitive_dealer seat is a maker and is reshuffled every step (CLAUDE.md rule 4). Being done by another agent now.
 - Items 4, 5 and 7 change code and tests only; none changes a frozen parameter, threshold, statistic or result of the attempt.
+
+## Phase 4c
+
+### 2026-12-17 — User: the 4c floor axis is f in {0, 1} (option E), decided before any 4c design or run
+- **Basis: A-NULL alone,** the check ADR-007 made for this case (4b attempt 1: D-off a = 2.240 ticks, upper bound 2.273, against 0.25; post-hoc C: B10-off 1.434 [1.415, 1.453]). ADR-007's premise that a is near 0 with no information is false in this market. D's payoff in 4b (E +71k against B10) is not part of the basis; this decision comes after it was seen and is recorded as such.
+- **Why the floor axis had to change:** in D, a was 3.48 ticks, while D's V-based adverse part was about 1.89 per share. So the check-6 benchmark (2a against V, plus one tick) is about 4.8 ticks, and a binding floor forces a quoted spread of about 7 ticks at f = 1 and about 14 at f = 2. With f in {1, 2}, checks 5 (spread falls toward 2a) and 6 (collusion) are biased by construction toward "no competitive limit" and "collusion". These are 4b single-dealer figures; 4c sizes will differ, the direction should not.
+- **Options laid out by the orchestrator:**
+  - A: keep f in {1, 2} and relabel the floor as an h-step price-impact floor (checks 5 and 6 stay biased, stated in advance);
+  - B: floor on max(0, a - a0) with a0 from B10-off (leaves the 0.81-tick residual, a0 is from a different population, and it moves toward passing check 6);
+  - C: a longer markout horizon (re-measures beta, the a prior and f_high; helps only if impact decays, which the B10-off measurement does not suggest);
+  - D: fix f = 1 and drop the axis (6 strategies; checks 5 and 6 biased as in A);
+  - **E (recommended, chosen): f in {0, 1}.**
+- **What changes:**
+  - The 4c grid is placement {improve, join, behind} x s {1, 4} x f {0, 1} = 12 strategies.
+  - f = 0 gives w = max(0 * a, 0.5) = 0.5 ticks, the no-cross half-width only. f = 1 is ADR-007's model as frozen in 4b.
+  - The learner, not the orchestrator, finds whether the floor pays. Nothing numeric is set from 4b's payoff.
+  - f_high = 2 stays recorded as 4b's measured value; it is not in the 4c grid.
+  - The shadow tool gains the candidate f = 0 (`CompetitiveDealerConfig::floor_multiplier` already accepts [0, 100]; no core or public-header change is needed for f = 0).
+- **What does not change:** the frozen parameters (beta_ticks, gamma, sigma_prior_ticks, a_prior_ticks), h, W, the a estimator and its memory, default markup, the inventory limit, the floor formula w = max(f * a, 0.5), the skew values s in {1, 4}, and the V-based 2a benchmark of checks 5 and 6.
+- **Distinctness of the new grid, rule stated before the run:** ADR-010 s4's rule (two strategies are distinct if their bid or ask differs in at least 10% of the focal seat's acts at some q in {-5, 0, +5} lots), on all 12 strategies: every pair differing only in f (0 against 1), and every pair differing only in placement or only in s at f = 0 and at f = 1, must be distinct. Shadow run on B10, focal seat 4, 100 fresh pool seeds 1,400-1,499 (1,300-1,399 stays held for 4b's LOOK replication), 10,000 steps, the frozen parameters. If a pair fails, the grid is flagged "not fully distinct" and the user decides; nothing is changed to make it pass.
+- **A-NULL is not re-run.** Its question is answered. With f in {0, 1} the floor's mechanical content is a choice available to the learner, not a hidden constant.
+- **Next:** ADR-011 (Phase 4c) records this, amends the grid in ADR-007 and ADR-010 s4, and goes to the advisor with the 4c headers.
