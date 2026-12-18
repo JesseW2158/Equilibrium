@@ -350,10 +350,10 @@ def write_seed(root: Path, label: str, seed: int) -> None:
     meta = {**meta_for(seed), "config_hash": "x", "git_commit": "y"}
     (d / "run_meta.json").write_text(json.dumps(meta), encoding="utf-8")
     header = "step,fundamental,regime,best_bid,best_ask,mid,spread,reference_price,"
-    header += "bid_depth,ask_depth,trades,volume\n"
+    header += "bid_depth,ask_depth,trades,volume,pre_arrival_ref\n"
     lines = [header]
     for t in range(5):
-        lines.append(f"{t + 1},{FUND[t]},{REGIME[t]},99,103,101,4,{REF[t]},20,20,1,1\n")
+        lines.append(f"{t + 1},{FUND[t]},{REGIME[t]},99,103,101,4,{REF[t]},20,20,1,1,{REF[t]}\n")
     (d / "market.csv").write_text("".join(lines), encoding="utf-8")
     tl = ["step,seq,price,qty,aggressor,resting_agent,incoming_agent\n"]
     for i, (step, price, qty, aggr, resting, incoming) in enumerate(ROWS):

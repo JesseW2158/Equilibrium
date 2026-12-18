@@ -603,3 +603,219 @@ Evidence used: tuning runs only, cell (16,16) on seeds 701-702 (advisor review 4
 ### 2026-11-26 — User approved the Phase 4a merge
 - After CI passed on 0b8bf78, the user approved merging phase-4a into master, with the gate failure (TUNE-CONF predicted; WC-MARKOUT opposite direction) recorded as found.
 - Still open before 4b: the reserved-seed budget. 50,500-50,999 is left (500 seeds), while 4b needs 400 and 4c needs more. Extending it needs an ADR-006 note.
+
+## Phase 4b
+
+### 2026-11-26 — Reserved-seed budget and ADR-010 accepted
+- **Budget:** the user approved the recommendation to add a second reserved block before any 4b design. ADR-006 note: 51,000-59,999, taken in order from 51,000. 50,500-50,999 stays reserved and unassigned.
+- **ADR-010** (the competitive dealer in 4b) was accepted after three advisor reviews (record `.10x/reviews/phase-4b-advisor-reviews.md`). Its main decisions:
+  - a public pre-arrival reference series in `BookView` and `market.csv`;
+  - the placement shifted by the reservation offset, with ADR-001 rounding kept strictly;
+  - no minimum rival size;
+  - every parameter set by rule or measured in dealer-free arms;
+  - the 4c floor grid chosen from shadow quotes;
+  - arms D, D0, B10, B12 and D-off (inert informed seats);
+  - the gated family INV-SKEW, INV-BASE and A-NULL (m = 3, one-sided at 0.05/3, A-NULL bound 0.5/f_max fixed in advance);
+  - POP-D reported.
+- **ADR-007:** a note settles its open items.
+- **Public header changes approved by the orchestrator with ADR-010:**
+  - `BookView::preArrivalReferences()` and a constructor overload;
+  - `StepSnapshot::pre_arrival_ref`;
+  - the `dealer/` headers and `agents/competitive_dealer.hpp`;
+  - `CompetitiveDealerConfig`.
+- **Next:** driver tasks, tests first. Then measurement on 1,000-1,199, distinctness on 1,200-1,299, power, the user's confirmation if n > 200, the thresholds file, predictions, REPRO, and the attempt.
+
+### 2026-12-01 — Phase 4b implementation, tasks 1-5
+- Commits:
+  - b3505ac: the pre-arrival series. REPRO against faba345 was byte-identical on phase3_f, T and TC_10, seeds 1-10.
+  - ea1c225: the estimators.
+  - c2e241d: the QuoteBuilder.
+  - ef07af7: the dealer, its config and JSON. The T hash is unchanged at 65acb9acbc16a694, and F at 9211aa76f603bd2d, matching decisions.md.
+  - Task 5: the run_meta `dealers` export and `dealer_tools measure`.
+- CI passed on every pushed commit.
+- **ADR-010 s6 clarification:** the A-NULL statistic uses t + h <= T, and DL-ANULL-TIE compares on the dealer's own window, t + h <= T - 1. The tie test passes at 1e-9 relative on seeds 1-3.
+- **Core dependency guard:** `agents/` may now include the `dealer/` headers. This is a guard change, not a public-header change, and the orchestrator accepted it.
+- **Known test-name hazard:** a `;` in a Catch2 test name breaks MSVC test discovery.
+
+### 2026-12-01 — Phase 4b tools complete; measurement starts
+- Commits:
+  - 04f37a0: the shadow tool, and the ADR-010 f_high rule clarified, with the plumbing disclosure.
+  - 4e55268: the shared seeds.py, which makes the 4a guards also refuse 51,000-59,999; configs B10, B12 and B10-off; the measure, power and distinct modules.
+- **Plumbing, disclosed:** a check on seed 1,900 at 300 steps, with fake parameters, ran the whole chain: configs, then shadow, then distinct, then runner D and D-off, then measure. It gave f_high = 2, and placement was not distinct at f = 8. This was a 300-step plumbing check with fake parameters and nothing was set from it.
+  - **Added 2026-12-02 (final review, seed disclosure):** I checked this entry and every later text in decisions.md, the ADR-010 disclosure, the thresholds file, the walkthrough and the handoff. None of them quotes an a-statistic (A-NULL) value from this check; the only outputs recorded from it are f_high = 2 and placement not distinct at f = 8. So no a value from that check was recorded or used in the record; 300 steps with fake parameters; the A-NULL bound rule (0.5 / f_max) was fixed in ADR-010 before it, and the bound's value of 0.25 comes from f_high measured on 1,200-1,299. The record cannot show what was displayed on screen during the check, only what was written down.
+- **Measurement, next:** `phase4b_measure run` on B10 and B10-off, seeds 1,000-1,199, 10,000 steps, `--log full`, at the gcc-release build of 4e55268. Then `analyze`. Only beta, sigma_prior, a_prior, gamma, the EWMA memory and the across-seed sd of the A-NULL statistic on B10-off are read.
+
+### 2026-12-01 — Phase 4b measurement (ADR-010 s4), seeds 1,000-1,199
+- Built at 6cc7143, with a clean tree. The runner was run on B10 and B10-off, then `dealer_tools measure` on each seed, 200 seeds per arm. No PnL file was read. No mean of the A-NULL statistic was computed.
+- Measured parameters (params.json, verbatim):
+  - beta_ticks: 6.514402596117337
+  - gamma: 0.009962831558985233
+  - sigma_prior_ticks: 3.1681709401025966
+  - a_prior_ticks: 3.659115666175702
+- Implied EWMA memory on B10 volume: 71.2 steps. Every estimator-consistency flag is ok on both arms.
+- Across-seed sd of the A-NULL statistic on B10-off: 0.140574. This is the power input; the mean was not read.
+- These parameters are now frozen for D, D0, D-off and the shadow tool. They are not changed after any result.
+
+### 2026-12-01 — Phase 4b distinctness (ADR-010 s4), seeds 1,200-1,299; power (s6)
+- Configs D, D0, D-off and dealer_params_template.json were generated from the measured parameters. B10, B12 and B10-off are byte-unchanged.
+- Shadow run: B10 with focal seat 4, 100 seeds, 10,000 steps, 1,000,000 acts pooled. The estimator flags are ok.
+- **f_high = 2**, and grid_not_fully_distinct is false. The rule was fixed before the run.
+  - f = 4 failed on placement only: improve against join, at 0.088-0.091 (s = 1 and s = 4).
+  - f = 8 failed on all three placement pairs, at 1.1-1.5%.
+- The 4c grid is placement {improve, join, behind} x s {1, 4} x f {1, 2}. f_max = 2.
+- **A-NULL bound: 0.5 / 2 = 0.25 ticks.**
+- **Power:**
+  - sd = 0.140574 (B10-off, 1,000-1,199); z_{1-0.05/3} = 2.128.
+  - n_power = ceil((2.128 x 0.140574 / 0.125)^2) = 6, so n = max(200, 6) = **200**. No user confirmation is needed.
+  - Expected half-width at n = 200: about 0.021 ticks, against a target of 0.125 or less.
+- **Seed blocks:** attempt 1 is 51,000-51,199. The void rerun, only after a recorded fix, is 51,200-51,399.
+
+### 2026-12-01 — Predictions (phase 4b)
+These were written after the thresholds file (0c1ab93) and before REPRO and any run on 51,000. They are the orchestrator's predictions; none of them is a threshold.
+- **INV-SKEW: PASS, large.**
+  - With s = 1, kappa = gamma * sigma^2 * h is about 1 tick per lot (10 shares) when sigma is near its prior, since gamma = 1 / (sigma_prior^2 h).
+  - So a 5-lot position moves both quotes by about 5 ticks.
+  - Expected: D's mean_sq_inventory at most half of D0's.
+- **INV-BASE: PASS, read as "confounded by lower volume".**
+  - With join placement, D quotes at the best rival price. The rivals are the three makers at 16, so D is at the touch with them most of the time, while B10 at 10 sits alone inside the touch.
+  - Expected: D's volume share well below B10's (point estimate) and limit_binding_share below 0.01.
+- **A-NULL: low confidence. I lean towards FAIL (about 60%).**
+  - ref(t) is the pre-arrival reference, so an aggressor's own book impact at step t is inside ref(t+h) - ref(t).
+  - The fixed makers re-centre on the book reference, so that impact may persist with no information behind it. This is the mechanical inflation ADR-007 warned about.
+  - The bound is 0.25 ticks. Expected raw D-off mean: somewhere in 0.1-1 tick.
+  - The mean on B10-off was not read; only its sd (0.14) was.
+- **Integrity:** all PASS, and LOOK not flagged.
+- **Reported, not gated:**
+  - D minus B10 in E: negative. D behaves much like a 16-wide seat with skew, and in 4a TC(10) beat the 16-wide T seat by about 28,000 in E.
+  - D minus B12: also negative, but smaller.
+  - Neither too-good trigger fires.
+  - POP-D ANCHOR passes: D does not quote inside B10.
+
+### 2026-12-01 — REPRO (phase 4b)
+- PASS. Old build: faba345 (C:\eqb\repro-faba345). New build: da77e26, gcc-release, clean, not dirty.
+- Configs phase3_f, T and TC_10, seeds 1-10, `--log full`.
+- Byte-identical, 10 of 10 seeds per config: summary.csv, agents.csv, trades.csv and parents.csv.
+- market.csv: every old column is byte-identical, plus the new last column `pre_arrival_ref`.
+- run_meta.json: identical key by key, excluding git_commit; no `dealers` key.
+- **Still open before the attempt:** the advisor review of phase4b_gate.py (da77e26).
+
+### 2026-12-02 — Gate analysis review (advisor review 7) and the deviations it accepted
+- **Review 7** (Opus 5.5) of phase4b_gate.py at cc06ab0: CHANGES REQUIRED, 2 blocking and 13 non-blocking items, all applied in python/ only. The core and apps are untouched, so REPRO at da77e26 still covers the simulation build.
+  - B1: a missing or unreadable seed now fails MK4 and voids the attempt. Before, the analysis refused it, which could have hidden a crash as a rerunnable input error.
+  - B2: the config bytes are pinned by SHA-256, which realises the B10-off hash check by transitivity. The bytes are as committed at 2f36d34:
+    - D: 6fbb77e49f73a3cdd3e9fb267976e13e830c17ee6a7d75d9c32588c2f4941326
+    - D0: efb16dc4667fe95a940702a6061b3d9b424f4674b4578faa45a199ceb30a42dc
+    - D-off: 3a4dbb72e184c73255c44f5ad09f545528223287da05a5f2f464c575dc556136
+    - B10 = TC_10: 431b781880e4966f97305f9d5030a7e46ac384e2727209825be0e2e4bcb8b249
+    - B12 = TC_12: 6fb0cdc59bd5d25dc34e83d94c2cd11365206593d8b6ba0cf9f061d0855908fa
+    - B10-off: 5f3bfae752a7b4c6e0ae134058d8c4f71bf0b30df93d4b60daed523e41b5bb99
+- **Accepted deviations from the frozen thresholds file,** recorded before the attempt:
+  - (a) **A-BIAS:** the dealer's final EWMA of `a` is not exported. Exporting it would change the `dealers` simulation output after REPRO. The row reports the raw mean after burn-in, weighted by `burnin_shares`, against the V-based adverse part. It is a reported row only.
+  - (b) **Replicate mode** skips the cross-arm config checks, because only the flagged arms are run. Each arm's hash is still checked against the table, against the trigger report's hash, and its config against the committed bytes.
+- **A void caused by missing seeds** reports the integrity items for the seeds present. The paired rows cannot be computed and are not reported.
+
+### 2026-12-02 — Advisor review 8 (gate fixes) applied
+- Review 8 (Opus 5.5) of 4ccbfd4 found B2 resolved. It found three more crash paths that refused instead of voiding: a halted dealer seat, a failed measure call, and an arm with no readable seed. It also asked for two hardening items: settings must equal REAL on a real block, and a malformed run_meta counts as damage. All five are fixed in python/ only, with tests that failed first; pytest 736 passed.
+- The attempt build is gcc-release at the commit below. The core, apps and io are unchanged since da77e26, so REPRO covers it.
+
+### 2026-12-02 — Phase 4b attempt 1 (51,000-51,199): result
+- Build and analysis at 183fd6f. The REAL settings were used, and the run was made once. The first `run` call failed on a relative path before any seed ran; nothing was written. The report is `.10x/sanity/phase-4b-attempt1-report.md`.
+- **Verdict: GATE FAIL, on A-NULL. Not void.**
+  - Every integrity item passes in every arm. LOOK is not flagged (look_flags is empty).
+  - **INV-SKEW: PASS.** D minus D0 = -198,208 shares^2; the one-sided upper bound is -173,890.
+  - **INV-BASE: PASS, and it reads cleanly as consistent with Ho-Stoll.** D minus B10 = -271,428; the bound is -215,600. Neither confound applies: D's volume share (0.868) is above B10's (0.783), and D's limit_binding_share is 0.
+  - **A-NULL: FAIL.** The D-off estimate is 2.240 ticks, with a one-sided upper bound of 2.273, against the 0.25 bound. Supporting figures:
+    - floor_binding_share: 0.467 in D-off and 0.303 in D; f_high = 2;
+    - achieved half-width 0.032 (0.021 expected; below 0.125, so adequately powered);
+    - raw sign positive in 100% of seeds;
+    - D's own raw statistic is 3.478, a ratio of 0.644.
+- **Too-good trigger (a) fired.** D minus B10 = +71,340 in E [67,137, 75,549] and +78,212 in pnl_fund. Trigger (b) did not fire: the adverse part is -1.89 per share.
+  - Advisor review 9: **CLEARED.** By code inspection there is no path from V or from the current step's arrivals into the dealer. ACCT ties out, and inventory_fund is about 0.
+  - The mechanism, as read at the time, is a thin touch (small_rival_share 0.74; small_rival_share counts steps where either side's best rival level holds under 10 shares; that is weaker evidence than "the touch is set by noise orders", because it does not show who owns the level), plus the public order-flow shift (beta 6.51). Qualified in the 2026-12-02 final review: this is a reading consistent with the data, not a tested cause. Advisor review 9 cleared the trigger on code inspection, ACCT, LOOK and inventory_fund; the later replay is supporting evidence. D0 earns 113k in E at the same volume share, so the skew costs about 10.8k in E for the INV-SKEW reduction.
+- **The Welch E row** (B10 against TC(10) in 4a: +4,464 [73, 8,855]) is read as a single chance exclusion, one of two 95% tests. The configs are SHA-identical and REPRO passed. The pnl_fund row is -88 [-38k, 38k].
+- **No attempt 2.** 51,200-51,399 is released to later phases.
+
+### 2026-12-02 — Post-hoc: why the predictions missed (written after the result)
+- The predictions rested on a false premise: "D behaves like a 16-wide seat at the touch with the fixed makers".
+- In fact the touch is often thin (small_rival_share 0.74; small_rival_share counts steps where either side's best rival level holds under 10 shares; that is weaker evidence than "the touch is set by noise orders", because it does not show who owns the level; the mean spread in 4a's T was about 11 ticks). So "join" puts D about 5.5 ticks from the mid, inside B10's 10.
+- That explains both the higher volume share and the sign of D minus B10.
+- The A-NULL size (2.24, against 0.1-1 predicted) is discussed under the B10-off check below.
+
+### 2026-12-02 — Post-hoc analyses, expectations written before computing (advisor review 9, items 1-3)
+These are labelled post hoc and reported only. Nothing frozen in 4b changes. They are input to the 4c header review.
+- **(A) Where the +71k comes from.** Re-read of the reserved outputs only, with no rerun.
+  - Paired D minus B10 difference in E, for every account, with 95% CIs, and the zero sum shown.
+  - Expected:
+    - the noise trader loses more in D than in B10, and is the main source;
+    - the three 16-wide makers each earn less in D;
+    - the informed seats' E changes little;
+    - the focal seat's gain is mostly a per-share effect (E per share higher in D), and less a volume effect.
+  - Also: the focal seat's E per share and shares per seed in D and B10, the volume and per-share split, and D's V-based markout per share by counterparty type. Expected: D is least adversely selected against noise and most against informed.
+- **(B) Replay of the shift from public data:**
+  - inputs: OFI over t-10..t-1 from trades.csv, sigma from the pre_arrival_ref EWMA (frozen prior and half-life), q at the end of t-1;
+  - the replayed per-seed kappa and |shift| quantiles and sigma_mean must equal the dealers export within 1e-9 relative;
+  - pass/fail, on plumbing seeds 1,900-1,999 and on the reserved D outputs (re-read only).
+  - Expected: PASS.
+- **(C) The B10-off A-NULL mean,** from the existing measurement outputs on 1,000-1,199 (only its sd was read before).
+  - Expected: positive, about 1-2 ticks, below D-off's 2.24. That would mean most of the mechanical `a` is the field's persistent impact, and part is the dealer's own feedback.
+
+### 2026-12-02 — Post-hoc results (phase4b_posthoc.py; reported only, nothing gated)
+Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measurement); new runs on plumbing 1,900-1,909. 95% bootstrap CIs, seed 20261113.
+
+**(A) Where the +71k comes from.** Most of my expectations were wrong.
+- Paired D minus B10 in E, by account:
+
+  | Account | D minus B10 in E | 95% CI |
+  |---|---|---|
+  | noise | +6.7k | [4.96k, 8.44k] |
+  | informed lag0 | -7.3k | [-9.2k, -5.4k] |
+  | informed lag5 | -32.3k | [-34.5k, -30.2k] |
+  | informed lag20 | -46.2k | [-48.1k, -44.4k] |
+  | institutional | -1.1k | [-1.6k, -0.7k] |
+  | focal | +71.3k | [67.1k, 75.5k] |
+  | 16-wide makers, each | +2.6k to +3.2k | |
+
+  The sum over accounts is 6e-11.
+- The prediction (noise as the source, informed little changed, makers worse) was wrong on all three:
+  - the gain comes from the lagged informed seats, lag20 and lag5;
+  - noise loses less in D;
+  - the other makers gain.
+- **The focal seat:**
+  - shares per seed: 40,838 in D against 19,911 in B10;
+  - E per share: 2.50 in D against 1.55 in B10;
+  - split of the gain: volume part +32.4k [28.6k, 36.4k], per-share part +38.9k [30.8k, 46.9k]. Per-share is the larger, as expected, but the CIs overlap.
+- **D's V-based m0 per share, by counterparty:**
+
+  | Counterparty | D's m0 per share | B10's m0 per share |
+  |---|---|---|
+  | noise | +6.14 | +10.09 |
+  | lag0 | -9.70 | -17.99 |
+  | lag5 | -5.48 | -14.13 |
+  | lag20 | +7.97 | +12.32 |
+  | institutional | +6.33 | +10.81 |
+
+  - D's spread part is 4.4 per share pooled (2.502 total minus -1.893 adverse; about 4.6 for every class except lag20, which is 3.57), against B10's 10.0.
+  - As expected, D is most adversely selected by informed flow (lag0 and lag5).
+  - D trades about 3x more with lag20, whose information is stale, and earns +8 per share on it.
+  - Reading: lag20 trades on a V from 20 steps ago, which the order flow of lag0 and lag5 has already moved through. The OFI shift leans D's quote with that flow, so D takes the other side of stale informed orders at a profit. This is consistent with the data, not a proven cause.
+
+**(B) Replay of the shift from public data: PASS** (on per-seed summaries only; supporting evidence that ran after review 9 had cleared the trigger on code inspection, ACCT, LOOK and inventory_fund).
+- 200 of 200 reserved D seeds; max relative error 8.5e-15.
+- 10 of 10 plumbing seeds (1,900-1,909); max 3.7e-15.
+- Tolerance 1e-9; the comparison is on per-seed summaries (steps_acted, sigma_mean, kappa and |shift| q05/q50/q95), not on each step's shift; steps_acted matched exactly. Kappa, the |shift| quantiles and sigma_mean are reproduced from the logs: OFI from trades.csv, sigma from pre_arrival_ref, q from agents.csv.
+
+**(C) B10-off A-NULL mean: +1.434 [1.415, 1.453] ticks** (sd 0.141, range 1.11-1.81). As expected: positive, in 1-2, and below D-off's 2.240.
+- So about 64% of D-off's mechanical `a` is already in a dealer-free field.
+- The remaining 0.81 ticks are the difference between D-off (seeds 51,000-51,199) and B10-off (seeds 1,000-1,199): an unpaired difference across seed blocks, with no interval, so indicative only. Reading it as the dealer's own presence or feedback is an interpretation, not isolated.
+
+### 2026-12-02 — Final review (Opus final-reviewer) of phase-4b: no blocking findings
+- Reviewed at 2355606 (the commit with the exit documents). CI run 46823434274 is green on it. The final review recorded gcc 504/504 and pytest 764 (after the post-hoc module; the earlier 736 in the docs was the count after review 8). No exact commit count or later HEAD is recorded in the exit documents; see git log.
+- **Findings and dispositions (7 non-blocking):**
+  1. Stale branch state in status, handoff and walkthrough (commit count and HEAD, "exit documents not yet committed", "CI on final HEAD not recorded"). Docs fixed.
+  2. The replay was overstated. It compared per-seed summaries (steps_acted, sigma_mean, kappa and |shift| q05/q50/q95), not each step's shift; and the trigger was cleared by advisor review 9 on code inspection, ACCT, LOOK and inventory_fund, with the replay running afterwards as supporting evidence. "Not a leak" became "consistent with the data, not a proven cause". Docs fixed.
+  3. "0.81 ticks attributable to the dealer" is an unpaired difference across seed blocks (D-off on 51,000-51,199 against B10-off on 1,000-1,199) with no interval, so indicative only; small_rival_share is weaker evidence than "the touch is set by noise orders". Docs fixed.
+  4. The `dealer/` core dependency guard is being tightened to the `agents/` allowlist and token rules. Being done by another agent now (code, not part of this docs edit).
+  5. The seed guards no longer accept 51,200-51,399 (released, not reserved for any attempt). Being done by another agent now.
+  6. Seed disclosure for the 300-step plumbing check on seed 1,900: a dated line added to the 2026-12-01 "tools complete" entry. No a value from that check appears in the record.
+  7. An engine test that a competitive_dealer seat is a maker and is reshuffled every step (CLAUDE.md rule 4). Being done by another agent now.
+- Items 4, 5 and 7 change code and tests only; none changes a frozen parameter, threshold, statistic or result of the attempt.

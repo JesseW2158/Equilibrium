@@ -8,6 +8,8 @@
 #include <iterator>
 #include <sstream>
 #include <string>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include "equilibrium_io/config_json.hpp"
@@ -871,4 +873,162 @@ TEST_CASE("seats: range and cross-field errors in trader seats come from validat
         "seats[1].inventory_cap", "seats[2].parent_qty",
         "seats[1].exit_threshold_ticks", "seats[1].lag_steps", "seats[2].slices"};
     CHECK(fieldsOf(r) == expected);
+}
+
+// ---- Phase 4b seat: the competitive dealer (ADR-010 s7) -----------------------------
+
+namespace {
+
+using equilibrium::CompetitiveDealerConfig;
+using equilibrium::Placement;
+
+CompetitiveDealerConfig dealerExample() {
+    CompetitiveDealerConfig d;
+    d.quote_qty = 12;
+    d.placement = Placement::Behind;
+    d.skew_multiplier = 4.0;
+    d.floor_multiplier = 2.0;
+    d.gamma = 0.25;
+    d.beta_ticks = -1.5;
+    d.horizon_steps = 8;
+    d.ofi_window_steps = 6;
+    d.sigma_prior_ticks = 1.5;
+    d.sigma_half_life_steps = 50.0;
+    d.a_prior_ticks = 0.75;
+    d.a_volume_memory_shares = 500.0;
+    d.default_markup_ticks = 2.0;
+    d.inventory_limit_shares = 800;
+    return d;
+}
+
+}  // namespace
+
+TEST_CASE("seats: a competitive_dealer parses, every key", "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [{
+        "type": "competitive_dealer", "quote_qty": 12, "placement": "behind",
+        "skew_multiplier": 4, "floor_multiplier": 2.0, "gamma": 0.25, "beta_ticks": -1.5,
+        "horizon_steps": 8, "ofi_window_steps": 6, "sigma_prior_ticks": 1.5,
+        "sigma_half_life_steps": 50, "a_prior_ticks": 0.75, "a_volume_memory_shares": 500,
+        "default_markup_ticks": 2, "inventory_limit_shares": 800}]})");
+    CHECK(r.errors.empty());
+    REQUIRE(r.config.has_value());
+    REQUIRE(r.config->seats.size() == 1);
+    CHECK(std::get<CompetitiveDealerConfig>(r.config->seats[0]) == dealerExample());
+}
+
+TEST_CASE("seats: a competitive_dealer with no keys is the default dealer, and every placement parses",
+          "[config_json]") {
+    const auto r = parseConfig(R"({"seats": [{"type": "competitive_dealer"}]})");
+    CHECK(r.errors.empty());
+    REQUIRE(r.config.has_value());
+    CHECK(std::get<CompetitiveDealerConfig>(r.config->seats.at(0)) == CompetitiveDealerConfig{});
+
+    const std::vector<std::pair<std::string, Placement>> names = {
+        {"improve", Placement::Improve}, {"join", Placement::Join}, {"behind", Placement::Behind}};
+    for (const auto& [name, placement] : names) {
+        const auto q = parseConfig(R"({"seats": [{"type": "competitive_dealer", "placement": ")" +
+                                   name + R"("}]})");
+        INFO(name);
+        CHECK(q.errors.empty());
+        REQUIRE(q.config.has_value());
+        CHECK(std::get<CompetitiveDealerConfig>(q.config->seats.at(0)).placement == placement);
+    }
+}
+
+TEST_CASE("seats: a bad placement is an error at seats[i].placement", "[config_json]") {
+    for (const char* text :
+         {R"({"seats": [{"type": "competitive_dealer", "placement": "inside"}]})",
+          R"({"seats": [{"type": "competitive_dealer", "placement": "Join"}]})",
+          R"({"seats": [{"type": "competitive_dealer", "placement": ""}]})",
+          R"({"seats": [{"type": "competitive_dealer", "placement": 1}]})",
+          R"({"seats": [{"type": "competitive_dealer", "placement": null}]})"}) {
+        INFO(text);
+        const auto r = parseConfig(text);
+        CHECK_FALSE(r.config.has_value());
+        REQUIRE(r.errors.size() == 1);
+        CHECK(r.errors[0].field == "seats[0].placement");
+    }
+}
+
+TEST_CASE("seats: competitive_dealer unknown keys, wrong types and range errors carry dotted paths",
+          "[config_json]") {
+    {
+        const auto r = parseConfig(
+            R"({"seats": [{"type": "competitive_dealer", "half_spread_ticks": 3}]})");
+        CHECK_FALSE(r.config.has_value());
+        REQUIRE(r.errors.size() == 1);
+        CHECK(r.errors[0].field == "seats[0].half_spread_ticks");
+        CHECK(r.errors[0].message == "unknown key");
+    }
+    {
+        const auto r = parseConfig(
+            R"({"seats": [{"type": "competitive_dealer", "gamma": "big", "quote_qty": 2.5}]})");
+        CHECK_FALSE(r.config.has_value());
+        CHECK(hasError(r, "seats[0].gamma"));
+        CHECK(hasError(r, "seats[0].quote_qty"));
+    }
+    {
+        const auto r = parseConfig(R"({"seats": [{"type": "fixed_spread_maker"},
+            {"type": "competitive_dealer", "gamma": -1, "sigma_prior_ticks": 0,
+             "inventory_limit_shares": 0}]})");
+        CHECK_FALSE(r.config.has_value());
+        const std::vector<std::string> expected = {"seats[1].gamma", "seats[1].sigma_prior_ticks",
+                                                   "seats[1].inventory_limit_shares"};
+        CHECK(fieldsOf(r) == expected);
+    }
+    // The unknown-type message names the new type too.
+    const auto r = parseConfig(R"({"seats": [{"type": "noise_trader"}]})");
+    REQUIRE(r.errors.size() == 1);
+    CHECK(r.errors[0].message.find("competitive_dealer") != std::string::npos);
+}
+
+TEST_CASE("toJson: a competitive_dealer names its type first, placement as a string, keys in "
+          "struct order",
+          "[config_json]") {
+    Config c;
+    c.seats = {dealerExample()};
+    const std::string expected =
+        "{\n"
+        "      \"type\": \"competitive_dealer\",\n"
+        "      \"quote_qty\": 12,\n"
+        "      \"placement\": \"behind\",\n"
+        "      \"skew_multiplier\": 4.0,\n"
+        "      \"floor_multiplier\": 2.0,\n"
+        "      \"gamma\": 0.25,\n"
+        "      \"beta_ticks\": -1.5,\n"
+        "      \"horizon_steps\": 8,\n"
+        "      \"ofi_window_steps\": 6,\n"
+        "      \"sigma_prior_ticks\": 1.5,\n"
+        "      \"sigma_half_life_steps\": 50.0,\n"
+        "      \"a_prior_ticks\": 0.75,\n"
+        "      \"a_volume_memory_shares\": 500.0,\n"
+        "      \"default_markup_ticks\": 2.0,\n"
+        "      \"inventory_limit_shares\": 800\n"
+        "    }";
+    CHECK(toJson(c).find(expected) != std::string::npos);
+}
+
+TEST_CASE("round trip: dealers of every placement beside the other seats, awkward doubles",
+          "[config_json]") {
+    Config c = exampleConfig();
+    CompetitiveDealerConfig a = dealerExample();
+    a.placement = Placement::Improve;
+    a.gamma = 1.0 / 3.0;
+    a.beta_ticks = -1e4;
+    a.sigma_prior_ticks = 1e4;
+    a.a_prior_ticks = 0.1;
+    CompetitiveDealerConfig b = dealerExample();
+    b.placement = Placement::Join;
+    b.skew_multiplier = 0.0;
+    b.floor_multiplier = 100.0;
+    b.horizon_steps = 1;
+    b.ofi_window_steps = 10'000;
+    b.a_volume_memory_shares = 1.0;
+    c.seats = {FixedSpreadMakerConfig{3, 12}, a, b, dealerExample()};
+    REQUIRE(equilibrium::validate(c).empty());
+    const auto r = parseConfig(toJson(c));
+    CHECK(r.errors.empty());
+    REQUIRE(r.config.has_value());
+    CHECK(*r.config == c);
+    CHECK(toJson(*r.config) == toJson(c));
 }

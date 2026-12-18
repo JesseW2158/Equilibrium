@@ -61,6 +61,7 @@ from equilibrium_analysis import phase4a_configs as pc
 from equilibrium_analysis import phase4a_metrics as pm
 from equilibrium_analysis import phase4a_roles as pr
 from equilibrium_analysis import phase4a_tune as pt
+from equilibrium_analysis import seeds as seedrange
 from equilibrium_analysis.phase2_sanity import CheckResult, InputError, SeedData
 from equilibrium_analysis.phase3_sanity import Trades
 
@@ -75,9 +76,9 @@ EXTENDED_GRID = pt.EXTENDED_GRID
 GATE_BLOCKS = {"1": (50_300, 50_499), "1r": (50_500, 50_699)}
 EXPLORE_BLOCK = (501, 600)
 PLUMBING_SEEDS = (1, 999)  # the gate never reads these (plumbing, tuning and exploration seeds)
-GATE_RESERVED = (50_000, 50_999)  # exploration never reads these (the reserved gate blocks)
+# exploration never reads the reserved gate blocks (seeds.RESERVED: 50,000-59,999)
 W_STAR_TUNED = 16  # tuning result (decisions.md); the manifest must carry exactly this w*
-TEST_SEEDS_FROM = pt.TEST_SEEDS_FROM
+TEST_SEEDS_FROM = seedrange.TEST_FROM
 STEPS = 10_000
 SEAT_BAND = (0.24, 0.26)
 SEAT_CENTRE = 0.25
@@ -158,10 +159,15 @@ def check_seed_guard(
     if len(set(got)) != len(got):
         raise SeedRangeError(f"{mode}: repeated seeds")
     # Not overridable: the gate never touches 1-999, exploration never touches 50,000-50,999.
-    lo, hi = PLUMBING_SEEDS if mode == "gate" else GATE_RESERVED
-    barred = [x for x in got if lo <= x <= hi]
+    if mode == "gate":
+        lo, hi = PLUMBING_SEEDS
+        barred = [x for x in got if lo <= x <= hi]
+        where = f"{lo}-{hi}"
+    else:
+        barred = [x for x in got if seedrange.is_reserved(x)]
+        where = "50,000-59,999"
     if barred:
-        raise SeedRangeError(f"{mode}: seed {barred[0]} is in {lo}-{hi}, which {mode} never uses")
+        raise SeedRangeError(f"{mode}: seed {barred[0]} is in {where}, which {mode} never uses")
     if mode == "gate":
         if settings.gate_seeds is not None:
             want = sorted(settings.gate_seeds)

@@ -230,9 +230,12 @@ def _open_rows(path: Path, header: list[str]):
     with handle:
         reader = csv.reader(handle)
         first = next(reader, None)
-        if first != header:
+        legacy = header is ps.MARKET_HEADER and first == ps.MARKET_HEADER_LEGACY
+        if first != header and not legacy:
             raise InputError(f"{path}: header is {first}, expected {header}")
         for i, row in enumerate(reader):
+            if legacy and len(row) == len(header) - 1:
+                row = [*row, ""]
             if len(row) != len(header):
                 raise InputError(
                     f"{path} line {i + 2}: expected {len(header)} fields, got {len(row)}"

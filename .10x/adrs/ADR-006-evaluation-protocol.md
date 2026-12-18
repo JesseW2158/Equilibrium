@@ -1,6 +1,6 @@
 # ADR-006: Evaluation protocol
 
-**Status:** Accepted (Phase 0, advisor review 2026-11-12); notes added 2026-11-13 (reserved sanity seeds) and 2026-11-26 (field tuning, ADR-009)
+**Status:** Accepted (Phase 0, advisor review 2026-11-12); notes added 2026-11-13 (reserved sanity seeds), 2026-11-26 (field tuning, ADR-009) and 2026-11-26 (second reserved block)
 **Date:** 2026-11-11, revised 2026-11-12 after advisor review
 **Spec:** sections 1, 2 (C2, C3), 6
 
@@ -84,3 +84,30 @@ the next free block.
   unchanged.
 - **Open, to settle before Phase 6's first test run:** an informed-light population. P-on (one
   informed seat) is not anchored (Phase 3, DX-1).
+
+## Note, 2026-11-26 (before Phase 4b; budget approved by the user): a second reserved block
+
+- **Seeds 51,000 to 59,999 are reserved for sanity confirmations**, with the same rules as
+  50,000-50,999: no exploratory, tuning or learning run uses them, including ADR-005's "episode
+  e = seed e" learning runs, which skip both reserved ranges. Each phase's thresholds file names
+  its blocks (the attempt and the void-rerun block) before any run on them, and they are recorded in
+  `decisions.md`. A block is never reused, and a void-rerun block that goes unused is released only
+  by a line in that phase's thresholds file.
+- **Why now:** 50,500-50,999 (500 seeds) is all that is left of the first range. One phase with an
+  attempt and a void-rerun block at n = 200 needs 400 seeds, and with these sizes 4b and 4c together
+  need at least 800. The block is added before any Phase 4b run, so its size depends on no result.
+- **Order of use:** Phase 4b and the phases after it take blocks from 51,000 upward, in order. The
+  rest of the first range, 50,500-50,999, stays reserved, is unassigned and has never been run on.
+  A later note may assign it.
+- **Block sizes:** the 2026-11-13 rule ("a fresh block of 100") now reads: an attempt takes the next
+  free seeds, in consecutive blocks of 100, as many as its thresholds file states.
+- **A released void-rerun block** that was never run on becomes the next phase's first block, in order.
+- **Learning episodes (ADR-005):** episode e uses the e-th training seed outside both reserved ranges.
+  Learning episodes may overlap the 1,000-49,999 exploration pool, which is allowed for training
+  seeds. Phase 4c states which of its checks are evaluated on seeds disjoint from its learning
+  episodes.
+- **Guards:** every analysis module that refuses the reserved range in exploration or tuning mode
+  refuses 51,000-59,999 as well. One shared definition of the reserved ranges is used, not one
+  constant per phase.
+- **Unchanged:** training seeds 1-99,999 (now less both reserved ranges, for learning); the
+  1,000-49,999 exploration and tuning pool; test seeds 1,000,000 and up.

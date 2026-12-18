@@ -104,6 +104,11 @@ public:
     BookView(const OrderBook& book, AgentId self, std::int64_t step,
              std::span<const PublicTrade> tape,
              std::span<const RestingOrder> own_orders) noexcept;
+    // As above, with the public pre-arrival reference series (ADR-010 s1). The old
+    // constructor gives an empty series.
+    BookView(const OrderBook& book, AgentId self, std::int64_t step,
+             std::span<const PublicTrade> tape, std::span<const RestingOrder> own_orders,
+             std::span<const double> pre_arrival_references) noexcept;
 
     // Not copyable or movable: an agent must not keep a view and read the book
     // outside its own turn.
@@ -132,12 +137,22 @@ public:
     // This agent's resting orders, in ascending OrderId. Nobody else's.
     [[nodiscard]] std::span<const RestingOrder> ownOrders() const noexcept;
 
+    // The public pre-arrival reference series (ADR-010 s1): entry i is the reference
+    // price of step i + 1, read after every maker had acted in that step and before any
+    // arrival. Covers steps 1..step()-1 at every act in step(), by a maker or a trader:
+    // the current step is never included, so every agent sees the same series whatever
+    // its shuffle position. Empty in step 1. Carries nothing about the fundamental or
+    // about any agent. Not the same as ParentRecord::arrival_reference, which is the
+    // reference at a trader's own act.
+    [[nodiscard]] std::span<const double> preArrivalReferences() const noexcept;
+
 private:
     const OrderBook* book_;
     AgentId self_;
     std::int64_t step_;
     std::span<const PublicTrade> tape_;
     std::span<const RestingOrder> own_orders_;
+    std::span<const double> pre_arrival_references_;
 };
 
 class Agent {

@@ -1,0 +1,8 @@
+{
+  "run": { "seed": 7, "steps": 300 },
+  "seats": [
+    { "type": "competitive_dealer", "placement": "join", "skew_multiplier": 1,
+      "floor_multiplier": 1, "gamma": 0.1, "beta_ticks": 1, "sigma_prior_ticks": 1 },
+    { "type": "fixed_spread_maker", "half_spread_ticks": 4, "quote_qty": 10 }
+  ]
+}

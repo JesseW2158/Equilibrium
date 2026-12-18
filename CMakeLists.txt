@@ -35,6 +35,7 @@ add_subdirectory(apps/core_smoke)
 if(NOT EQUILIBRIUM_CORE_ONLY)
     add_subdirectory(io)
     add_subdirectory(apps/runner)
+    add_subdirectory(apps/dealer_tools)
 endif()
 
 if(EQUILIBRIUM_BUILD_TESTS)

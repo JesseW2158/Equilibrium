@@ -793,3 +793,168 @@ TEST_CASE("trader seat errors use the seat's own index among mixed seats", "[con
     const std::vector<std::string> expected = {"seats[3].order_qty", "seats[4].parent_qty"};
     CHECK(fieldsOf(validate(c)) == expected);
 }
+
+// ---- Phase 4b seat: the competitive dealer (ADR-010 s7) -----------------------------
+
+namespace {
+
+using equilibrium::CompetitiveDealerConfig;
+using equilibrium::Placement;
+
+// Every field set explicitly to a non-default value; no test depends on the defaults.
+CompetitiveDealerConfig dealer() {
+    CompetitiveDealerConfig c;
+    c.quote_qty = 12;
+    c.placement = Placement::Behind;
+    c.skew_multiplier = 4.0;
+    c.floor_multiplier = 2.0;
+    c.gamma = 0.25;
+    c.beta_ticks = -1.5;
+    c.horizon_steps = 8;
+    c.ofi_window_steps = 6;
+    c.sigma_prior_ticks = 1.5;
+    c.sigma_half_life_steps = 50.0;
+    c.a_prior_ticks = 0.75;
+    c.a_volume_memory_shares = 500.0;
+    c.default_markup_ticks = 2.0;
+    c.inventory_limit_shares = 800;
+    return c;
+}
+
+// baseConfig() with a maker in seat 0 and a dealer in seat 1.
+Config dealerSeatConfig() {
+    Config c = baseConfig();
+    c.seats = {FixedSpreadMakerConfig{5, 25}, dealer()};
+    REQUIRE(validate(c).empty());
+    return c;
+}
+
+CompetitiveDealerConfig& dealerAt(Config& c, std::size_t i) {
+    return std::get<CompetitiveDealerConfig>(c.seats.at(i));
+}
+
+struct DealerDoubleField {
+    std::string key;
+    double lo;
+    double hi;
+    bool lo_inclusive;
+    bool hi_inclusive;
+    std::function<void(CompetitiveDealerConfig&, double)> set;
+};
+
+std::vector<DealerDoubleField> dealerDoubleFields() {
+    return {
+        {"skew_multiplier", 0.0, 100.0, true, true,
+         [](CompetitiveDealerConfig& s, double v) { s.skew_multiplier = v; }},
+        {"floor_multiplier", 0.0, 100.0, true, true,
+         [](CompetitiveDealerConfig& s, double v) { s.floor_multiplier = v; }},
+        {"gamma", 0.0, 1e6, true, true, [](CompetitiveDealerConfig& s, double v) { s.gamma = v; }},
+        {"beta_ticks", -1e4, 1e4, true, true,
+         [](CompetitiveDealerConfig& s, double v) { s.beta_ticks = v; }},
+        {"sigma_prior_ticks", 0.0, 1e4, false, true,
+         [](CompetitiveDealerConfig& s, double v) { s.sigma_prior_ticks = v; }},
+        {"sigma_half_life_steps", 1.0, 1e6, true, true,
+         [](CompetitiveDealerConfig& s, double v) { s.sigma_half_life_steps = v; }},
+        {"a_prior_ticks", -1e4, 1e4, true, true,
+         [](CompetitiveDealerConfig& s, double v) { s.a_prior_ticks = v; }},
+        {"a_volume_memory_shares", 1.0, 1e9, true, true,
+         [](CompetitiveDealerConfig& s, double v) { s.a_volume_memory_shares = v; }},
+        {"default_markup_ticks", 0.0, 1e4, true, true,
+         [](CompetitiveDealerConfig& s, double v) { s.default_markup_ticks = v; }},
+    };
+}
+
+}  // namespace
+
+TEST_CASE("dealer seat: the default dealer, and an explicit one, are valid", "[config]") {
+    Config c = baseConfig();
+    c.seats = {CompetitiveDealerConfig{}};
+    CHECK(validate(c).empty());
+    CHECK(validate(dealerSeatConfig()).empty());
+}
+
+TEST_CASE("dealer seat: double fields, bounds and the seat's path", "[config]") {
+    for (const auto& f : dealerDoubleFields()) {
+        const std::string path = "seats[1]." + f.key;
+        const double inside_lo = f.lo_inclusive ? f.lo : above(f.lo);
+        const double inside_hi = f.hi_inclusive ? f.hi : below(f.hi);
+        for (const double v : {inside_lo, inside_hi}) {
+            INFO("field " << path << " value " << v);
+            Config c = dealerSeatConfig();
+            f.set(dealerAt(c, 1), v);
+            CHECK(validate(c).empty());
+        }
+        const double outside_lo = f.lo_inclusive ? below(f.lo) : f.lo;
+        const double outside_hi = f.hi_inclusive ? above(f.hi) : f.hi;
+        for (const double v : {outside_lo, outside_hi, kNaN, kInf, -kInf}) {
+            INFO("field " << path << " value " << v);
+            Config c = dealerSeatConfig();
+            f.set(dealerAt(c, 1), v);
+            const auto errors = validate(c);
+            REQUIRE(errors.size() == 1);
+            CHECK(errors[0].field == path);
+        }
+    }
+}
+
+TEST_CASE("dealer seat: integer fields, bounds are inclusive", "[config]") {
+    struct IntCase {
+        std::string key;
+        std::int64_t lo;
+        std::int64_t hi;
+        std::function<void(CompetitiveDealerConfig&, std::int64_t)> set;
+    };
+    const std::vector<IntCase> cases = {
+        {"quote_qty", kMinOrderQty, kMaxOrderQty,
+         [](CompetitiveDealerConfig& s, std::int64_t v) { s.quote_qty = v; }},
+        {"horizon_steps", 1, kMaxLagSteps,
+         [](CompetitiveDealerConfig& s, std::int64_t v) { s.horizon_steps = v; }},
+        {"ofi_window_steps", 1, kMaxLagSteps,
+         [](CompetitiveDealerConfig& s, std::int64_t v) { s.ofi_window_steps = v; }},
+        {"inventory_limit_shares", 1, 1'000'000'000,
+         [](CompetitiveDealerConfig& s, std::int64_t v) { s.inventory_limit_shares = v; }},
+    };
+    for (const auto& f : cases) {
+        const std::string path = "seats[1]." + f.key;
+        for (const std::int64_t v : {f.lo, f.hi}) {
+            INFO("field " << path << " value " << v);
+            Config c = dealerSeatConfig();
+            f.set(dealerAt(c, 1), v);
+            CHECK(validate(c).empty());
+        }
+        for (const std::int64_t v : {f.lo - 1, f.hi + 1, std::int64_t{-5},
+                                     std::numeric_limits<std::int64_t>::min(),
+                                     std::numeric_limits<std::int64_t>::max()}) {
+            INFO("field " << path << " value " << v);
+            Config c = dealerSeatConfig();
+            f.set(dealerAt(c, 1), v);
+            const auto errors = validate(c);
+            REQUIRE(errors.size() == 1);
+            CHECK(errors[0].field == path);
+        }
+    }
+}
+
+TEST_CASE("dealer seat: a placement outside the enum is an error at its path", "[config]") {
+    Config c = dealerSeatConfig();
+    dealerAt(c, 1).placement = static_cast<Placement>(7);
+    const auto errors = validate(c);
+    REQUIRE(errors.size() == 1);
+    CHECK(errors[0].field == "seats[1].placement");
+    for (const Placement p : {Placement::Improve, Placement::Join, Placement::Behind}) {
+        dealerAt(c, 1).placement = p;
+        CHECK(validate(c).empty());
+    }
+}
+
+TEST_CASE("dealer seat: errors use the seat's own index and keep declaration order",
+          "[config]") {
+    Config c = baseConfig();
+    c.seats = {dealer(), FixedSpreadMakerConfig{5, 25}, dealer()};
+    dealerAt(c, 2).inventory_limit_shares = 0;
+    dealerAt(c, 2).quote_qty = 0;
+    dealerAt(c, 0).gamma = -1.0;
+    const std::vector<std::string> expected = {"seats[0].gamma", "seats[2].quote_qty",
+                                               "seats[2].inventory_limit_shares"};
+    CHECK(fieldsOf(validate(c)) == expected);
+}

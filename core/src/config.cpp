@@ -111,6 +111,38 @@ struct SeatChecker {
                    1000.0, true);
         return ok;
     }
+
+    // Declaration order of CompetitiveDealerConfig (ADR-010 s7).
+    SeatChecks operator()(const CompetitiveDealerConfig& s) const {
+        checkRange(errors, (path + ".quote_qty").c_str(), s.quote_qty, kMinOrderQty,
+                   kMaxOrderQty);
+        const auto raw = static_cast<std::int64_t>(s.placement);
+        checkRange(errors, (path + ".placement").c_str(), raw,
+                   static_cast<std::int64_t>(Placement::Improve),
+                   static_cast<std::int64_t>(Placement::Behind));
+        checkRange(errors, (path + ".skew_multiplier").c_str(), s.skew_multiplier, 0.0, true,
+                   100.0, true);
+        checkRange(errors, (path + ".floor_multiplier").c_str(), s.floor_multiplier, 0.0, true,
+                   100.0, true);
+        checkRange(errors, (path + ".gamma").c_str(), s.gamma, 0.0, true, 1e6, true);
+        checkRange(errors, (path + ".beta_ticks").c_str(), s.beta_ticks, -1e4, true, 1e4, true);
+        checkRange(errors, (path + ".horizon_steps").c_str(), s.horizon_steps, 1, kMaxLagSteps);
+        checkRange(errors, (path + ".ofi_window_steps").c_str(), s.ofi_window_steps, 1,
+                   kMaxLagSteps);
+        checkRange(errors, (path + ".sigma_prior_ticks").c_str(), s.sigma_prior_ticks, 0.0, false,
+                   1e4, true);
+        checkRange(errors, (path + ".sigma_half_life_steps").c_str(), s.sigma_half_life_steps, 1.0,
+                   true, 1e6, true);
+        checkRange(errors, (path + ".a_prior_ticks").c_str(), s.a_prior_ticks, -1e4, true, 1e4,
+                   true);
+        checkRange(errors, (path + ".a_volume_memory_shares").c_str(), s.a_volume_memory_shares,
+                   1.0, true, 1e9, true);
+        checkRange(errors, (path + ".default_markup_ticks").c_str(), s.default_markup_ticks, 0.0,
+                   true, 1e4, true);
+        checkRange(errors, (path + ".inventory_limit_shares").c_str(), s.inventory_limit_shares, 1,
+                   1'000'000'000);
+        return {};
+    }
 };
 
 }  // namespace

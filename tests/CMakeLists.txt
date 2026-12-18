@@ -22,11 +22,19 @@ add_executable(equilibrium_tests
     core/test_engine_scripted.cpp
     core/test_engine_state.cpp
     core/test_engine_makers.cpp
+    core/test_engine_pre_arrival.cpp
     core/test_run_summary.cpp
+    core/test_estimators.cpp
+    core/test_quote_builder.cpp
+    core/test_quote_policy.cpp
+    core/test_competitive_dealer.cpp
     io/test_config_json.cpp
     apps/test_cli.cpp
     apps/test_output.cpp
     apps/test_edge.cpp
+    apps/test_dealer_export.cpp
+    apps/test_dealer_tools.cpp
+    apps/test_dealer_shadow.cpp
 )
 # The core's private headers (core/src/*_detail.hpp), for tests of internal arithmetic.
 target_include_directories(equilibrium_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/src")
@@ -36,12 +44,14 @@ target_link_libraries(equilibrium_tests PRIVATE
     equilibrium_io
     runner_cli
     runner_output
+    dealer_tools_lib
     nlohmann_json::nlohmann_json
     equilibrium_warnings
 )
 # Where the config fixtures live, so the tests do not depend on __FILE__.
 target_compile_definitions(equilibrium_tests PRIVATE
-    EQUILIBRIUM_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+    EQUILIBRIUM_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+    EQUILIBRIUM_REPO_CONFIGS_DIR="${PROJECT_SOURCE_DIR}/configs")
 # Two registrations that partition the test cases. Cases tagged [slow] run a full fuzz
 # tier (about 3x10^5 operations, each followed by a full comparison of two books); they
 # take about 10 s on gcc Debug and 30 s on MSVC Debug locally, and CI runners are
@@ -57,8 +67,8 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # own --list-tests, not of CTest's registrations; both come from the same list
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
-# 335 listed test cases (one more, hidden, in the sources).
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 337)
+# 340 listed test cases (one more, hidden, in the sources).
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 440)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
@@ -122,6 +132,18 @@ equilibrium_add_expect_test(NAME equilibrium_tests_case_count
     COMMAND "$<TARGET_FILE:equilibrium_tests>" EXIT 0
     ARGS --list-tests
     STDOUT "[^0-9]${EQUILIBRIUM_EXPECTED_TEST_CASES} test cases")
+
+# dealer_tools (ADR-010 s4): the process-level checks; the statistics are tested in
+# tests/apps/test_dealer_tools.cpp.
+equilibrium_add_expect_test(NAME dealer_tools_help EXIT 0
+    COMMAND "$<TARGET_FILE:dealer_tools>"
+    ARGS --help
+    STDOUT [=[Usage: dealer_tools measure]=])
+
+equilibrium_add_expect_test(NAME dealer_tools_refuses_gate_seed EXIT 2
+    COMMAND "$<TARGET_FILE:dealer_tools>"
+    ARGS measure --run-dir "${CMAKE_CURRENT_BINARY_DIR}/no_such_dir" --seed 51000
+    STDERR [=[reserved]=])
 
 set(EQUILIBRIUM_CONFIG_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/configs")
 
@@ -218,6 +240,28 @@ set_tests_properties(runner_traders_run_meta PROPERTIES
     FIXTURES_REQUIRED runner_out
     PASS_REGULAR_EXPRESSION
         "\"agent\": 2,[\r\n ]*\"type\": \"informed_trader\"[^]]*\"agent\": 3,[\r\n ]*\"type\": \"institutional_trader\"")
+
+# Phase 4b: a config with a competitive_dealer seat prints back, runs, and run_meta.json
+# names its type (the dealers diagnostics object is a later step, ADR-010 s7).
+equilibrium_add_runner_test(NAME runner_config_dealer EXIT 0
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/dealer.json"
+    STDOUT [=["type": "competitive_dealer".*"placement": "join"]=])
+
+equilibrium_add_runner_test(NAME runner_run_dealer EXIT 0
+    ARGS --config "${EQUILIBRIUM_CONFIG_FIXTURES}/dealer.json"
+         --out "${EQUILIBRIUM_RUNNER_OUT}/dealer"
+    STDOUT [=[seed 7: Running, 300 steps, [0-9]+ trades]=])
+set_tests_properties(runner_run_dealer PROPERTIES FIXTURES_REQUIRED runner_out)
+
+add_test(NAME runner_dealer_run_meta
+    COMMAND ${CMAKE_COMMAND} -E cat "${EQUILIBRIUM_RUNNER_OUT}/dealer/seed_7/run_meta.json")
+set_tests_properties(runner_dealer_run_meta PROPERTIES
+    DEPENDS runner_run_dealer
+    FIXTURES_REQUIRED runner_out
+    PASS_REGULAR_EXPRESSION
+        "\"agent\": 1,[
+ ]*\"type\": \"competitive_dealer\"[^]]*\"agent\": 2,[
+ ]*\"type\": \"fixed_spread_maker\"")
 
 # Summary mode runs the same config and writes no parents.csv.
 equilibrium_add_runner_test(NAME runner_run_traders_summary EXIT 0
@@ -388,6 +432,45 @@ endforeach()
 equilibrium_add_guard_selftest(NAME core_dependency_guard_agents_token_after_comment_selftest
     DIR dep_guard_bad_agents
     VIOLATION [=[bad_tokens\.hpp:11: agents/ file uses forbidden token 'forStream']=])
+
+# Hard rule 3 (ADR-010): dealer/ may not include the market, oracle, step sink or
+# engine. bad_includes.hpp lines 4-7.
+foreach(entry IN ITEMS "4|market" "5|fundamental_oracle" "6|step_sink" "7|engine")
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 line)
+    list(GET parts 1 header)
+    equilibrium_add_guard_selftest(NAME core_dependency_guard_dealer_include_${header}_selftest
+        DIR dep_guard_bad_dealer
+        VIOLATION "bad_includes[.]hpp:${line}: dealer/ file may not include \"equilibrium/${header}[.]hpp\" [(]hard rule 3[)]")
+endforeach()
+
+# dealer/ gets the same allowlist as agents/: noise_flow.hpp and ledger.hpp are rejected
+# too (bad_includes.hpp lines 9-10), and the seed/stream tokens (bad_tokens.hpp 6-8).
+foreach(entry IN ITEMS "9|noise_flow" "10|ledger")
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 line)
+    list(GET parts 1 header)
+    equilibrium_add_guard_selftest(NAME core_dependency_guard_dealer_include_${header}_selftest
+        DIR dep_guard_bad_dealer
+        VIOLATION "bad_includes[.]hpp:${line}: dealer/ file may not include \"equilibrium/${header}[.]hpp\" [(]hard rule 3[)]")
+endforeach()
+
+foreach(entry IN ITEMS "6|forStream" "7|RunConfig" "8|run.seed")
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 line)
+    list(GET parts 1 token)
+    string(REGEX REPLACE "[^A-Za-z0-9]" "_" label "${token}")
+    string(REPLACE "." "[.]" pattern "${token}")
+    equilibrium_add_guard_selftest(NAME core_dependency_guard_dealer_token_${label}_selftest
+        DIR dep_guard_bad_dealer
+        VIOLATION "bad_tokens[.]hpp:${line}: dealer/ file uses forbidden token '${pattern}'")
+endforeach()
+
+add_test(NAME core_dependency_guard_dealer_ok
+    COMMAND ${CMAKE_COMMAND}
+        "-DSCAN_DIRS=${EQUILIBRIUM_GUARD_FIXTURES}/dep_guard_good_dealer"
+        -P "${EQUILIBRIUM_GUARD_SCRIPT}"
+)
 
 # Allowed agents/ includes, tokens only in comments, agents rules not applied outside
 # agents/, and a bare quoted include of a file that exists beside the includer.

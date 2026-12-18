@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "equilibrium/agent.hpp"
+#include "equilibrium/agents/competitive_dealer.hpp"
 #include "equilibrium/agents/fixed_spread_maker.hpp"
 #include "equilibrium/agents/informed_trader.hpp"
 #include "equilibrium/agents/institutional_trader.hpp"
@@ -76,6 +77,12 @@ std::vector<Seat> makeSeats(const Config& config, const MarketGenerator& market)
                                     alternative,
                                     Rng::forStream(config.run.seed, Stream::Institutional,
                                                    seat_index))};
+                } else if constexpr (std::is_same_v<Alternative, CompetitiveDealerConfig>) {
+                    // A maker; its m0 fallback chain ends at the market's opening price.
+                    return Seat{SeatRole::Maker,
+                                std::make_unique<CompetitiveDealer>(
+                                    alternative,
+                                    static_cast<double>(config.market.opening_price_ticks))};
                 } else {
                     static_assert(kDependentFalse<Alternative>,
                                   "makeSeats: a SeatConfig alternative is not handled");
@@ -118,6 +125,7 @@ struct SimulationEngine::State {
         ledger = Ledger(accounts);
         open_orders.assign(accounts, std::set<OrderId>{});
         volume.assign(accounts, 0);
+        pre_arrival_ref.reserve(static_cast<std::size_t>(config.run.steps));
         fills.assign(accounts, 0);
     }
 
@@ -149,6 +157,10 @@ struct SimulationEngine::State {
                 return halt();
             }
         }
+
+        // The public pre-arrival reference (ADR-010 s1): after every maker, before any
+        // arrival. Const read of the book; no RNG, no state change.
+        pre_arrival_ref.push_back(book.referencePrice());
 
         // 4. Arrivals: this step's noise intents and every trader seat, one slot each,
         // shuffled together. The list length depends on the noise stream and the seats
@@ -232,10 +244,18 @@ struct SimulationEngine::State {
         }
         const AgentAction action = [&] {
             const BookView view(book, self, t, std::span<const PublicTrade>(tape),
-                                std::span<const RestingOrder>(own_scratch));
+                                std::span<const RestingOrder>(own_scratch),
+                                preArrivalSpan(t));
             return seats[seat_index].agent->act(view);
         }();
         return applyAction(seat_index, self, action, t);
+    }
+
+    // Steps 1..t-1 of the pre-arrival series: in step t's maker phase the vector holds
+    // t - 1 entries, in the arrival phase t, and every agent gets the first t - 1.
+    std::span<const double> preArrivalSpan(std::int64_t t) const {
+        const auto count = static_cast<std::size_t>(t - 1);
+        return std::span<const double>(pre_arrival_ref).first(count);
     }
 
     bool applyAction(std::size_t seat_index, AgentId self, const AgentAction& action,
@@ -411,6 +431,7 @@ struct SimulationEngine::State {
         snapshot.best_bid = book.bestBid();
         snapshot.best_ask = book.bestAsk();
         snapshot.reference_price = reference;
+        snapshot.pre_arrival_ref = pre_arrival_ref.at(static_cast<std::size_t>(t - 1));
         snapshot.bid_depth = totalDepth(Side::Buy);
         snapshot.ask_depth = totalDepth(Side::Sell);
         snapshot.trades = static_cast<std::int64_t>(step_records.size());
@@ -511,6 +532,7 @@ struct SimulationEngine::State {
     std::map<std::int64_t, std::vector<OrderId>> expiry_schedule;  // step -> noise ids
 
     std::vector<PublicTrade> tape;
+    std::vector<double> pre_arrival_ref;  // entry t - 1 is step t's; reserved to run.steps
     std::vector<Qty> volume;
     std::vector<std::int64_t> fills;
     std::uint64_t next_order_id = 1;

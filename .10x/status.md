@@ -1,9 +1,9 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 4a — Competing fixed-spread makers, exit (branch `phase-4a`, started 2026-11-26): gate FAIL on TUNE-CONF (predicted before any reserved run) and WC-MARKOUT (opposite direction, not predicted); final review done (no blocking); user approved the merge 2026-11-26; merged into master. Phase 3 approved and merged at 3120adb (gate FAIL on ST3-F alone, declared in advance).
-**Last Updated:** 2026-11-26 by orchestrator (Opus)
-**Health:** On Track
+**Current Phase:** Phase 4b exit: GATE FAIL on A-NULL (INV-SKEW, INV-BASE pass; not void); final review done (no blocking findings); awaiting the user's merge approval
+**Last Updated:** 2026-12-02 by orchestrator (Opus)
+**Health:** On Track. The gate failure is reported as found, with no attempt 2. Final review done and CI green (run 46823434274 on 2355606, the commit with the exit documents). Open before merge: the user's merge approval; check CI again on the phase-4b HEAD (see git log) after the final-review fixes. One item for the user at the 4c header review: the floor design (the A-NULL finding).
 
 ## Progress
 
@@ -93,6 +93,28 @@
 - [x] final-reviewer pass on the branch (no blocking; 6 non-blocking fixed; gcc, gcc-release, MSVC 392/392, pytest 525)
 - [x] User merge approval (approved 2026-11-26)
 
+### Phase 4b (branch `phase-4b` off master at faba345, started 2026-11-26; see git log for the commits)
+- [x] Reserved-seed budget: ADR-006 note, 51,000-59,999 (user approved 2026-11-26)
+- [x] ADR-010 drafted; advisor reviews 1-3 (CHANGES REQUIRED, CHANGES REQUIRED, APPROVE); accepted; ADR-006 second-reserved-block note; ADR-007 open items settled (7c041b2). Record `.10x/reviews/phase-4b-advisor-reviews.md`
+- [x] Task 1: public pre-arrival reference series (engine, `BookView::preArrivalReferences()`, `StepSnapshot::pre_arrival_ref`, last column of `market.csv`); REPRO against faba345 byte-identical on phase3_f, T, TC_10, seeds 1-10 (b3505ac)
+- [x] Task 2: estimators (OFI, volatility EWMA, adverse selection) (ea1c225). Task 3: pure `QuoteBuilder`, with a never-crosses property test (c2e241d). Task 4: `QuotePolicy`, `CompetitiveDealer` with diagnostics, `CompetitiveDealerConfig` and JSON; existing config hashes unchanged (ef07af7)
+- [x] Task 5: `dealers` export in `run_meta.json` via a SeatFactory collector; `dealer_tools measure` (4416907). Shadow tool, a decorated focal seat byte-identical to a plain run (04f37a0). Shared `seeds.py`, configs B10/B12/B10-off, measurement, power and distinctness analysis (4e55268). CI passed on every commit pushed during the tasks (decisions.md 2026-12-01)
+- [x] Measurement on 1,000-1,199 (plan 6cc7143; parameters and configs D/D0/D-off 2f36d34): beta_ticks 6.514402596117337, gamma 0.009962831558985233, sigma_prior_ticks 3.1681709401025966, a_prior_ticks 3.659115666175702; B10-off A-NULL sd 0.140574 (mean not read)
+- [x] Distinctness on 1,200-1,299: **f_high = 2**, grid fully distinct; A-NULL bound 0.5 / 2 = 0.25 ticks; power n = max(200, 6) = 200, no user confirmation needed (2f36d34)
+- [x] Thresholds fixed and committed alone (0c1ab93) after advisor reviews 4-6 (CHANGES REQUIRED, CHANGES REQUIRED, APPROVE; records 7aa2674); `dealer_tools` gate path and dealer-run refusal outside `--plumbing` (6311d72)
+- [x] Predictions recorded before REPRO and the attempt (232370e): INV-SKEW PASS, INV-BASE PASS, A-NULL lean FAIL (about 60%, low confidence)
+- [x] Gate analysis `phase4b_gate` (da77e26); REPRO PASS against faba345 at da77e26 (cc06ab0)
+- [x] Gate reviews 7 (2 blocking, 13 non-blocking; 4ccbfd4) and 8 (3 blocking crash paths that refused instead of voiding, 2 hardening items; 183fd6f), all applied in `python/` only; pytest 736 passed after review 8, 764 after the post-hoc module
+- [x] Attempt 1 on 51,000-51,199 (n = 200, build and analysis 183fd6f, once): **GATE FAIL on A-NULL, not void.** Integrity passes in every arm and LOOK is not flagged. INV-SKEW PASS (D minus D0 -198,208 shares^2, bound -173,890). INV-BASE PASS (D minus B10 -271,428, bound -215,600; D volume share 0.868 against B10's 0.783, D limit_binding_share 0). **A-NULL FAIL: D-off 2.240 ticks, bound 2.273, against 0.25** (floor_binding_share 0.467 in D-off, 0.303 in D). No attempt 2; 51,200-51,399 released to later phases (report `.10x/sanity/phase-4b-attempt1-report.md`, 11919ba)
+- [x] Too-good trigger (a) fired (D minus B10 +71,340 in E [67,137, 75,549], +78,212 in pnl_fund, against 28,038); trigger (b) did not (adverse part -1.89 per share). Advisor review 9: CLEARED (no path from V or current arrivals into the dealer; ACCT, LOOK, inventory_fund consistent). Welch E row (+4,464 [73, 8,855]) read as a single chance exclusion
+- [x] Post-hoc, reported only, expectations committed first (11919ba), results in 7adc1e8: the false premise behind the predictions recorded; (A) paired D minus B10 in E by account (gain from the lagged informed seats; most expectations wrong); (B) public-data replay of the shift PASS (200 of 200 reserved seeds, max relative error 8.5e-15); (C) B10-off A-NULL mean +1.434 [1.415, 1.453]
+- [x] Core dependency guard applies the information-boundary include rule to `dealer/` (603624a; advisor review 9 item 3)
+- [x] Seed blocks used: measurement 1,000-1,199; distinctness 1,200-1,299; LOOK replication 1,300-1,399 unused; plumbing 1,900 and 1,900-1,909; REPRO 1-10; reserved 51,000-51,199 (51,200-51,399 released; next reserved seeds 50,500-50,999 and 51,200-59,999)
+- [x] Walkthrough `.10x/reviews/phase-4b-walkthrough.md`, handoff and status written and committed (2355606); CI run 46823434274 green on it
+- [x] Final review (Opus final-reviewer, 2026-12-02): no blocking findings; 7 non-blocking items, fixed in the commit after 2355606 (see git log). It recorded gcc 504/504 and pytest 764 (after the post-hoc module).
+- [x] CI run 46823434274 green on 2355606. After the final-review fixes, check CI on the phase-4b HEAD (see git log)
+- [ ] User merge approval
+
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
 - [x] User approved Phase 0 (2026-11-13); `phase-0-setup` merged into `master`
@@ -103,7 +125,7 @@
 - [x] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger (approved 2026-11-25)
 - [x] Phase 3 — Informed and institutional traders (approved 2026-11-26; merged at 3120adb; gate FAIL on ST3-F alone, declared in advance)
 - [x] Phase 4a — Competing fixed-spread makers (gate FAIL on TUNE-CONF and WC-MARKOUT; approved and merged 2026-11-26)
-- [ ] Phase 4b — Competitive dealer model
+- [ ] Phase 4b — Competitive dealer model (exit documents written; gate FAIL on A-NULL; awaiting final review and the user's merge approval)
 - [ ] Phase 4c — Learner and equilibrium checks
 - [ ] Phase 5 — Stylized facts
 - [ ] Phase 6 — Analysis
