@@ -121,6 +121,12 @@ std::optional<Failure> parseOptions(std::span<const std::string_view> args, Opti
     if (!options.have_seed) {
         return Failure{"--seed is required"};
     }
+    if (options.gate != options.have_hash) {
+        return Failure{"--gate and --expect-config-hash are required together"};
+    }
+    if (options.gate && options.plumbing) {
+        return Failure{"--gate and --plumbing exclude each other"};
+    }
     if (options.h < 1 || options.w < 1) {
         return Failure{"--h and --w must be >= 1"};
     }
@@ -195,13 +201,96 @@ std::optional<std::size_t> columnOf(const std::vector<std::string_view>& header,
 
 struct Tape {
     std::vector<double> ref;  // ref[t] for t = 1..T; ref[0] unused
+    std::vector<std::int64_t> trade_counts;  // market.csv's trades of step t, index t
     std::vector<PublicTrade> trades;
     std::vector<double> buy;   // aggressor volume by step, index t
     std::vector<double> sell;
     std::int64_t steps = 0;
 };
 
-// market.csv: steps 1..T in order, with pre_arrival_ref.
+// What run_meta.json says about the run.
+struct Meta {
+    std::uint64_t seed = 0;
+    std::string config_hash;
+    bool has_dealer_seat = false;
+    std::uint64_t steps = 0;   // steps_completed, equal to steps_requested
+    std::uint64_t trades = 0;  // stats.trades
+};
+
+// The member `key` of `object`, which must be written as a non-negative integer: get<> would
+// convert a float or a negative number, and a float out of range is undefined behaviour.
+std::optional<Failure> readCount(const nlohmann::json& object, const char* key,
+                                 std::uint64_t& value) {
+    const auto& member = object.at(key);
+    if (!member.is_number_unsigned()) {
+        return Failure{std::string(key) + " is not a non-negative integer"};
+    }
+    value = member.get<std::uint64_t>();
+    return std::nullopt;
+}
+
+// The seats of the resolved config decide whether the run has a dealer. The "dealers"
+// diagnostics must match them: one entry per dealer seat, none without one.
+std::optional<Failure> readDealerSeats(const nlohmann::json& meta, bool& has_dealer_seat) {
+    const auto& seats = meta.at("config").at("seats");
+    if (!seats.is_array()) {
+        return Failure{"config.seats is not an array"};
+    }
+    std::size_t dealer_seats = 0;
+    for (const auto& seat : seats) {
+        if (seat.at("type").get<std::string>() == "competitive_dealer") {
+            ++dealer_seats;
+        }
+    }
+    const auto dealers = meta.find("dealers");
+    const bool match = dealers == meta.end()
+                           ? dealer_seats == 0
+                           : dealers->is_array() && dealers->size() == dealer_seats;
+    if (!match) {
+        return Failure{"dealers does not have one entry per competitive_dealer seat of config"};
+    }
+    has_dealer_seat = dealer_seats > 0;
+    return std::nullopt;
+}
+
+// Reads run_meta.json. Only a completed --log full run is accepted: the other files of
+// anything else do not hold the whole run.
+std::optional<Failure> readMeta(const std::string& text, Meta& out) {
+    try {
+        const auto meta = nlohmann::json::parse(text);
+        if (auto failure = readCount(meta, "seed", out.seed)) {
+            return failure;
+        }
+        out.config_hash = meta.at("config_hash").get<std::string>();
+        if (auto failure = readDealerSeats(meta, out.has_dealer_seat)) {
+            return failure;
+        }
+        if (meta.at("status").get<std::string>() != "running") {
+            return Failure{"status is not \"running\": the run did not complete"};
+        }
+        if (meta.at("log").get<std::string>() != "full") {
+            return Failure{"log is not \"full\""};
+        }
+        std::uint64_t requested = 0;
+        if (auto failure = readCount(meta, "steps_requested", requested)) {
+            return failure;
+        }
+        if (auto failure = readCount(meta, "steps_completed", out.steps)) {
+            return failure;
+        }
+        if (out.steps != requested) {
+            return Failure{"steps_completed is not steps_requested"};
+        }
+        if (auto failure = readCount(meta.at("stats"), "trades", out.trades)) {
+            return failure;
+        }
+    } catch (const nlohmann::json::exception& e) {
+        return Failure{e.what()};
+    }
+    return std::nullopt;
+}
+
+// market.csv: steps 1..T in order, with trades and pre_arrival_ref.
 std::optional<Failure> loadMarket(const fs::path& path, Tape& tape) {
     std::string text;
     if (!readFile(path, text)) {
@@ -214,14 +303,16 @@ std::optional<Failure> loadMarket(const fs::path& path, Tape& tape) {
     const auto header = splitFields(lines[0]);
     const auto step_col = columnOf(header, "step");
     const auto ref_col = columnOf(header, "pre_arrival_ref");
+    const auto trades_col = columnOf(header, "trades");
     if (!ref_col.has_value()) {
         return Failure{path.string() +
                        " has no pre_arrival_ref column (run the runner of Phase 4b with --log full)"};
     }
-    if (!step_col.has_value()) {
-        return Failure{path.string() + " has no step column"};
+    if (!step_col.has_value() || !trades_col.has_value()) {
+        return Failure{path.string() + " has no step or no trades column"};
     }
     tape.ref.assign(1, 0.0);
+    tape.trade_counts.assign(1, 0);
     for (std::size_t row = 1; row < lines.size(); ++row) {
         const auto fields = splitFields(lines[row]);
         if (fields.size() != header.size()) {
@@ -239,7 +330,12 @@ std::optional<Failure> loadMarket(const fs::path& path, Tape& tape) {
             return Failure{path.string() + ": steps are not 1, 2, 3, ... at line " +
                            std::to_string(row + 1)};
         }
+        std::int64_t trades = 0;
+        if (!parseNumber(fields[*trades_col], trades)) {
+            return Failure{path.string() + ": bad trades at line " + std::to_string(row + 1)};
+        }
         tape.ref.push_back(ref);
+        tape.trade_counts.push_back(trades);
     }
     tape.steps = static_cast<std::int64_t>(tape.ref.size()) - 1;
     if (tape.steps < 1) {
@@ -248,7 +344,9 @@ std::optional<Failure> loadMarket(const fs::path& path, Tape& tape) {
     return std::nullopt;
 }
 
-// trades.csv: step, seq, price, qty, aggressor; steps nondecreasing and within 1..T.
+// trades.csv: step, seq, price, qty, aggressor; steps nondecreasing and within 1..T, seq
+// 1, 2, 3, ..., price and qty within the core's bounds, and as many rows in each step as
+// market.csv counts.
 std::optional<Failure> loadTrades(const fs::path& path, Tape& tape) {
     std::string text;
     if (!readFile(path, text)) {
@@ -270,6 +368,7 @@ std::optional<Failure> loadTrades(const fs::path& path, Tape& tape) {
     const auto count = static_cast<std::size_t>(tape.steps) + 1;
     tape.buy.assign(count, 0.0);
     tape.sell.assign(count, 0.0);
+    std::vector<std::int64_t> rows(count, 0);
     std::int64_t last_step = 0;
     for (std::size_t row = 1; row < lines.size(); ++row) {
         const auto fields = splitFields(lines[row]);
@@ -290,14 +389,29 @@ std::optional<Failure> loadTrades(const fs::path& path, Tape& tape) {
         } else {
             return Failure{where + ": aggressor is neither buy nor sell"};
         }
-        if (trade.step < 1 || trade.step > tape.steps || trade.step < last_step || trade.qty < 0) {
-            return Failure{where + ": step out of range or out of order, or negative qty"};
+        if (trade.step < 1 || trade.step > tape.steps || trade.step < last_step) {
+            return Failure{where + ": step out of range or out of order"};
+        }
+        if (trade.seq != tape.trades.size() + 1) {
+            return Failure{where + ": seq is not 1, 2, 3, ..."};
+        }
+        if (trade.price < kMinPriceTicks || trade.price > kMaxPriceTicks ||
+            trade.qty < kMinOrderQty || trade.qty > kMaxOrderQty) {
+            return Failure{where + ": price or qty out of bounds"};
         }
         last_step = trade.step;
         const auto idx = static_cast<std::size_t>(trade.step);
+        ++rows[idx];
         (trade.aggressor == Side::Buy ? tape.buy : tape.sell)[idx] +=
             static_cast<double>(trade.qty);
         tape.trades.push_back(trade);
+    }
+    for (std::size_t t = 1; t < count; ++t) {
+        if (rows[t] != tape.trade_counts[t]) {
+            return Failure{path.string() + ": step " + std::to_string(t) + " has " +
+                           std::to_string(rows[t]) + " trades, market.csv counts " +
+                           std::to_string(tape.trade_counts[t])};
+        }
     }
     return std::nullopt;
 }
@@ -349,10 +463,6 @@ int measure(std::span<const std::string_view> args, std::ostream& out, std::ostr
         err << "dealer_tools: " << failure->message << '\n' << kUsage;
         return kExitUsage;
     }
-    if (options.gate && !options.have_hash) {
-        err << "dealer_tools: --gate requires --expect-config-hash\n";
-        return kExitUsage;
-    }
     if (seedRefused(options.seed, options.gate)) {
         err << "dealer_tools: seed " << options.seed
             << (options.gate ? " is outside the gate window 51000-51199; refused\n"
@@ -366,32 +476,24 @@ int measure(std::span<const std::string_view> args, std::ostream& out, std::ostr
         err << "dealer_tools: cannot read " << (options.run_dir / "run_meta.json").string() << '\n';
         return kExitUsage;
     }
-    std::uint64_t meta_seed = 0;
-    std::string config_hash;
-    bool has_dealer_seat = false;
-    try {
-        const auto meta = nlohmann::json::parse(meta_text);
-        const auto dealers = meta.find("dealers");
-        has_dealer_seat = dealers != meta.end() && dealers->is_array() && !dealers->empty();
-        meta_seed = meta.at("seed").get<std::uint64_t>();
-        config_hash = meta.at("config_hash").get<std::string>();
-    } catch (const nlohmann::json::exception& e) {
-        err << "dealer_tools: run_meta.json: " << e.what() << '\n';
+    Meta meta;
+    if (const auto failure = readMeta(meta_text, meta)) {
+        err << "dealer_tools: run_meta.json: " << failure->message << '\n';
         return kExitUsage;
     }
-    if (!options.gate && has_dealer_seat &&
+    if (!options.gate && meta.has_dealer_seat &&
         !(options.plumbing && options.seed >= kPlumbingFirst && options.seed <= kPlumbingLast)) {
         err << "dealer_tools: run_meta.json has a dealer seat; outside --gate that needs "
                "--plumbing and a seed in 1900-1999; refused\n";
         return kExitUsage;
     }
-    if (options.gate && config_hash != options.expect_hash) {
-        err << "dealer_tools: run_meta.json config_hash " << config_hash << " is not the expected "
-            << options.expect_hash << "; refused\n";
+    if (options.gate && meta.config_hash != options.expect_hash) {
+        err << "dealer_tools: run_meta.json config_hash " << meta.config_hash
+            << " is not the expected " << options.expect_hash << "; refused\n";
         return kExitUsage;
     }
-    if (meta_seed != options.seed) {
-        err << "dealer_tools: run_meta.json records seed " << meta_seed << ", not " << options.seed
+    if (meta.seed != options.seed) {
+        err << "dealer_tools: run_meta.json records seed " << meta.seed << ", not " << options.seed
             << '\n';
         return kExitUsage;
     }
@@ -406,6 +508,12 @@ int measure(std::span<const std::string_view> args, std::ostream& out, std::ostr
         return kExitUsage;
     }
     const std::int64_t steps = tape.steps;
+    if (static_cast<std::uint64_t>(steps) != meta.steps || tape.trades.size() != meta.trades) {
+        err << "dealer_tools: market.csv has " << steps << " steps and trades.csv "
+            << tape.trades.size() << " trades, run_meta.json counts " << meta.steps << " and "
+            << meta.trades << '\n';
+        return kExitUsage;
+    }
 
     // OLS sums: OFI_w(t) from trades of steps < t only, paired with ref[t + h] - ref[t].
     OrderFlowImbalance ofi(options.w);
@@ -416,7 +524,8 @@ int measure(std::span<const std::string_view> args, std::ostream& out, std::ostr
     double sxx = 0.0;
     double sxy = 0.0;
     double syy = 0.0;
-    for (std::int64_t t = 1; t + options.h <= steps; ++t) {
+    // steps - h cannot overflow (both are positive); t + h could.
+    for (std::int64_t t = 1; t <= steps - options.h; ++t) {
         while (next_trade < tape.trades.size() && tape.trades[next_trade].step < t) {
             ofi.add(tape.trades[next_trade++]);
         }
@@ -451,7 +560,7 @@ int measure(std::span<const std::string_view> args, std::ostream& out, std::ostr
     using Json = nlohmann::ordered_json;
     Json j = Json::object();
     j["seed"] = options.seed;
-    j["config_hash"] = config_hash;
+    j["config_hash"] = meta.config_hash;
     j["steps"] = steps;
     j["h"] = options.h;
     j["w"] = options.w;
@@ -475,6 +584,11 @@ int measure(std::span<const std::string_view> args, std::ostream& out, std::ostr
     j["volatility_consistent"] = volatility.consistent();
     j["adverse_selection_consistent"] = as_consistent && as_dealer_consistent;
     out << j.dump() << '\n';
+    out.flush();  // a buffered write can fail only here
+    if (!out) {
+        err << "dealer_tools: cannot write the result\n";
+        return kExitUsage;
+    }
     return 0;
 }
 

@@ -162,6 +162,15 @@ def test_malformed_lines_refused(mutate) -> None:
         bd.analyze_lines([line])
 
 
+@pytest.mark.parametrize("flag", ["false", "true", 0, 1, None])
+def test_estimators_consistent_must_be_a_bool(tmp_path: Path, flag) -> None:
+    line = make_line(1_200, all_distinct)
+    line["estimators_consistent"] = flag
+    with pytest.raises(bd.DistinctError, match="estimators_consistent"):
+        bd.analyze_lines([line])
+    assert bd.main(["--in", str(write(tmp_path, [line]))]) == 2
+
+
 def test_mixed_config_hashes_refused() -> None:
     a = make_line(1_200, all_distinct)
     b = make_line(1_201, all_distinct)
@@ -351,6 +360,22 @@ def test_4c_duplicates_are_listed_among_all_66_pairs() -> None:
 def test_4c_requires_exactly_seeds_1400_to_1499(seeds) -> None:
     with pytest.raises(seedrange.SeedRangeError):
         bd.analyze_lines(lines_4c(differ_except({}), seeds), bd.GRID_4C)
+
+
+@pytest.mark.parametrize("steps", [9_999, 10_001, 2_000, "10000", None])
+def test_4c_refuses_a_line_that_is_not_10000_steps(steps) -> None:
+    lines = lines_4c(differ_except({}))
+    lines[50] = {**lines[50], "steps": steps}
+    if steps is None:
+        del lines[50]["steps"]
+    with pytest.raises(bd.DistinctError, match="steps"):
+        bd.analyze_lines(lines, bd.GRID_4C)
+
+
+def test_4b_does_not_look_at_steps() -> None:
+    line = make_line(1_200, all_distinct)
+    line["steps"] = 2_000
+    assert bd.analyze_lines([line]).f_high == 2
 
 
 def test_the_grids_do_not_accept_each_others_lines() -> None:

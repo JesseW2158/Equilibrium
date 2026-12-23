@@ -432,6 +432,53 @@ TEST_CASE("engine: seats are drained even with no sink", "[engine][traders]") {
     CHECK(trader->drains == 7);
 }
 
+namespace {
+
+// Keeps what it is handed, deletes it (as an agent with the engine's own vector could) and
+// appends one record of its own.
+class ParentSnoop final : public Agent {
+public:
+    AgentAction act(const BookView&) override { return {}; }
+    void onFill(const Fill&) override {}
+    void drainParentRecords(std::vector<ParentRecord>& out) override {
+        handed.insert(handed.end(), out.begin(), out.end());
+        out.clear();
+        out.push_back(record(1, 1, ++drains));
+    }
+
+    std::vector<ParentRecord> handed;
+    equilibrium::Qty drains = 0;
+};
+
+}  // namespace
+
+TEST_CASE("engine: a seat is handed only an empty record vector of its own",
+          "[engine][traders]") {
+    Config config = et::makeConfig(73, 3);
+    et::SeatSet seats;
+    std::vector<ParentSnoop*> snoops;
+    for (const SeatRole role : {SeatRole::Maker, SeatRole::Trader, SeatRole::Trader}) {
+        snoops.push_back(seats.add(role, std::make_unique<ParentSnoop>()));
+    }
+    et::RecordingSink sink;
+    SimulationEngine engine(config, seats.factory(), &sink);
+    REQUIRE(engine.run(3) == EngineStatus::Running);
+
+    // Information boundary: no seat ever sees another seat's records.
+    for (const ParentSnoop* snoop : snoops) {
+        CHECK(snoop->handed.empty());
+    }
+    // ... and none can delete them: every record reaches the sink, in seat order.
+    REQUIRE(sink.steps.size() == 3);
+    for (const et::RecordedStep& step : sink.steps) {
+        REQUIRE(step.parent_records.size() == 3);
+        for (std::size_t i = 0; i < 3; ++i) {
+            CHECK(step.parent_records[i].agent.value == i + 1);
+            CHECK(step.parent_records[i].filled_qty == step.step);
+        }
+    }
+}
+
 // ---- common random numbers under a swap of two seats of different types --------------
 
 namespace {

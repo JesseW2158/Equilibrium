@@ -8,8 +8,9 @@
 /* A block comment may also mention std::normal_distribution and
    std::ranges::shuffle across several lines without tripping the guard. */
 
-inline unsigned long long draw(std::mt19937_64& engine) {
-    return engine();  // not a std::exponential_distribution
+// Drawing through equilibrium::Rng is how the core uses randomness.
+inline unsigned long long draw(equilibrium::Rng& rng) {
+    return rng.nextU64();  // not a std::exponential_distribution
 }
 
 // Longer std:: names that merely start like a forbidden one must pass.

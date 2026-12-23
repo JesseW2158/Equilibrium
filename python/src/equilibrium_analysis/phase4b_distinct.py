@@ -15,10 +15,10 @@ Two strategies are distinct if they differ on at least 10% of acts at some q.
   the 4c header review decides). The report lists, per candidate, the failing pairs with their
   minimum and maximum differing share over q.
 
-``--grid 4c``: floors 0, 1 (66 pairs), seeds exactly 1,400-1,499. Every pair differing only in f,
-and every pair differing only in s or only in placement at f = 0 and at f = 1, must be distinct;
-a failing pair sets ``grid_not_fully_distinct`` (exit code 3). Every pair with no differing act at
-any q is listed as a behavioural duplicate.
+``--grid 4c``: floors 0, 1 (66 pairs), seeds exactly 1,400-1,499, 10,000 steps each. Every pair
+differing only in f, and every pair differing only in s or only in placement at f = 0 and at f = 1,
+must be distinct; a failing pair sets ``grid_not_fully_distinct`` (exit code 3). Every pair with no
+differing act at any q is listed as a behavioural duplicate.
 """
 
 from __future__ import annotations
@@ -49,6 +49,7 @@ class Grid:
     floors: tuple[int, ...]
     seed_range: tuple[int, int]
     every_seed: bool = False  # every seed of seed_range must be present
+    steps: int | None = None  # the steps every line must have run; None: not checked
 
     @cached_property
     def strategies(self) -> tuple[tuple[tuple[str, Any], ...], ...]:
@@ -77,7 +78,7 @@ class Grid:
 
 
 GRID_4B = Grid(floors=(1, 2, 4, 8), seed_range=(1_200, 1_299))
-GRID_4C = Grid(floors=(0, 1), seed_range=(1_400, 1_499), every_seed=True)
+GRID_4C = Grid(floors=(0, 1), seed_range=(1_400, 1_499), every_seed=True, steps=10_000)
 GRIDS = {"4b": GRID_4B, "4c": GRID_4C}
 STRATEGIES = GRID_4B.strategies
 PAIRS = GRID_4B.pairs
@@ -145,7 +146,11 @@ def _check_line(line: dict[str, Any], grid: Grid) -> None:
         for row in differ:
             if any(not isinstance(c, int) or c < 0 or c > acts for c in row):
                 raise DistinctError(f"{where}: a count is outside 0..acts")
-        line["config_hash"], line["estimators_consistent"], line["seed"]  # noqa: B018
+        if grid.steps is not None and line["steps"] != grid.steps:
+            raise DistinctError(f"{where}: steps is not {grid.steps}")
+        if not isinstance(line["estimators_consistent"], bool):
+            raise DistinctError(f"{where}: estimators_consistent must be true or false")
+        line["config_hash"], line["seed"]  # noqa: B018
     except (KeyError, TypeError) as err:
         raise DistinctError(f"{where}: malformed line ({err!r})") from err
 

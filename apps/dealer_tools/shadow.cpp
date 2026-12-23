@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include <charconv>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <limits>
@@ -310,6 +311,13 @@ std::string parseDealerParams(std::string_view text, CompetitiveDealerConfig& ou
     } else {
         object["type"] = "competitive_dealer";
     }
+    // The calibration values have placeholder defaults (config.hpp), and a zero gamma would
+    // make strategies that differ only in s quote alike: they must be given.
+    for (const char* key : {"gamma", "beta_ticks", "sigma_prior_ticks", "a_prior_ticks"}) {
+        if (!object.contains(key)) {
+            return std::string("dealer params: ") + key + " is required";
+        }
+    }
     nlohmann::json document = nlohmann::json::object();
     document["seats"] = nlohmann::json::array({object});
     const auto parsed = io::parseConfig(document.dump());
@@ -326,6 +334,22 @@ std::string parseDealerParams(std::string_view text, CompetitiveDealerConfig& ou
     }
     out = *dealer;
     return "";
+}
+
+int writeShadowOutput(const std::string& out_path, const std::string& lines, bool overflow,
+                      std::ostream& err) {
+    if (overflow) {
+        err << "dealer_tools shadow: a ledger overflow; nothing is written\n";
+        return kExitOverflow;
+    }
+    std::ofstream file(out_path, std::ios::binary | std::ios::out | std::ios::trunc);
+    file << lines;
+    file.close();  // a write can fail only here; close() keeps an earlier failure
+    if (!file) {
+        err << "dealer_tools shadow: cannot write " << out_path << '\n';
+        return kExitUsage;
+    }
+    return 0;
 }
 
 int runShadowCommand(std::span<const std::string_view> args, std::ostream& out,
@@ -349,6 +373,14 @@ int runShadowCommand(std::span<const std::string_view> args, std::ostream& out,
             options.last_seed - options.first_seed + 1);
         !problem.empty()) {
         err << "dealer_tools shadow: " << problem << '\n';
+        return kExitUsage;
+    }
+
+    // An existing file is never overwritten: it may be an earlier result, or an input.
+    std::error_code ec;
+    if (std::filesystem::exists(options.out_path, ec) || ec) {
+        err << "dealer_tools shadow: --out " << options.out_path
+            << (ec ? " cannot be inspected\n" : " already exists\n");
         return kExitUsage;
     }
 
@@ -413,14 +445,7 @@ int runShadowCommand(std::span<const std::string_view> args, std::ostream& out,
             break;
         }
     }
-    std::ofstream file(options.out_path, std::ios::binary | std::ios::out | std::ios::trunc);
-    file << lines;
-    file.flush();
-    if (!file) {
-        err << "dealer_tools shadow: cannot write " << options.out_path << '\n';
-        return kExitUsage;
-    }
-    return overflow ? kExitOverflow : 0;
+    return writeShadowOutput(options.out_path, lines, overflow, err);
 }
 
 }  // namespace equilibrium::dealer_tools

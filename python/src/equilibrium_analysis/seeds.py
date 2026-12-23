@@ -9,6 +9,7 @@ use. The Phase 4a, 4b and 4c tools import this module; the C++ side reads the sa
 from __future__ import annotations
 
 import json
+import numbers
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -123,12 +124,15 @@ def check_range(
     *,
     allow_reserved: bool = False,
 ) -> None:
-    """Raise SeedRangeError unless ``seeds`` is non-empty, free of repeats, and every seed lies
-    in one of the inclusive ``allowed_ranges``. Test seeds are always refused; reserved seeds
-    are refused unless ``allow_reserved`` (gate use only)."""
+    """Raise SeedRangeError unless ``seeds`` is non-empty, all integers (no bool), free of
+    repeats, and every seed lies in one of the inclusive ``allowed_ranges``. Test seeds are always
+    refused; reserved seeds are refused unless ``allow_reserved`` (gate use only)."""
     got = list(seeds)
     if not got:
         raise SeedRangeError("no seeds")
+    for s in got:  # numpy integers are accepted
+        if isinstance(s, bool) or not isinstance(s, numbers.Integral):
+            raise SeedRangeError(f"seed {s!r} is not an integer")
     if len(set(got)) != len(got):
         raise SeedRangeError("repeated seeds")
     for s in got:
