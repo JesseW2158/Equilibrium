@@ -6,6 +6,8 @@ The definitions are ADR-011 s7 and the draft thresholds file. No simulation runs
 from __future__ import annotations
 
 import math
+import re
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -41,34 +43,24 @@ LEVELS = (0.0125, 0.0125 / 12, 0.0125 / 24, 0.0125 / 48)
 
 
 @pytest.mark.parametrize("alpha", LEVELS)
-@pytest.mark.parametrize("df", [3, 4, 9, 19, 199])
-def test_t_quantile_against_numerical_integration(alpha, df):
-    assert c.t_quantile(1.0 - alpha, df) == pytest.approx(
-        reference_quantile(1.0 - alpha, df), abs=1e-4
+def test_the_gates_t_quantile_is_accurate_at_the_attempts_199_degrees_of_freedom(alpha):
+    assert g.t_quantile(1.0 - alpha, 199) == pytest.approx(
+        reference_quantile(1.0 - alpha, 199), abs=1e-4
     )
 
 
-def test_t_quantile_closed_forms_at_one_and_two_degrees_of_freedom():
-    p = 0.9875
-    assert c.t_quantile(p, 1) == pytest.approx(math.tan(math.pi * (p - 0.5)), rel=1e-9)
-    assert c.t_quantile(p, 2) == pytest.approx(
-        (2 * p - 1) * math.sqrt(2 / (4 * p * (1 - p))), rel=1e-9
-    )
+def test_there_is_one_t_quantile_the_gates(monkeypatch):
+    assert not hasattr(c, "_t_central")
+    monkeypatch.setattr(g, "t_quantile", lambda p, df: 100.0)
+    d = np.tile(np.arange(11.0)[:, None], (1, 12))[:, None, :]
+    pair = read(d).pairs[0]
+    assert pair.upper == pytest.approx(5.0 + 100.0 * math.sqrt(11.0 / 11.0))
+    assert pair.lower == pytest.approx(5.0 - 100.0 * math.sqrt(11.0 / 11.0))
 
 
-def test_gate_cornish_fisher_is_accurate_at_199_but_not_at_small_df():
-    # why the module has its own quantile
-    for alpha in LEVELS:
-        p = 1.0 - alpha
-        assert g.t_quantile(p, 199) == pytest.approx(c.t_quantile(p, 199), abs=1e-6)
-    assert abs(g.t_quantile(1 - 0.0125 / 48, 10) - c.t_quantile(1 - 0.0125 / 48, 10)) > 1e-4
-
-
-def test_t_quantile_refuses_bad_input():
-    with pytest.raises(ValueError):
-        c.t_quantile(0.5, 3)
-    with pytest.raises(ValueError):
-        c.t_quantile(0.9, 0)
+def test_fewer_than_11_seeds_have_no_t_bound():
+    with pytest.raises(ValueError, match="df"):
+        read(np.tile(np.arange(10.0)[:, None], (1, 12))[:, None, :])
 
 
 # --------------------------------------------------------------------------------------
@@ -90,6 +82,33 @@ def test_constants_block():
     assert c.ETA_B == 63.4
     assert c.LEARNERS == {"ff": 1, "n4": 4, "n2": 2, "n1": 1}
     assert c.GATED == ("FF-BR", "CCE-4", "CCE-2", "HS-4")
+
+
+SANITY = Path(__file__).resolve().parents[2] / ".10x/sanity"
+
+
+@pytest.mark.parametrize(
+    "path", sorted(SANITY.glob("phase-4c-thresholds*.md")), ids=lambda p: p.stem
+)
+def test_the_thresholds_file_and_its_draft_state_the_same_numbers(path):
+    text = path.read_text(encoding="utf-8")
+
+    def numbers(pattern: str) -> list[float]:
+        found = re.findall(pattern, text)
+        assert found, pattern
+        return [float(x.replace(",", "")) for x in found]
+
+    assert set(numbers(r"delta = ([\d,]+) u units")) == {c.DELTA}
+    assert set(numbers(r"m = (\d+), each item")) == {len(c.GATED)}
+    assert set(numbers(r"alpha = 0\.05 / 4 = (0\.\d+)")) == {c.ALPHA}
+    assert set(numbers(r"level (0\.\d+) per \(seat, k\) pair")) == {c.ALPHA}
+    assert set(numbers(r"level (0\.\d+) / \(12 N\)")) == {c.ALPHA}
+    assert set(numbers(r"at least (\d+) (?:eligible )?")) == {c.MIN_ELIGIBLE}
+    assert set(numbers(r"mean edge above ([\d,]+) \(")) == {c.TOO_GOOD_EDGE}
+    block = re.search(r"seeds ([\d,]+)-([\d,]+), 10,000 steps", text)
+    assert tuple(int(x.replace(",", "")) for x in block.groups()) == c.ATTEMPT_BLOCKS["1"]
+    rerun = re.search(r"rerun repeats every population and mode on ([\d,]+)-([\d,]+)", text)
+    assert tuple(int(x.replace(",", "")) for x in rerun.groups()) == c.ATTEMPT_BLOCKS["rerun"]
 
 
 # --------------------------------------------------------------------------------------
@@ -138,18 +157,18 @@ def read(d: np.ndarray, structural: np.ndarray | None = None, **kw) -> c.GainRea
 
 
 def test_the_bounds_of_one_pair_by_hand():
-    d = np.tile(np.array([1.0, 2.0, 3.0, 4.0, 5.0])[:, None], (1, 12))[:, None, :]
+    d = np.tile(np.arange(1.0, 12.0)[:, None], (1, 12))[:, None, :]  # 1..11: variance 11
     r = read(d, delta=10.0)
     p = r.pairs[0]
-    se = math.sqrt(2.5 / 5)
-    assert p.mean == 3.0
-    assert p.upper == pytest.approx(3.0 + reference_quantile(1 - 0.0125, 4) * se, abs=1e-4)
-    assert p.lower == pytest.approx(3.0 - reference_quantile(1 - 0.0125 / 12, 4) * se, abs=1e-4)
+    se = math.sqrt(11.0 / 11.0)
+    assert p.mean == 6.0
+    assert p.upper == pytest.approx(6.0 + reference_quantile(1 - 0.0125, 10) * se, abs=2e-3)
+    assert p.lower == pytest.approx(6.0 - reference_quantile(1 - 0.0125 / 12, 10) * se, abs=2e-3)
     assert p.skew == pytest.approx(0.0, abs=1e-12)
-    assert 3.0 < p.boot_upper <= 5.0
+    assert 6.0 < p.boot_upper <= 11.0
     assert r.reading == "supports"
     assert r.epsilon_upper == pytest.approx(p.upper)
-    assert r.exploitability[0] == 3.0
+    assert r.exploitability[0] == 6.0
     assert r.above_zero == (p.lower > 0.0)
 
 

@@ -1,18 +1,22 @@
 """Phase 4c evaluation analysis: checks 1 to 6, the population items, integrity, LOOK and the
-rehearsal (ADR-011 s5-s9; the draft ``.10x/sanity/phase-4c-thresholds-DRAFT.md``).
+rehearsal (ADR-011 s5-s9; the thresholds file ``.10x/sanity/phase-4c-thresholds.md``).
 
 Commands:
 
 * ``attempt``: checks 3 to 6 and the population items from one evaluate run and the deviations
   runs of each population. Integrity, LOOK and the too-good triggers are computed and written
-  first (``integrity.json``), then everything else (``report.json``, ``report.md``).
+  first (``integrity.json``). If one of them holds the attempt for the advisor and it is not
+  void, that is all: no gated number is computed. ``--release``, naming the advisor's decision,
+  and ``--held-run``, the output directory of that held run, continue (on a new output directory)
+  with everything else (``report.json``, ``report.md``), if the integrity section is the same.
+  ``--expect-analysis-commit`` names the commit whose ``python/`` must be running.
   ``--rehearsal`` runs the whole analysis on plumbing runs of the synthetic inputs and writes
   completion, integrity counts and timings only.
 * ``learning``: checks 1 and 2 from the learning runs' files (training diagnostics).
 
-Exit codes: 0 every gated item passes and nothing is held for the advisor (rehearsal: everything
-completed and clean); 1 otherwise; 2 a refused input; 3 a defect in this analysis. No difference
-from the focal baseline is formed here.
+Exit codes: 0 every gated item passes and nothing is held for the advisor without a release
+(rehearsal: everything completed and clean); 1 otherwise; 2 a refused input; 3 a defect in this
+analysis. No difference from the focal baseline is formed here.
 """
 
 from __future__ import annotations
@@ -22,7 +26,7 @@ import json
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +48,13 @@ CLAIM_CCE = (
 )
 CLAIM_NONE = "no combined equilibrium claim: the items are reported one by one"
 CLAIM_VOID = "VOID attempt: an integrity check failed, so no number here is a result"
+LOOK_RELEASED = "LOOK flagged, no defect found"
+RAW_FORM_NOTE = (
+    "for comparison only: the dealers' raw markout is not the V-based adverse component and has "
+    "an upward bias against it (4b: 3.48 raw, 1.89 V-based), which would set the benchmark too "
+    "high"
+)
+ATTEMPT_ONLY = ("expect_episodes", "expect_analysis_commit", "release", "held_run")  # no rehearsal
 NOT_DISCRIMINATING = "supports, not discriminating: uniform play by any one seat would also pass"
 COARSE_F = (
     "bias stated in advance (coarse f grid): the only non-zero floor is f = 1, at the dealer's a, "
@@ -242,7 +253,7 @@ def gains_item(
                 "exploitability": reading.exploitability[i],
                 "epsilon_upper": eps,
                 "mean_payoff": mean,
-                "ratio": None if eps is None or mean == 0.0 else eps / mean,
+                "ratio": None if eps is None or mean <= 0.0 else eps / mean,
                 "D": float(over_uniform[i]),
             }
         )
@@ -266,6 +277,7 @@ def gains_item(
         "u", estimate=reading.epsilon_upper, note="; ".join(notes),
         detail={
             "reading": reading.reading,
+            "discriminating": not c.vacuous(over_uniform, settings.delta),
             "payoff": _payoff_key(learning.estimator, variant),
             "seats": seats,
             "pairs": [
@@ -435,18 +447,30 @@ def check6_item(attempt: ld.Attempt, settings: ld.Settings) -> sn.Item:
 
 
 def check6_spread_item(attempt: ld.Attempt, settings: ld.Settings) -> sn.Item:
+    """a is the V-based adverse component of the dealers' own window fills (ADR-007, ADR-010
+    s11): per seed -(sum s q (V_t - c_t)) / (sum q). The dealers' raw estimate is detail."""
     stats = _evaluate(attempt, "n4")
     spread = _spread_by_seed(stats)
-    a = np.array([s.a_hat for s in stats])
+    a = -c.per_seed_ratio(*np.array([s.adverse_window for s in stats]).T)
     keep = np.isfinite(spread) & np.isfinite(a)
+    raw = np.array([s.a_hat for s in stats])
+    both = keep & np.isfinite(raw)
+
+    def mean(values: np.ndarray) -> float | None:
+        return float(np.mean(values)) if values.size else None
+
     return _interval(
         "CHECK6-SPREAD", "n4", "ticks",
-        "dealers' mean quoted spread minus (2 a + 1), a the dealers' raw markout after burn-in",
+        "dealers' mean quoted spread minus (2 a + 1), a the V-based adverse part per share of "
+        "the dealers' window fills",
         spread[keep] - (2.0 * a[keep] + 1.0), settings,
         note="endogenous: adverse selection per share rises with depth",
         detail={
-            "mean_spread": float(np.mean(spread[keep])) if keep.any() else None,
-            "mean_a": float(np.mean(a[keep])) if keep.any() else None,
+            "mean_spread": mean(spread[keep]),
+            "mean_a": mean(a[keep]),
+            "mean_raw_a": mean(raw[both]),
+            "raw_form_estimate": mean(spread[both] - (2.0 * raw[both] + 1.0)),
+            "raw_form_note": RAW_FORM_NOTE,
         },
     )  # fmt: skip
 
@@ -608,22 +632,37 @@ def is_void(items: Sequence[sn.Item]) -> bool:
     return any(i.gated and i.id not in c.GATED and i.status != "pass" for i in items)
 
 
-def label_readings(items: Sequence[sn.Item], void: bool) -> None:
-    unanchored = {i.config for i in items if i.id == "ANCHOR" and i.status == "fail"}
+def label_readings(items: Sequence[sn.Item], void: bool, look_released: bool = False) -> None:
+    unanchored = {i.config for i in items if i.id == "ANCHOR" and i.status != "pass"}
     for i in items:
         if i.id in c.GATED and i.config in unanchored:
             i.note = f"population not anchored; {i.note}"
+        if i.id in c.GATED and look_released:
+            i.note = f"{LOOK_RELEASED}; {i.note}"
         if void:
             i.note = f"VOID attempt; {i.note}"
 
 
-def claim_of(items: Sequence[sn.Item], void: bool, held: Sequence[str]) -> str:
+def claim_of(
+    items: Sequence[sn.Item], void: bool, held: Sequence[str], release: str | None = None
+) -> str:
+    """The combined claim needs both CCE items to pass and to discriminate: a pass that uniform
+    play would also get supports no claim."""
     if void:
         return CLAIM_VOID
-    status = {i.id: i.status for i in items}
-    claim = CLAIM_CCE if status.get("CCE-4") == status.get("CCE-2") == "pass" else CLAIM_NONE
+    found = {i.id: i for i in items}
+    why = []
+    for id_ in ("CCE-4", "CCE-2"):
+        item = found.get(id_)
+        if item is None or item.status != "pass":
+            why.append(f"{id_} does not pass")
+        elif not item.detail.get("discriminating"):
+            why.append(f"{id_} {NOT_DISCRIMINATING}")
+    claim = f"{CLAIM_NONE} ({'; '.join(why)})" if why else CLAIM_CCE
     if any(h.startswith("LOOK") for h in held):
-        claim += "; LOOK flagged: the advisor sees it before any reading"
+        claim += f"; {LOOK_RELEASED} (released: {release})"
+    if any(h.startswith("TOO-GOOD") for h in held):
+        claim += f"; TOO-GOOD triggered, released for reading by the advisor: {release}"
     return claim
 
 
@@ -647,25 +686,32 @@ class _Table:
     items: Sequence[sn.Item]
 
 
+def _word(item: sn.Item) -> str:
+    """``sn.verdict_word``, but 4c has no replication run: a flagged LOOK goes to the advisor."""
+    return "FLAGGED (advisor)" if item.status == "flagged" else sn.verdict_word(item)
+
+
 def _markdown(title: str, head: Sequence[str], items: Sequence[sn.Item]) -> str:
     lines = [f"# {title}", "", *(f"- {x}" for x in head), ""]
     lines.append("| " + " | ".join(gate._COLUMNS) + " |")
     lines.append("|" + "---|" * len(gate._COLUMNS))
-    for row in gate._rows(_Table(items)):
+    for item, row in zip(items, gate._rows(_Table(items)), strict=True):
+        row[-1] = _word(item)
         lines.append("| " + " | ".join(x.replace("|", "\\|") for x in row) + " |")
     return "\n".join(lines) + "\n"
 
 
 def _text(items: Sequence[sn.Item]) -> str:
     return "".join(
-        f"{i.id} [{i.config}] {sn.verdict_word(i)}: {sn._fmt(i.estimate)} {i.note}\n" for i in items
+        f"{i.id} [{i.config}] {_word(i)}: {sn._fmt(i.estimate)} {i.note}\n" for i in items
     )
 
 
 def _write_section(out: Path, name: str, title: str, doc: dict, items: Sequence[sn.Item]) -> None:
     head = [f"{k}: {v}" for k, v in doc.items() if k not in ("items", "reading_notes")]
     head += doc.get("reading_notes", [])
-    _write(out / f"{name}.json", _json({**doc, "items": [sn._item_dict(i) for i in items]}))
+    dicts = [{**sn._item_dict(i), "result": _word(i)} for i in items]
+    _write(out / f"{name}.json", _json({**doc, "items": dicts}))
     _write(out / f"{name}.md", _markdown(title, head, items))
 
 
@@ -673,14 +719,32 @@ def _head(attempt: ld.Attempt, inputs: Mapping[str, ld.PopulationInputs], settin
     return {
         "seeds": list(attempt.block),
         "git_commits": attempt.commits,
-        "analysis_commit": ld.git_head(settings.repo),
         "thresholds_sha256": attempt.thresholds.sha256,
         "thresholds_fnv1a64": attempt.thresholds.fnv,
         "delta": settings.delta,
         "delta_note": DELTA_NOTE,
         "config_hashes": {p: x.config_hash for p, x in inputs.items()},
         "learn_hashes": {p: x.learn_hash for p, x in inputs.items()},
+        "estimator": next(iter(attempt.learning.values())).estimator,  # one: load_attempt
+        "s_by_population": {p: r.scale for p, r in attempt.learning.items()},
+        "final_json_fnv1a64": {p: r.final_hash for p, r in attempt.learning.items()},
+        "episodes_jsonl_fnv1a64": {p: r.episodes_hash for p, r in attempt.learning.items()},
     }
+
+
+def _check_held_run(held_run: Path, out: Path) -> None:
+    """A release is for one held run: its integrity section must equal this run's, except for
+    the release itself and HEAD, which moves when the advisor's decision is committed."""
+    docs = []
+    for directory in (held_run, out):
+        path = Path(directory) / "integrity.json"
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ld.Refusal(f"the held run has no readable {path}") from None
+        docs.append({k: v for k, v in doc.items() if k not in ("release", "head_commit")})
+    if not docs[0].get("held_for_advisor") or docs[0] != docs[1]:
+        raise ld.Refusal(f"{held_run} is not a held run of these inputs and this analysis")
 
 
 def run_attempt(
@@ -689,24 +753,47 @@ def run_attempt(
     *,
     attempt_name: str,
     settings: ld.Settings,
+    episodes: int,
+    analysis_commit: str,
+    release: str | None = None,
+    held_run: Path | None = None,
 ) -> int:
-    attempt = ld.load_attempt(inputs, rehearsal=False, attempt=attempt_name, settings=settings)
+    named, head_commit = ld.check_analysis_commit(settings.repo, analysis_commit)
+    attempt = ld.load_attempt(
+        inputs, rehearsal=False, attempt=attempt_name, settings=settings, episodes=episodes
+    )
     rec = Recorder()
-    head = _head(attempt, inputs, settings)
+    head = {
+        **_head(attempt, inputs, settings),
+        "analysis_commit": named,
+        "head_commit": head_commit,
+        "episodes_requested": episodes,
+        "release": release,
+    }
     first = first_items(attempt, settings, rec)
     void = is_void(first)
     held = held_for_advisor(first)
     top = {**head, "void": void, "held_for_advisor": held}
     _write_section(out, "integrity", "Phase 4c integrity, LOOK and too-good triggers", top, first)
     sys.stdout.write(_text(first))
+    if held_run is not None:
+        _check_held_run(held_run, out)
+    if held and not void and release is None:
+        print(f"HELD for the advisor before any reading: {', '.join(held)}")
+        print(
+            "no gated number was computed or written; to continue, pass --release with the "
+            "advisor's decision, --held-run with this output directory, and a new --out"
+        )
+        return 1
     items = [*gated_items(attempt, settings, rec), *reported_items(attempt, settings, rec)]
-    label_readings(items, void)
+    look_released = not void and any(h.startswith("LOOK") for h in held)
+    label_readings(items, void, look_released)
     family = [i for i in items if i.id in c.GATED]
     if void:
         verdict = "VOID"
     else:
         verdict = "PASS" if all(i.status == "pass" for i in family) else "FAIL"
-    claim = claim_of(items, void, held)
+    claim = claim_of(items, void, held, release)
     doc = {
         **top,
         "verdict": verdict,
@@ -717,8 +804,9 @@ def run_attempt(
     sys.stdout.write(_text(items))
     print(f"VERDICT: {verdict}\n{claim}")
     if held:
-        print(f"HELD for the advisor before any reading: {', '.join(held)}")
-    return 0 if verdict == "PASS" and not held else 1
+        by = "void" if void else f"released: {release}"
+        print(f"held for the advisor ({by}): {', '.join(held)}")
+    return 0 if verdict == "PASS" else 1
 
 
 def run_rehearsal(
@@ -733,6 +821,10 @@ def run_rehearsal(
     attempt = ld.load_attempt(inputs, rehearsal=True, attempt=attempt_name, settings=settings)
     timings = dict(attempt.timings)
     timings["load total"] = time.perf_counter() - start
+    # the attempt's share of eligible seeds, so that the items that need it run here too
+    first_seed, last_seed = attempt.block
+    n = last_seed - first_seed + 1
+    settings = replace(settings, min_eligible=-(-n * c.REHEARSAL_ELIGIBLE_PERCENT // 100))
     rec = Recorder()
     mark = time.perf_counter()
     first = first_items(attempt, settings, rec)
@@ -745,7 +837,6 @@ def run_rehearsal(
         for i in first
         if i.gated
     ]
-    first_seed, last_seed = attempt.block
     doc = {
         "mode": "rehearsal",
         "attempt": attempt_name,
@@ -834,9 +925,11 @@ def run_learning(
     *,
     s_reset: Sequence[str],
     settings: ld.Settings,
+    episodes: int,
 ) -> int:
     thresholds = ld.check_thresholds(settings)
-    runs = {p: ld.load_learning(d, p, cfg, learn) for p, (d, cfg, learn) in paths.items()}
+    runs = {p: ld.load_learning(d, p, cfg, learn, episodes) for p, (d, cfg, learn) in paths.items()}
+    ld.check_one_estimator(runs)
     commit = ld.check_one_commit(set().union(*(r.commits for r in runs.values())))
     rec = Recorder()
     items = [ld.learning_item(run) for run in runs.values()]
@@ -859,6 +952,7 @@ def run_learning(
         "analysis_commit": ld.git_head(settings.repo),
         "thresholds_sha256": thresholds.sha256,
         "void": void,
+        "s_reset": list(s_reset),
         "reading_notes": [
             "Training diagnostics on one learning seed per run; not gated. The claim about an "
             "epsilon-CCE is check 3b."
@@ -885,6 +979,11 @@ def _parser() -> argparse.ArgumentParser:
             p.add_argument(f"--{pop}-learn", type=Path, help="learning run directory")
             p.add_argument(f"--expect-{pop}-config-hash")
             p.add_argument(f"--expect-{pop}-learn-hash")
+    for p in (attempt, learning):
+        p.add_argument("--expect-episodes", type=int, help="E of every learning run")
+    attempt.add_argument("--expect-analysis-commit", help="the commit whose python/ is running")
+    attempt.add_argument("--release", help="the advisor's decision that releases a held attempt")
+    attempt.add_argument("--held-run", type=Path, help="the held run's --out, with --release")
     learning.add_argument("--s-reset", nargs="+", choices=c.POPULATIONS, default=[])
     attempt.add_argument("--attempt", choices=tuple(c.ATTEMPT_BLOCKS), default="1")
     attempt.add_argument("--rehearsal", action="store_true")
@@ -953,9 +1052,27 @@ def main(argv: Sequence[str] | None = None, *, settings: ld.Settings = ld.REAL) 
                     )  # fmt: skip
             if not paths:
                 raise ld.Refusal("give at least one learning run")
-            return run_learning(paths, out, s_reset=args["s_reset"], settings=settings)
-        run = run_rehearsal if rehearsal else run_attempt
-        return run(_attempt_inputs(args), out, attempt_name=args["attempt"], settings=settings)
+            (episodes,) = _need(args, ["expect_episodes"])
+            return run_learning(
+                paths, out, s_reset=args["s_reset"], settings=settings, episodes=episodes
+            )
+        inputs = _attempt_inputs(args)
+        common = {"attempt_name": args["attempt"], "settings": settings}
+        if rehearsal:
+            given = [f"--{n.replace('_', '-')}" for n in ATTEMPT_ONLY if args[n] is not None]
+            if given:
+                raise ld.Refusal(f"--rehearsal takes no {', '.join(given)}")
+            return run_rehearsal(inputs, out, **common)
+        episodes, commit = _need(args, ["expect_episodes", "expect_analysis_commit"])
+        release, held_run = args["release"], args["held_run"]
+        if release is not None and not release.strip():
+            raise ld.Refusal("--release needs the advisor's decision reference")
+        if (release is None) != (held_run is None):
+            raise ld.Refusal("--release and --held-run go together")
+        return run_attempt(
+            inputs, out, **common, episodes=episodes, analysis_commit=commit, release=release,
+            held_run=held_run,
+        )  # fmt: skip
     except ld.InputError as exc:
         hidden = rehearsal and not isinstance(exc, ld.Refusal)
         print(f"refused: {type(exc).__name__ if hidden else exc}", file=sys.stderr)

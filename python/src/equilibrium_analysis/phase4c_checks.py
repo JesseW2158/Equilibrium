@@ -1,5 +1,5 @@
-"""Phase 4c statistics: the numbers and the pure functions on arrays (ADR-011 s5-s9 and the draft
-``.10x/sanity/phase-4c-thresholds-DRAFT.md``, which fixes the levels, windows and readings).
+"""Phase 4c statistics: the numbers and the pure functions on arrays (ADR-011 s5-s9;
+``.10x/sanity/phase-4c-thresholds.md`` and its draft, which fix the levels, windows and readings).
 
 Nothing here reads a file. ``phase4c_load.py`` reads the runner's output and
 ``phase4c_eval.py`` is the command line.
@@ -14,6 +14,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from equilibrium_analysis import phase4a_metrics as pm
+from equilibrium_analysis import phase4b_gate as gate
 
 # ======================================================================================
 # Constants fixed by the draft thresholds file (the only place a number is written)
@@ -43,6 +44,8 @@ M0_BENCHMARK = 0.5  # ticks per share, check 6
 LOOK_HORIZON = 10
 LOOK_FAMILY = 4
 TOO_GOOD_EDGE = 130_000.0
+REHEARSAL_ELIGIBLE_PERCENT = 95  # rehearsal: min_eligible as a share of its block, 190 of 200
+FIXED_MAKERS = {"ff": 3, "n4": 0, "n2": 0, "n1": 0}  # fixed_spread_maker seats of each population
 
 # Checks 1 and 2
 REGRET_BOUND_FACTOR = 2.0 * math.sqrt(12.0)  # E[max_k R_k+ / T] <= 2 sqrt(12 / T)
@@ -51,49 +54,6 @@ LAST_ITERATE_SHARE = 10  # the windows are the last and previous 1/10 of the epi
 TRAJECTORY_POINTS = 200
 
 NUM_STRATEGIES = 12
-
-
-# ======================================================================================
-# Student t
-# ======================================================================================
-
-
-def _t_central(theta: float, df: int) -> float:
-    """``P(|T| <= t)`` with ``theta = atan(t / sqrt(df))``, by the finite series of Abramowitz
-    and Stegun 26.7.3 and 26.7.4 (exact for integer df)."""
-    cos2 = math.cos(theta) ** 2
-    odd = df % 2 == 1
-    if df == 1:
-        return 2.0 * theta / math.pi
-    term = math.cos(theta) if odd else 1.0
-    total = term
-    for k in range(3 if odd else 2, df - 1, 2):
-        term *= cos2 * (k - 1) / k
-        total += term
-    if odd:
-        return 2.0 / math.pi * (theta + math.sin(theta) * total)
-    return math.sin(theta) * total
-
-
-def t_quantile(p: float, df: int) -> float:
-    """The Student t quantile for ``0.5 < p < 1`` and integer ``df >= 1``.
-
-    ``phase4b_gate.t_quantile`` (Cornish-Fisher) is good to 1e-9 at df 199 but not to 1e-4 at
-    df 15 or below and refuses df < 10, so this one inverts the exact distribution by bisection."""
-    if not 0.5 < p < 1.0:
-        raise ValueError(f"t quantile needs 0.5 < p < 1, got {p}")
-    if df < 1 or df != int(df):
-        raise ValueError(f"t quantile needs an integer df >= 1, got {df}")
-    df = int(df)
-    target = 2.0 * p - 1.0
-    low, high = 0.0, math.pi / 2.0
-    for _ in range(100):
-        mid = 0.5 * (low + high)
-        if _t_central(mid, df) < target:
-            low = mid
-        else:
-            high = mid
-    return math.sqrt(df) * math.tan(low)
 
 
 # ======================================================================================
@@ -169,7 +129,12 @@ def pair_bounds(
     d: np.ndarray, seat: int, k: int, structural: bool, *, alpha_lower: float, n_resamples: int
 ) -> Pair:
     """The bounds of one (seat, k): the t upper bound at ALPHA, the t lower bound at
-    ``alpha_lower`` and the percentile-bootstrap upper bound at ALPHA."""
+    ``alpha_lower`` and the percentile-bootstrap upper bound at ALPHA. The t quantile is
+    ``phase4b_gate``'s, so at least 11 seeds are needed.
+
+    When every value of d_k is equal there is no bound and the item is inconclusive, unless d_k
+    is structurally zero (bound exactly 0). Only the bootstrap items, such as HS-4, return the
+    constant as their bound."""
     if structural:  # gain 0 exactly
         return Pair(seat, k, 0.0, 0.0, None, 0.0, 0.0, 0.0, True, False)
     d = np.asarray(d, dtype=float)
@@ -188,8 +153,8 @@ def pair_bounds(
         mean,
         sd,
         skew,
-        mean + t_quantile(1.0 - ALPHA, n - 1) * se,
-        mean - t_quantile(1.0 - alpha_lower, n - 1) * se,
+        mean + gate.t_quantile(1.0 - ALPHA, n - 1) * se,
+        mean - gate.t_quantile(1.0 - alpha_lower, n - 1) * se,
         boot.high,
         False,
         False,

@@ -1,0 +1,19 @@
+{
+  "scale": 1000000.0,
+  "evaluations": 72,
+  "clipped_high": 0,
+  "clipped_low": 0,
+  "clip_rate": 0.0,
+  "max_abs_u": 601.0,
+  "episodes_requested": 3,
+  "episodes_run": 3,
+  "voided_episodes": 0,
+  "reproduce_failures": 0,
+  "diverged_runs": 0,
+  "integrity": {
+    "maker_marketable": 0,
+    "rejected_orders": 0,
+    "rejected_cancels": 0
+  },
+  "conserved": true
+}

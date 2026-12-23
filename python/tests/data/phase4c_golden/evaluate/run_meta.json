@@ -1,0 +1,21 @@
+{
+  "mode": "evaluate",
+  "git_commit": "1111111111111111111111111111111111111111",
+  "version": "golden",
+  "config_hash": "bac8ce27e6cac47d",
+  "seed_manifest_hash": "f8b3932efd88ffa4",
+  "plumbing": false,
+  "thresholds_hash": "0a79d54183b63076",
+  "input_hash": "4fc9bd31119872ff",
+  "learn_hash": "34a87eda60b00b6a",
+  "learning_seats": [
+    4,
+    5
+  ],
+  "seeds": {
+    "first": 1600,
+    "last": 1600
+  },
+  "log": "full",
+  "diverged_runs": 0
+}

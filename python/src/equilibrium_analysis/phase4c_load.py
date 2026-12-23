@@ -38,6 +38,8 @@ from equilibrium_analysis.phase2_sanity import InputError
 REPO = Path(__file__).resolve().parents[3]
 THRESHOLDS = ".10x/sanity/phase-4c-thresholds.md"
 DEALER_TYPE = gate.DEALER_TYPE
+FIXED_MAKER_TYPE = "fixed_spread_maker"
+ANALYSIS_PATHS = ("python", "configs/seeds.json")  # what must be as committed in an attempt
 QUOTES_HEADER = ["step", "agent", "bid", "ask", "inventory_before_act"]
 INTEGRITY_KEYS = ("maker_marketable", "rejected_orders", "rejected_cancels")
 DEVIATION_KEYS = ("edge", "pnl_fund", "edge_eta_b", "pnl_fund_eta_b")
@@ -91,19 +93,44 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
         raise Refusal(f"cannot run git: {exc}") from None
 
 
-def git_head(repo: Path) -> str:
+def git_head(repo: Path, *, required: bool = False) -> str:
+    """HEAD's hash; where git cannot say, "unknown", or a refusal when ``required``."""
     done = _git(repo, "rev-parse", "HEAD")
-    return done.stdout.strip() if done.returncode == 0 else "unknown"
+    if done.returncode == 0:
+        return done.stdout.strip()
+    if required:
+        raise Refusal(f"git cannot name the HEAD commit of {repo}")
+    return "unknown"
 
 
 def uncommitted(repo: Path, path: str) -> str | None:
-    """Why ``path`` (from the root of ``repo``) is not as committed, or None."""
+    """Why ``path`` (a file or directory from the root of ``repo``) is not as committed, or
+    None."""
     if _git(repo, "ls-files", "--error-unmatch", "--", path).returncode != 0:
         return "is not committed"
     status = _git(repo, "status", "--porcelain", "--", path)
     if status.returncode != 0 or status.stdout.strip():
         return "has uncommitted changes"
     return None
+
+
+def check_analysis_commit(repo: Path, commit: str) -> tuple[str, str]:
+    """(the full hash of ``commit``, HEAD), after checking that the analysis running is that
+    commit's: ``python/`` and the seed manifest are as committed, and HEAD's ``python/`` is the
+    named commit's. HEAD itself may have moved (the predictions are committed after it)."""
+    head = git_head(repo, required=True)
+    for path in ANALYSIS_PATHS:
+        problem = uncommitted(repo, path)
+        if problem is not None:
+            raise Refusal(f"{path} {problem}: the analysis must be the committed one")
+    named = _git(repo, "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}")
+    if named.returncode != 0:
+        raise Refusal(f"--expect-analysis-commit: {commit} is not a commit of {repo}")
+    full = named.stdout.strip()
+    trees = [_git(repo, "rev-parse", "--verify", f"{rev}:python") for rev in ("HEAD", full)]
+    if any(t.returncode != 0 for t in trees) or trees[0].stdout != trees[1].stdout:
+        raise Refusal(f"python/ at HEAD is not the python/ of the analysis commit {full}")
+    return full, head
 
 
 @dataclass(frozen=True)
@@ -302,6 +329,8 @@ def reference_gap(seed_dir: Path) -> tuple[float, int]:
 
 def _count_problems(doc: Mapping[str, Any], where: str) -> list[str]:
     """The non-zero integrity counts of a clip.json (read from the file: exit 0 is not clean)."""
+    for key in INTEGRITY_KEYS:
+        doc["integrity"][key]  # a missing count is refused (KeyError), never read as clean
     counts = {**doc["integrity"], "reproduce_failures": doc["reproduce_failures"]}
     counts["voided_episodes (halted runs)"] = doc["voided_episodes"]
     counts["diverged_runs"] = _diverged(doc)
@@ -311,10 +340,19 @@ def _count_problems(doc: Mapping[str, Any], where: str) -> list[str]:
     return out
 
 
-def load_learning(directory: Path, pop: str, config_hash: str, learn_hash: str) -> LearningRun:
+def check_one_estimator(runs: Mapping[str, LearningRun]) -> None:
+    found = {p: r.estimator for p, r in runs.items()}
+    if len(set(found.values())) > 1:
+        raise Refusal(f"the estimator differs between populations: {found}")
+
+
+def load_learning(
+    directory: Path, pop: str, config_hash: str, learn_hash: str, episodes: int
+) -> LearningRun:
     """A real (non-plumbing, non-synthetic) learning run's directory."""
     directory = Path(directory)
     run = load_mixes(directory / "final.json", pop, config_hash, learn_hash, synthetic=False)
+    _expect(run.final, "episodes_requested", episodes, directory / "final.json")
     load_episodes(directory / "episodes.jsonl", run)
     meta_path = directory / "run_meta.json"
     meta = _object(_read(meta_path), meta_path)
@@ -395,7 +433,9 @@ def _block_of(meta: Mapping[str, Any]) -> tuple[int, int]:
 
 def _line_payoffs(line: Mapping[str, Any], seats: list[int]) -> dict[str, np.ndarray] | None:
     learners = line.get("learners")
-    if not isinstance(learners, list) or [x.get("seat") for x in learners] != seats:
+    if not isinstance(learners, list) or not all(isinstance(x, dict) for x in learners):
+        return None
+    if [x.get("seat") for x in learners] != seats:
         return None
     out = {}
     for key in DEVIATION_KEYS:
@@ -520,6 +560,7 @@ class SeedStats:
     look: float
     m0: tuple[float, float]  # (sum s q (V_t - p), sum q), window fills
     adverse: tuple[float, float]  # (sum s q (V_t - c_t), sum q), all fills (as 4b's trigger)
+    adverse_window: tuple[float, float]  # the same over the window's fills (check 6's a)
     spread: tuple[float, int]  # (sum of ask - bid, two-sided dealer-steps)
     one_sided: int
     no_quote: int
@@ -530,6 +571,7 @@ class SeedStats:
     rank_ask: tuple[float, float, int]
     inventory_fund: float
     edge: list[float]  # per learner, runner edge_fund over the whole run
+    pnl_fund: list[float]  # per learner, runner final_pnl_fund
     a_hat: float  # the dealers' raw markout after burn-in, weighted by burnin_shares
     fallback_share: float
 
@@ -594,7 +636,7 @@ def _window_fills(f: pm.Fills, window: tuple[int, int]) -> pm.Fills:
 def seed_stats(data, trades, rows, quotes, dealers, agents, settings: Settings) -> SeedStats:
     v = pm.v_path(sn._opening(data.meta), data.market["fundamental"])
     ref = data.market["reference_price"]
-    look = m0_num = shares = adverse = adverse_shares = 0.0
+    look = m0_num = shares = adverse = adverse_shares = in_window = 0.0
     for agent in agents:
         fills = pm.agent_fills(trades, agent)
         look += pm.post_fill_move(fills, v, c.LOOK_HORIZON)[0]
@@ -605,6 +647,7 @@ def seed_stats(data, trades, rows, quotes, dealers, agents, settings: Settings) 
         parts = pm.decomposition_parts(fills, v, ref, v[0])
         adverse += parts.adverse
         adverse_shares += parts.den
+        in_window += pm.decomposition_parts(mine, v, ref, v[0]).adverse  # its den is ``shares``
     window = sn._slice(settings.window)
     bid, ask, inventory = (x[window] for x in quotes)
     two = np.isfinite(bid) & np.isfinite(ask)
@@ -619,6 +662,7 @@ def seed_stats(data, trades, rows, quotes, dealers, agents, settings: Settings) 
         look,
         (m0_num, shares),
         (adverse, adverse_shares),
+        (in_window, shares),
         (float(np.sum((ask - bid)[two])), int(two.sum())),
         int((np.isfinite(bid) ^ np.isfinite(ask)).sum()),
         int((~np.isfinite(bid) & ~np.isfinite(ask)).sum()),
@@ -629,12 +673,15 @@ def seed_stats(data, trades, rows, quotes, dealers, agents, settings: Settings) 
         c.rank_share(inventory, ask, largest=True),
         float(sum(r["inventory_fund"] for r in mine_rows)),
         [float(r["edge_fund"]) for r in mine_rows],
+        [float(r["final_pnl_fund"]) for r in mine_rows],
         sum(a * w for a, w in pairs) / weight if weight > 0 else math.nan,
         float(np.mean([float(d["fallback_share"]) for d in dealers])),
     )
 
 
-def _check_seed_meta(meta: Mapping[str, Any], seats: list[int], settings: Settings, where: Path):
+def _check_seed_meta(
+    meta: Mapping[str, Any], pop: str, seats: list[int], settings: Settings, where: Path
+):
     """The input checks on one seed's run_meta (refusals, not integrity)."""
     if meta.get("steps_requested") != settings.steps:
         raise Refusal(f"{where}: steps_requested is not {settings.steps}")
@@ -646,6 +693,11 @@ def _check_seed_meta(meta: Mapping[str, Any], seats: list[int], settings: Settin
     dealers = [i for i, s in enumerate(config["seats"]) if s.get("type") == DEALER_TYPE]
     if dealers != seats:
         raise Refusal(f"{where}: the competitive_dealer seats are not the learning seats")
+    makers = sum(s.get("type") == FIXED_MAKER_TYPE for s in config["seats"])
+    if makers != c.FIXED_MAKERS[pop]:
+        raise Refusal(
+            f"{where}: {pop} has {c.FIXED_MAKERS[pop]} {FIXED_MAKER_TYPE} seats, not {makers}"
+        )
 
 
 def _load_eval_seed(
@@ -754,7 +806,7 @@ def load_evaluate(
     out.damaged.update(damaged)
     for _, seed_dir, seed_meta in scan:
         try:
-            _check_seed_meta(seed_meta, run.seats, settings, seed_dir)
+            _check_seed_meta(seed_meta, run.pop, run.seats, settings, seed_dir)
         except (KeyError, TypeError) as exc:
             raise Refusal(f"{seed_dir}: run_meta.json lacks {exc}") from None
         out.commits.add(_commit(seed_meta))
@@ -848,8 +900,10 @@ def load_attempt(
     rehearsal: bool,
     attempt: str,
     settings: Settings = REAL,
+    episodes: int | None = None,
 ) -> Attempt:
-    """Every input of the attempt. All the input checks of the top-level files come first."""
+    """Every input of the attempt. All the input checks of the top-level files come first.
+    ``episodes`` is E, which every learning run must have requested (None in rehearsal)."""
     if len({x.config_hash for x in inputs.values()}) != len(inputs):
         raise Refusal("the four expected config hashes must be distinct")
     thresholds = None if rehearsal else check_thresholds(settings)
@@ -869,7 +923,15 @@ def load_attempt(
             if x.episodes is not None:
                 load_episodes(x.episodes, run)
         else:
-            run = timed(f"{pop} learning", load_learning, x.learn, pop, x.config_hash, x.learn_hash)
+            run = timed(
+                f"{pop} learning",
+                load_learning,
+                x.learn,
+                pop,
+                x.config_hash,
+                x.learn_hash,
+                episodes,
+            )
         learning[pop] = run
         runs = [("evaluate", x.evaluate, run.final_hash), ("frozen", x.frozen, run.final_hash)]
         if x.joint is not None:
@@ -886,6 +948,7 @@ def load_attempt(
                 _expect(meta, "eta", 0.0, directory)
                 _expect(meta, "eta_b", c.ETA_B, directory)
             metas[pop, name] = meta
+    check_one_estimator(learning)
     blocks = {_block_of(m) for m in metas.values()}
     if len(blocks) != 1:
         raise Refusal(f"the runs do not share one seed range: {sorted(blocks)}")
@@ -943,6 +1006,32 @@ _CHECK_TEXT = {
 }
 
 
+def tie_problems(evaluate: EvaluateRun, frozen: DeviationsRun) -> dict[int, list[str]]:
+    """Evaluate and deviations-frozen draw the same profile on each seed, so each learner's
+    edge_fund and final_pnl_fund in summary.csv are the deviations edge and pnl_fund (eta = 0)
+    at the strategy it played: by seed, over the seeds both runs hold.
+
+    Equality is exact. Both are one deterministic engine run of one build (ADR-004, and the
+    one-commit check), and both files print each double in a form that reads back to the same
+    bits (``std::to_chars`` in summary.csv, the JSON library's round-trip digits in
+    deviations.jsonl), so no tolerance is needed and any difference is a defect."""
+    out: dict[int, list[str]] = {}
+    for row, seed in enumerate(frozen.seeds):
+        stats = evaluate.stats.get(seed)
+        if stats is None:
+            continue  # reported by OUTPUT or MK4
+        out[seed] = []
+        for i, k in enumerate(frozen.profiles[row]):
+            for name, key, ran in (("edge_fund", "edge", stats.edge),
+                                   ("final_pnl_fund", "pnl_fund", stats.pnl_fund)):  # fmt: skip
+                if frozen.u[key][row, i, k] != ran[i]:
+                    out[seed].append(
+                        f"seed {seed} learner {i}: {name} differs from the deviations {key} "
+                        "of the played strategy"
+                    )
+    return out
+
+
 def _seed_item(
     id_: str,
     config: str,
@@ -987,6 +1076,18 @@ def integrity_items(attempt: Attempt) -> list[sn.Item]:
             )
     for pop, run in attempt.evaluate.items():
         config = f"{pop} evaluate"
+        ties = tie_problems(run, attempt.frozen[pop])
+        items.append(
+            _seed_item(
+                "TIE",
+                config,
+                "evaluate's edge_fund and final_pnl_fund against the frozen deviations at the "
+                "played strategy",
+                ties,
+                len(ties),
+                counts_only,
+            )
+        )
         damaged = {s: [f"seed {s}: {why}"] for s, why in run.damaged.items()}
         items.append(
             _seed_item(

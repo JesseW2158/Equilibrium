@@ -1,0 +1,31 @@
+{
+  "mode": "deviations",
+  "git_commit": "1111111111111111111111111111111111111111",
+  "version": "golden",
+  "config_hash": "bac8ce27e6cac47d",
+  "seed_manifest_hash": "f8b3932efd88ffa4",
+  "plumbing": false,
+  "thresholds_hash": "0a79d54183b63076",
+  "input_hash": "5deb1d6bd6159298",
+  "learn_hash": "34a87eda60b00b6a",
+  "learning_seats": [
+    4,
+    5
+  ],
+  "seeds": {
+    "first": 1600,
+    "last": 1600
+  },
+  "source": "joint",
+  "eta": 0.0,
+  "eta_b": 63.4,
+  "counts": {
+    "halted": 0,
+    "reproduce_failures": 0,
+    "diverged_runs": 0,
+    "maker_marketable": 0,
+    "rejected_orders": 0,
+    "rejected_cancels": 0,
+    "conservation_failures": 0
+  }
+}

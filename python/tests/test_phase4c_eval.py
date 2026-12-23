@@ -19,12 +19,14 @@ import pytest
 from test_phase3_sanity import MAKER, build_seed, informed, write_item
 from test_phase4a_sanity import summary_rows, write_summary
 
+from equilibrium_analysis import phase4a_sanity as sn
 from equilibrium_analysis import phase4c_eval as e
 from equilibrium_analysis import phase4c_load as ld
 
 T = 40
-SEEDS = tuple(range(51_200, 51_204))
-REHEARSAL_SEEDS = tuple(range(1_600, 1_604))
+# at least 11: the gate's t quantile needs df >= 10
+SEEDS = tuple(range(51_200, 51_212))
+REHEARSAL_SEEDS = tuple(range(1_600, 1_612))
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 POPS = ("ff", "n4", "n2", "n1")
 SEATS = {"ff": [4], "n4": [4, 5, 6, 7], "n2": [4, 5], "n1": [4]}
@@ -39,10 +41,12 @@ def dealer(quote_qty: int = 10) -> dict:
 
 
 def seats_config(pop: str) -> list[dict]:
-    seats = [informed(0), informed(5), informed(20), MAKER]
+    """The dealers start at seat 4 in every population; only the fixed field has fixed-spread
+    makers, three of them."""
+    seats = [informed(0), informed(5), informed(20)]
     if pop == "ff":
-        return [*seats, dealer(), MAKER, MAKER]
-    return [*seats, *[dealer() for _ in SEATS[pop]]]
+        return [*seats, MAKER, dealer(), MAKER, MAKER]
+    return [*seats, informed(10), *[dealer() for _ in SEATS[pop]]]
 
 
 def git(repo: Path, *args: str) -> None:
@@ -60,9 +64,19 @@ def make_repo(root: Path, *, commit: bool = True) -> Path:
     git(repo, "init", "-q")
     path.write_bytes(THRESHOLDS_TEXT.encode())
     (repo / "other.txt").write_text("x", encoding="utf-8")
-    git(repo, "add", "other.txt" if not commit else ".")
+    for name, text in (("python/analysis.py", "x = 1\n"), ("configs/seeds.json", "{}\n")):
+        (repo / name).parent.mkdir(exist_ok=True)
+        (repo / name).write_text(text, encoding="utf-8", newline="\n")
+    git(repo, "add", *(["."] if commit else ["other.txt", "python", "configs"]))
     git(repo, "commit", "-q", "-m", "c")
     return repo
+
+
+def head_of(repo: Path) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    )
+    return done.stdout.strip()
 
 
 def settings(repo: Path, **over) -> ld.Settings:
@@ -226,7 +240,7 @@ def make_eval_seed(pop: str, seed: int, k: int):
 
 def write_evaluate(
     root: Path, pop: str, seeds, input_hash: str, thresholds_hash, plumbing: bool, tweaks: dict
-) -> Path:
+) -> list[dict]:
     d = root / f"{pop}_evaluate"
     d.mkdir(parents=True)
     rows = []
@@ -249,7 +263,7 @@ def write_evaluate(
     if "eval_meta" in tweaks:
         tweaks["eval_meta"](pop, meta)
     dump(d / "run_meta.json", meta)
-    return d
+    return rows
 
 
 def frozen_meta(pop, mode, seeds, input_hash, thresholds_hash, plumbing) -> dict:
@@ -267,8 +281,12 @@ def frozen_meta(pop, mode, seeds, input_hash, thresholds_hash, plumbing) -> dict
 
 
 def write_deviations(
-    root: Path, pop: str, source: str, seeds, input_hash, thresholds_hash, plumbing, tweaks
-) -> Path:
+    root: Path, pop: str, source: str, seeds, input_hash, thresholds_hash, plumbing, tweaks,
+    rows=(),
+) -> Path:  # fmt: skip
+    """``rows`` are the evaluate run's summary rows: the frozen lines' payoffs at the played
+    strategy are the same numbers, as in the runner."""
+    summary = {(r["seed"], r["agent"]): r for r in rows}
     d = root / f"{pop}_{source}"
     d.mkdir(parents=True)
     n = len(SEATS[pop])
@@ -304,6 +322,15 @@ def write_deviations(
         }
         if "dev_line" in tweaks:
             tweaks["dev_line"](pop, source, seed, line)
+        if source == "frozen" and line["learners"] is not None:
+            for j, learner in enumerate(line["learners"]):
+                row = summary.get((seed, SEATS[pop][j] + 1)) if isinstance(learner, dict) else None
+                if row is not None:
+                    k = line["profile"][j]
+                    learner["edge"][k] = row["edge_fund"]
+                    learner["pnl_fund"][k] = row["final_pnl_fund"]
+        if "tie" in tweaks:
+            tweaks["tie"](pop, source, seed, line)
         lines.append(line)
     if "dev_lines" in tweaks:
         tweaks["dev_lines"](pop, source, lines)
@@ -352,16 +379,20 @@ class World:
                 args += [f"--{p}-learn", str(learn)]
         if self.rehearsal:
             args.append("--rehearsal")
+        else:
+            args += ["--expect-episodes", "10", "--expect-analysis-commit", head_of(self.repo)]
         return args
 
     def settings(self, **over) -> ld.Settings:
         return settings(self.repo, **over)
 
 
-def build(root: Path, *, repo: Path | None = None, rehearsal: bool = False, tweaks=None) -> World:
+def build(
+    root: Path, *, repo: Path | None = None, rehearsal: bool = False, tweaks=None, seeds=None
+) -> World:
     tweaks = tweaks or {}
     repo = repo or make_repo(root)
-    seeds = REHEARSAL_SEEDS if rehearsal else SEEDS
+    seeds = seeds or (REHEARSAL_SEEDS if rehearsal else SEEDS)
     thresholds = repo / ".10x" / "sanity" / "phase-4c-thresholds.md"
     th = None if rehearsal else ld.fnv1a64(thresholds.read_bytes())
     w = root / "world"
@@ -369,8 +400,8 @@ def build(root: Path, *, repo: Path | None = None, rehearsal: bool = False, twea
         learn = write_learning(w, p, rehearsal, tweaks)
         final_hash = ld.fnv1a64((learn / "final.json").read_bytes())
         episodes_hash = ld.fnv1a64((learn / "episodes.jsonl").read_bytes())
-        write_evaluate(w, p, seeds, final_hash, th, rehearsal, tweaks)
-        write_deviations(w, p, "frozen", seeds, final_hash, th, rehearsal, tweaks)
+        rows = write_evaluate(w, p, seeds, final_hash, th, rehearsal, tweaks)
+        write_deviations(w, p, "frozen", seeds, final_hash, th, rehearsal, tweaks, rows)
         if p in ("n4", "n2"):
             write_deviations(w, p, "joint", seeds, episodes_hash, th, rehearsal, tweaks)
     return World(w, repo, rehearsal, seeds)
@@ -428,7 +459,11 @@ def test_the_good_world_passes_every_gated_item(good):
     for id_ in ("FF-BR", "CCE-4", "CCE-2", "HS-4"):
         item = one(report, id_)
         assert item["gated"] and item["status"] == "pass", item
-    assert "approximate CCE of the 12-strategy game" in report["claim"]
+    # the payoffs differ by far less than delta, so uniform play would also pass: no claim
+    assert report["claim"].startswith(e.CLAIM_NONE) and "not discriminating" in report["claim"]
+    assert "approximate CCE" not in report["claim"]
+    for id_ in ("CCE-4", "CCE-2"):
+        assert one(report, id_)["detail"]["discriminating"] is False
     assert len(report["thresholds_sha256"]) == 64
     assert report["delta"] == 5_000.0
     assert report["delta_note"] == (
@@ -495,10 +530,11 @@ def test_the_too_good_adverse_part_is_over_the_whole_run_as_4b():
     data, trades, _, _ = make_eval_seed("n1", SEEDS[0], 0)
     quotes = (np.full((T, 1), 9_998.0), np.full((T, 1), 10_002.0), np.zeros((T, 1)))
     dealers = data.meta["dealers"]
-    rows = [{"agent": 5, "inventory_fund": 0.0, "edge_fund": 0.0}]
+    rows = [{"agent": 5, "inventory_fund": 0.0, "edge_fund": 0.0, "final_pnl_fund": 0.0}]
     settings = ld.Settings(steps=T, window=(13, T))
     stats = ld.seed_stats(data, trades, rows, quotes, dealers, [5], settings)
     assert stats.adverse == (-5.0, 15.0)
+    assert stats.adverse_window == (5.0, 5.0)  # check 6's a is over the window's fills
     assert stats.m0[1] == 5.0
 
 
@@ -588,6 +624,16 @@ def text_count(p, s, meta):
         meta["counts"]["diverged_runs"] = "0"
 
 
+def makers_in(pop_, change):
+    """One evaluate run whose every seed has ``change`` applied to its config seats."""
+
+    def fn(pop, seed, data, tr, parents, quotes):
+        if pop == pop_:
+            change(data.meta["config"]["seats"])
+
+    return {"eval_seed": fn}
+
+
 BUILD_REFUSALS = {
     "clip without diverged_runs": drop_in("clip", "diverged_runs"),
     "clip diverged_runs not an integer": set_in("clip", "diverged_runs", False),
@@ -621,6 +667,17 @@ BUILD_REFUSALS = {
     "joint episode": dev_profile("n2", "joint", lambda x: x.update(source_episode=99)),
     "duplicate seed": dev_profile("ff", "frozen", lambda x: x.update(seed=SEEDS[0])),
     "seed outside block": dev_profile("ff", "frozen", lambda x: x.update(seed=51_399)),
+    "clip integrity without a key": {
+        "clip": lambda p, d: d["integrity"].pop("rejected_orders") if p == "n2" else None
+    },
+    "clip integrity empty": set_in("clip", "integrity", {}),
+    "estimators differ": {
+        "final": lambda p, d: d.update(estimator="pnl_fund") if p == "n2" else None,
+        "episodes": lambda p, h, lines: h.update(estimator="pnl_fund") if p == "n2" else None,
+    },
+    "ff with two fixed makers": makers_in("ff", lambda s: s.__setitem__(6, informed(3))),
+    "ff with four fixed makers": makers_in("ff", lambda s: s.append(MAKER)),
+    "n2 with a fixed maker": makers_in("n2", lambda s: s.__setitem__(3, MAKER)),
 }
 
 
@@ -783,6 +840,31 @@ def quote_not_a_price(pop, seed, data, tr, parents, quotes):
         quotes[0][2] = "inf"
 
 
+def quote_field_too_long(pop, seed, data, tr, parents, quotes):
+    if (pop, seed) == ("n4", SEEDS[1]):
+        quotes[0][2] = "9" * 200_000  # csv.Error: field larger than the limit
+
+
+def quote_too_large(pop, seed, data, tr, parents, quotes):
+    if (pop, seed) == ("n4", SEEDS[1]):
+        quotes[0][4] = "9" * 400  # OverflowError on the way into the float array
+
+
+def learner_not_an_object(pop, source, seed, line):
+    if (pop, source, seed) == ("n2", "frozen", SEEDS[0]):
+        line["learners"] = [None, 1]
+
+
+def tie_edge(key, pop_="n4"):
+    """The frozen line's payoff at the played strategy differs from the evaluate run's."""
+
+    def fn(pop, source, seed, line):
+        if (pop, source, seed) == (pop_, "frozen", SEEDS[1]):
+            line["learners"][1][key][line["profile"][1]] += 0.5
+
+    return {"tie": fn}
+
+
 def gap_at(pop_, seed_, gap, recorded=None):
     """|reference - fundamental| of ``gap`` at step 20 of one evaluate seed."""
 
@@ -832,6 +914,11 @@ INTEGRITY = {
     "missing line": ({"dev_lines": drop_line}, "DEVIATIONS"),
     "learning": ({"clip": voided_learning}, "LEARNING"),
     "quote gap": ({"eval_seed": quotes_gap}, "OUTPUT"),
+    "quote field too long": ({"eval_seed": quote_field_too_long}, "OUTPUT"),
+    "quote too large": ({"eval_seed": quote_too_large}, "OUTPUT"),
+    "learner not an object": ({"dev_line": learner_not_an_object}, "DEVIATIONS"),
+    "tie edge": (tie_edge("edge"), "TIE"),
+    "tie pnl_fund": (tie_edge("pnl_fund"), "TIE"),
 }
 
 
@@ -938,7 +1025,9 @@ def test_a_failing_statistic_fails_its_item_and_the_rest_is_computed(tmp_path, m
     assert one(report, "FF-BR")["status"] == "pass"
 
 
-def test_look_flag_is_held_for_the_advisor(tmp_path):
+def leak_tweaks() -> dict:
+    """The n1 dealer's extra fill just before V moves in its favour, so LOOK is flagged."""
+
     def leak(pop, seed, data, tr, parents, quotes):
         if pop == "n1":
             v = data.market["fundamental"]
@@ -958,16 +1047,87 @@ def test_look_flag_is_held_for_the_advisor(tmp_path):
             data.pnl_fund[:] = data.cash + data.inventory * v[:, None]
             data.meta["stats"]["trades"] += 1
 
-    world = build(tmp_path, tweaks={"eval_seed": leak})
+    return {"eval_seed": leak}
+
+
+def no_gated_number(out: Path, text: str) -> None:
+    """A held run: the integrity section only, on disk and on stdout."""
+    assert sorted(p.name for p in out.iterdir()) == ["integrity.json", "integrity.md"]
+    for blob in (text, *(p.read_text(encoding="utf-8") for p in out.iterdir())):
+        for word in (*e.c.GATED, "CHECK", "VERDICT", e.STATISTIC_GAINS):
+            assert word not in blob, word
+
+
+def test_a_look_flag_holds_the_attempt_before_any_gated_number(tmp_path, capsys, monkeypatch):
+    def never(*_a, **_k):
+        raise AssertionError("a gated number was computed in a held run")
+
+    world = build(tmp_path, tweaks=leak_tweaks())
     out = tmp_path / "out"
+    monkeypatch.setattr(e, "gated_items", never)
+    monkeypatch.setattr(e, "reported_items", never)
     assert run(world, out) == 1
+    text = capsys.readouterr().out
+    assert "HELD" in text and "--release" in text
+    assert "FLAGGED (advisor)" in text and "replication" not in text
     integrity = json.loads((out / "integrity.json").read_text(encoding="utf-8"))
     assert one(integrity, "LOOK", "n1")["status"] == "flagged"
+    assert one(integrity, "LOOK", "n1")["result"] == "FLAGGED (advisor)"
     assert one(integrity, "LOOK", "n4")["status"] == "pass"
     assert integrity["held_for_advisor"] == ["LOOK n1"]
+    assert "replication" not in (out / "integrity.md").read_text(encoding="utf-8")
+    no_gated_number(out, text)
+
+
+def test_a_released_look_flag_is_labelled_and_the_verdict_rule_stands(tmp_path):
+    world = build(tmp_path, tweaks=leak_tweaks())
+    held, out = tmp_path / "held", tmp_path / "out"
+    assert run(world, held) == 1
+    argv = [*world.argv(out), "--release", "advisor review 8", "--held-run", str(held)]
+    assert e.main(argv, settings=world.settings()) == 0
     report = report_of(out)
+    assert report["verdict"] == "PASS"
+    assert report["release"] == "advisor review 8"
     assert report["held_for_advisor"] == ["LOOK n1"]
-    assert "LOOK flagged" in report["claim"]
+    assert "LOOK flagged, no defect found" in report["claim"]
+    assert "LOOK flagged, no defect found" in one(report, "HS-4")["note"]
+    assert one(report, "LOOK", "n1")["result"] == "FLAGGED (advisor)"
+    assert "replication" not in (out / "report.md").read_text(encoding="utf-8")
+
+
+def test_an_empty_release_reference_is_refused(tmp_path):
+    world = build(tmp_path)
+    argv = [*world.argv(tmp_path / "out"), "--release", "  ", "--held-run", str(tmp_path)]
+    assert e.main(argv, settings=world.settings()) == 2
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("args", [["--release", "review 8"], ["--held-run", "."]])
+def test_a_release_needs_the_reference_and_the_held_run(tmp_path, args):
+    world = build(tmp_path)
+    assert e.main([*world.argv(tmp_path / "out"), *args], settings=world.settings()) == 2
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("case", ["no run", "not held", "other numbers"])
+def test_a_release_is_refused_without_a_held_run_of_the_same_data(tmp_path, capsys, case):
+    world = build(tmp_path, tweaks=leak_tweaks())
+    held, out = tmp_path / "held", tmp_path / "out"
+    if case != "no run":
+        assert run(world, held) == 1
+        path = held / "integrity.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        if case == "not held":
+            doc["held_for_advisor"] = []
+        else:
+            doc["items"][0]["note"] = "another run"
+        path.write_text(json.dumps(doc), encoding="utf-8")
+    capsys.readouterr()
+    argv = [*world.argv(out), "--release", "review 8", "--held-run", str(held)]
+    assert e.main(argv, settings=world.settings()) == 2
+    captured = capsys.readouterr()
+    assert "held run" in captured.err and "VERDICT" not in captured.out
+    assert not (out / "report.json").exists()
 
 
 def test_look_uses_bonferroni_k4(good):
@@ -982,11 +1142,27 @@ def test_too_good_triggers():
     assert e.too_good(None, {"n1": None}) == ["edge unevaluable", "adverse n1 unevaluable"]
 
 
-def test_a_triggered_run_is_held(tmp_path):
+def test_a_triggered_run_is_held_and_released(tmp_path, capsys):
     world = build(tmp_path)
     out = tmp_path / "out"
     assert run(world, out, too_good_edge=1.0) == 1
-    assert report_of(out)["held_for_advisor"] == ["TOO-GOOD edge"]
+    text = capsys.readouterr().out
+    integrity = json.loads((out / "integrity.json").read_text(encoding="utf-8"))
+    assert integrity["held_for_advisor"] == ["TOO-GOOD edge"]
+    no_gated_number(out, text)
+    again = tmp_path / "released"
+    argv = [*world.argv(again), "--release", "advisor review 9", "--held-run", str(out)]
+    assert e.main(argv, settings=world.settings(too_good_edge=1.0)) == 0
+    report = report_of(again)
+    assert "TOO-GOOD" in report["claim"] and "advisor review 9" in report["claim"]
+    assert "LOOK" not in report["claim"]
+
+
+def test_a_held_run_that_is_void_is_still_reported(tmp_path):
+    world = build(tmp_path, tweaks=rejected("n1", SEEDS[1]))
+    out = tmp_path / "out"
+    assert run(world, out, too_good_edge=1.0) == 1
+    assert report_of(out)["verdict"] == "VOID"
 
 
 # --------------------------------------------------------------------------------------
@@ -1096,7 +1272,7 @@ def test_rehearsal_shows_integrity_counts(tmp_path, capsys):
     assert code == 1
     doc = assert_no_statistic(files)
     mk4 = [r for r in doc["integrity"] if r["id"] == "MK4" and r["config"] == "n1 evaluate"]
-    assert mk4[0]["status"] == "fail" and mk4[0]["note"] == "3 seeds pass, 1 fail"
+    assert mk4[0]["status"] == "fail" and mk4[0]["note"] == "11 seeds pass, 1 fail"
 
 
 @pytest.mark.parametrize(
@@ -1125,7 +1301,7 @@ def test_rehearsal_needs_no_thresholds_file(tmp_path, capsys):
 
 
 def learning_argv(world: World, out: Path, pops=("ff", "n4")) -> list[str]:
-    args = ["learning", "--out", str(out)]
+    args = ["learning", "--out", str(out), "--expect-episodes", "10"]
     for p in pops:
         args += [f"--{p}-learn", str(world.root / f"{p}_learn")]
         args += [f"--expect-{p}-config-hash", CONFIG_HASH[p]]
@@ -1175,3 +1351,406 @@ def test_learning_is_void_on_an_integrity_count_and_refuses_bad_inputs(tmp_path)
     argv[argv.index("--expect-ff-learn-hash") + 1] = "wrong"
     assert e.main(argv, settings=world.settings()) == 2
     assert e.main(["learning", "--out", str(tmp_path / "y")], settings=world.settings()) == 2
+
+
+# --------------------------------------------------------------------------------------
+# The claim needs both CCE items to pass and to discriminate
+# --------------------------------------------------------------------------------------
+
+BAD = 11  # a strategy far worse than the others: uniform play would not pass
+
+
+def never_play_bad() -> dict:
+    """The learning runs of n4 and n2 never play ``BAD``; in their deviations runs it pays
+    -100,000. The frozen mixes give it weight, so check 3 (baseline: the mix) and check 3b
+    (baseline: the played profile) read differently."""
+
+    def episodes(pop, header, lines):
+        if pop in ("n4", "n2"):
+            for line in lines:
+                line["profile"] = [k % BAD for k in line["profile"]]
+
+    def dev_line(pop, source, seed, line):
+        if pop not in ("n4", "n2"):
+            return
+        if source == "joint":
+            line["profile"] = [k % BAD for k in line["profile"]]
+        for learner in line["learners"]:
+            for key in ld.DEVIATION_KEYS:
+                learner[key][BAD] = -100_000.0
+
+    return {"episodes": episodes, "dev_line": dev_line}
+
+
+@pytest.fixture(scope="module")
+def discriminating(tmp_path_factory):
+    root = tmp_path_factory.mktemp("discriminating")
+    world = build(root, tweaks=never_play_bad())
+    code = run(world, root / "out")
+    return code, report_of(root / "out")
+
+
+def test_a_discriminating_world_gets_the_claim(discriminating):
+    code, report = discriminating
+    assert code == 0 and report["verdict"] == "PASS"
+    for id_ in ("CCE-4", "CCE-2"):
+        assert one(report, id_)["detail"]["discriminating"] is True
+        assert one(report, id_)["detail"]["reading"] == "supports"
+    assert report["claim"] == e.CLAIM_CCE
+
+
+def test_checks_3_and_3b_use_different_baselines(discriminating):
+    _, report = discriminating
+    for pop, item in (("n4", "CCE-4"), ("n2", "CCE-2")):
+        assert one(report, "CHECK3", pop)["detail"]["reading"] == "against"
+        assert one(report, item)["detail"]["reading"] == "supports"
+
+
+def gains_stub(id_: str, status: str, discriminating: bool) -> sn.Item:
+    return sn.Item(
+        id_, "", "", "", status, True, detail={"discriminating": discriminating}
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "cce4, cce2, claimed",
+    [
+        (("pass", True), ("pass", True), True),
+        (("pass", True), ("pass", False), False),
+        (("pass", False), ("pass", True), False),
+        (("fail", True), ("pass", True), False),
+        (("unevaluable", True), ("pass", True), False),
+    ],
+)
+def test_claim_of(cce4, cce2, claimed):
+    items_ = [gains_stub("CCE-4", *cce4), gains_stub("CCE-2", *cce2)]
+    claim = e.claim_of(items_, False, [], None)
+    assert (claim == e.CLAIM_CCE) == claimed
+    assert claimed or claim.startswith(e.CLAIM_NONE + " (")
+    assert e.claim_of(items_, True, [], None) == e.CLAIM_VOID
+
+
+def test_the_claim_mentions_both_holds():
+    items_ = [gains_stub("CCE-4", "pass", True), gains_stub("CCE-2", "pass", True)]
+    claim = e.claim_of(items_, False, ["LOOK n1", "TOO-GOOD edge"], "ref 7")
+    assert "LOOK flagged, no defect found" in claim
+    assert "TOO-GOOD" in claim and "ref 7" in claim
+
+
+@pytest.mark.parametrize("status", ["fail", "unevaluable"])
+def test_an_anchor_that_does_not_pass_labels_the_population(status):
+    anchor = sn.Item("ANCHOR", "n4", "", "", status, False)
+    gated = sn.Item("HS-4", "n4", "", "", "pass", True)
+    other = sn.Item("FF-BR", "ff", "", "", "pass", True)
+    e.label_readings([anchor, gated, other], False)
+    assert gated.note.startswith("population not anchored")
+    assert "anchored" not in other.note
+
+
+# --------------------------------------------------------------------------------------
+# The analysis commit (attempt mode)
+# --------------------------------------------------------------------------------------
+
+
+def commit_file(repo: Path, name: str, text: str) -> None:
+    (repo / name).write_text(text, encoding="utf-8", newline="\n")
+    git(repo, "add", name)
+    git(repo, "commit", "-q", "-m", name)
+
+
+def with_commit(world: World, out: Path, commit: str) -> list[str]:
+    argv = world.argv(out)
+    argv[argv.index("--expect-analysis-commit") + 1] = commit
+    return argv
+
+
+def change_python(repo):
+    commit_file(repo, "python/analysis.py", "x = 2\n")
+
+
+DIRTY = {
+    "modified analysis file": lambda r: (r / "python/analysis.py").write_text("x = 3\n"),
+    "untracked analysis file": lambda r: (r / "python/new.py").write_text("x = 3\n"),
+    "modified seeds manifest": lambda r: (r / "configs/seeds.json").write_text("{ }\n"),
+    "staged analysis file": lambda r: (
+        (r / "python/analysis.py").write_text("x = 3\n"),
+        git(r, "add", "python"),
+    ),
+    "another analysis committed": change_python,
+}
+
+
+@pytest.mark.parametrize("name", list(DIRTY))
+def test_the_analysis_must_be_the_named_commits(tmp_path, capsys, name):
+    world = build(tmp_path)
+    argv = world.argv(tmp_path / "out")  # names the commit before the change
+    DIRTY[name](world.repo)
+    assert e.main(argv, settings=world.settings()) == 2
+    assert not (tmp_path / "out").exists()
+    assert capsys.readouterr().err.startswith("refused: ")
+
+
+def test_head_may_move_while_the_analysis_stays(tmp_path):
+    world = build(tmp_path)
+    named = head_of(world.repo)
+    commit_file(world.repo, "other.txt", "predictions")
+    out = tmp_path / "out"
+    assert e.main(with_commit(world, out, named), settings=world.settings()) == 0
+    report = report_of(out)
+    assert report["analysis_commit"] == named
+    assert report["head_commit"] == head_of(world.repo) != named
+
+
+def test_an_unknown_or_missing_analysis_commit_is_refused(tmp_path, capsys):
+    world = build(tmp_path)
+    argv = with_commit(world, tmp_path / "out", "f" * 40)
+    assert e.main(argv, settings=world.settings()) == 2
+    argv = world.argv(tmp_path / "out")
+    at = argv.index("--expect-analysis-commit")
+    del argv[at : at + 2]
+    assert e.main(argv, settings=world.settings()) == 2
+    assert "--expect-analysis-commit" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+def test_git_head_is_never_silently_unknown_in_attempt_mode(tmp_path):
+    assert ld.git_head(tmp_path / "nowhere") == "unknown"
+    with pytest.raises(ld.Refusal):
+        ld.git_head(tmp_path / "nowhere", required=True)
+
+
+# --------------------------------------------------------------------------------------
+# E, the estimator and the header
+# --------------------------------------------------------------------------------------
+
+
+def test_the_header_names_e_the_estimator_s_and_the_input_hashes(good):
+    world, _, report, integrity = good
+    for doc in (report, integrity):
+        assert doc["episodes_requested"] == 10
+        assert doc["estimator"] == "edge"
+        assert doc["s_by_population"] == {p: 1_000.0 for p in POPS}
+        for p in POPS:
+            learn = world.root / f"{p}_learn"
+            for key, name in (("final_json_fnv1a64", "final.json"),
+                              ("episodes_jsonl_fnv1a64", "episodes.jsonl")):  # fmt: skip
+                assert doc[key][p] == ld.fnv1a64((learn / name).read_bytes())
+
+
+@pytest.mark.parametrize("value", ["9", None])
+def test_the_number_of_episodes_must_be_the_expected_one(tmp_path, capsys, value):
+    world = build(tmp_path)
+    argv = world.argv(tmp_path / "out")
+    at = argv.index("--expect-episodes")
+    if value is None:
+        del argv[at : at + 2]
+    else:
+        argv[at + 1] = value
+    assert e.main(argv, settings=world.settings()) == 2
+    assert not (tmp_path / "out").exists()
+    assert "episodes" in capsys.readouterr().err
+    learning = learning_argv(world, tmp_path / "learn_out")
+    at = learning.index("--expect-episodes")
+    if value is None:
+        del learning[at : at + 2]
+    else:
+        learning[at + 1] = value
+    assert e.main(learning, settings=world.settings()) == 2
+    assert not (tmp_path / "learn_out").exists()
+
+
+def test_the_learning_command_refuses_two_estimators(tmp_path, capsys):
+    world = build(tmp_path, tweaks=BUILD_REFUSALS["estimators differ"])
+    assert (
+        e.main(learning_argv(world, tmp_path / "out", ("ff", "n2")), settings=world.settings()) == 2
+    )
+    assert "estimator" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+def test_swapped_fixed_field_and_n1_inputs_are_refused(tmp_path, capsys):
+    """Both have one learner at seat 4 and every input is consistent with itself: only the
+    number of fixed-spread makers tells them apart."""
+    world = build(tmp_path)
+    argv = world.argv(tmp_path / "out")
+    swap = {"--ff-": "--n1-", "--n1-": "--ff-", "--expect-ff-": "--expect-n1-",
+            "--expect-n1-": "--expect-ff-"}  # fmt: skip
+    for i, x in enumerate(argv):
+        for old, new in swap.items():
+            if x.startswith(old):
+                argv[i] = new + x[len(old) :]
+                break
+    assert e.main(argv, settings=world.settings()) == 2
+    assert "fixed_spread_maker" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+def test_rehearsal_takes_no_attempt_argument(tmp_path, capsys):
+    world = build(tmp_path, rehearsal=True)
+    for extra in (["--expect-episodes", "10"], ["--expect-analysis-commit", "HEAD"],
+                  ["--release", "x"], ["--held-run", "x"]):  # fmt: skip
+        argv = [*world.argv(tmp_path / "out"), *extra]
+        assert e.main(argv, settings=world.settings()) == 2
+    assert not (tmp_path / "out").exists()
+
+
+def test_rehearsal_scales_the_eligible_seeds_to_95_percent_of_the_block(
+    tmp_path, capsys, monkeypatch
+):
+    seen, intervals = [], []
+    gamma, interval = e.c.gamma_side, e._interval
+
+    def spy_gamma(values, *, min_eligible, n_resamples):
+        out = gamma(values, min_eligible=min_eligible, n_resamples=n_resamples)
+        seen.append((min_eligible, out.evaluable))
+        return out
+
+    def spy_interval(id_, config, *args, **kw):
+        intervals.append(id_)
+        return interval(id_, config, *args, **kw)
+
+    monkeypatch.setattr(e.c, "gamma_side", spy_gamma)
+    monkeypatch.setattr(e, "_interval", spy_interval)
+    code, text, files = rehearse(tmp_path, capsys, min_eligible=190)
+    assert code == 0, text
+    assert_no_statistic(files)
+    # ceil(0.95 x 12) = 12; CHECK5-DIFF, HS-4 and CHECK6 then run on the made output
+    assert seen and set(seen) == {(12, True)}
+    assert {"CHECK5-SPREAD-DIFF", "CHECK5-M0-DIFF", "CHECK6"} <= set(intervals)
+
+
+# --------------------------------------------------------------------------------------
+# End to end: the gated family fails for the right reason
+# --------------------------------------------------------------------------------------
+
+
+def ff_deviation(gain) -> dict:
+    """Strategy 3 of the fixed-field learner pays ``gain(seed)`` more, on the frozen lines."""
+
+    def dev_line(pop, source, seed, line):
+        if pop == "ff":
+            for key in ld.DEVIATION_KEYS:
+                line["learners"][0][key][3] += gain(seed)
+
+    return {"dev_line": dev_line}
+
+
+def higher_quotes_with_inventory(pop, seed, data, tr, parents, quotes):
+    if pop == "n4":
+        for row in quotes:
+            i = row[4]
+            row[2], row[3] = 9_998 + i, 10_002 + i
+
+
+FAILS = {
+    "against": (ff_deviation(lambda s: 20_000.0), "FF-BR", "against"),
+    "inconclusive": (ff_deviation(lambda s: 30_000.0 * (-1) ** s), "FF-BR", "inconclusive"),
+    "Ho-Stoll": ({"eval_seed": higher_quotes_with_inventory}, "HS-4", None),
+}
+
+
+@pytest.mark.parametrize("name", list(FAILS))
+def test_a_gated_item_that_does_not_pass_fails_the_phase(tmp_path, name):
+    tweaks, id_, reading = FAILS[name]
+    world = build(tmp_path, tweaks=tweaks)
+    out = tmp_path / "out"
+    assert run(world, out) == 1
+    report = report_of(out)
+    assert report["verdict"] == "FAIL" and not report["void"]
+    assert one(report, id_)["status"] == "fail"
+    if reading is not None:
+        assert one(report, id_)["detail"]["reading"] == reading
+    for other in set(e.c.GATED) - {id_}:
+        assert one(report, other)["status"] == "pass"
+
+
+def test_the_pnl_fund_estimator_is_the_payoff_read(tmp_path):
+    """Under pnl_fund a large gain on the edge alone must not reach the gated items."""
+
+    def estimator(*args):
+        args[1].update(estimator="pnl_fund")
+
+    def dev_line(pop, source, seed, line):
+        for learner in line["learners"]:
+            k = (line["profile"][learner["seat"] - line["seats"][0]] + 1) % 12
+            learner["edge"][k] += 50_000.0
+
+    tweaks = {"final": estimator, "episodes": estimator, "dev_line": dev_line}
+    world = build(tmp_path, tweaks=tweaks)
+    out = tmp_path / "out"
+    assert run(world, out) == 0
+    report = report_of(out)
+    assert report["estimator"] == "pnl_fund" and report["verdict"] == "PASS"
+    for id_ in ("FF-BR", "CCE-4", "CCE-2"):
+        assert one(report, id_)["detail"]["payoff"] == "pnl_fund"
+    assert one(report, "CHECK3", "ff unselected")["detail"]["payoff"] == "edge"
+    assert one(report, "CHECK3", "ff eta_b")["detail"]["payoff"] == "pnl_fund_eta_b"
+
+
+def test_a_block_of_200_seeds_needs_190_eligible(tmp_path):
+    def flat_inventory(pop, seed, data, tr, parents, quotes):
+        if pop == "n4" and seed < 51_210:  # ten seeds with C + D = 0
+            for row in quotes:
+                row[4] = 0
+
+    world = build(
+        tmp_path, tweaks={"eval_seed": flat_inventory}, seeds=tuple(range(51_200, 51_400))
+    )
+    block = {"1": (51_200, 51_399), "rerun": (51_400, 51_599)}
+    out = tmp_path / "out"
+    assert run(world, out, blocks=block, min_eligible=190) == 0
+    report = report_of(out)
+    for side in one(report, "HS-4")["detail"].values():
+        assert (side["eligible"], side["excluded"], side["evaluable"]) == (190, 10, True)
+    assert one(report, "CHECK5-SPREAD-DIFF", "n1 to n2")["detail"]["n"] == 200
+    again = tmp_path / "again"
+    assert run(world, again, blocks=block, min_eligible=191) == 1
+    report = report_of(again)
+    assert one(report, "HS-4")["status"] == "unevaluable" and report["verdict"] == "FAIL"
+
+
+# --------------------------------------------------------------------------------------
+# Check 6, the epsilon ratio and the --s-reset header
+# --------------------------------------------------------------------------------------
+
+
+def test_check6_spread_uses_the_v_based_a_of_the_window_fills(tmp_path):
+    """The made dealers buy 10 and sell 5 with V_t - c_t = -1 at both, so the V-based a is
+    1/3 and the spread of 4 is 2.33 above 2a + 1. With the dealers' raw markout at 3 the raw
+    form says 3 below: the two answers have opposite signs."""
+
+    def raw(pop, seed, data, tr, parents, quotes):
+        for d in data.meta["dealers"]:
+            d["raw_markout_mean_after_burnin"] = 3.0
+
+    world = build(tmp_path, tweaks={"eval_seed": raw})
+    assert run(world, tmp_path / "out") == 0
+    item = one(report_of(tmp_path / "out"), "CHECK6-SPREAD", "n4")
+    assert item["estimate"] == pytest.approx(4.0 - (2.0 / 3.0 + 1.0))
+    assert item["detail"]["mean_a"] == pytest.approx(1.0 / 3.0)
+    assert item["detail"]["mean_raw_a"] == pytest.approx(3.0)
+    assert item["detail"]["raw_form_estimate"] == pytest.approx(4.0 - 7.0)
+    assert "bias" in item["detail"]["raw_form_note"]
+
+
+def test_the_epsilon_ratio_is_undefined_for_a_mean_payoff_at_or_below_zero(tmp_path):
+    def losses(pop, source, seed, line):
+        if pop == "ff":
+            for key in ld.DEVIATION_KEYS:
+                line["learners"][0][key] = [x - 1_000.0 for x in line["learners"][0][key]]
+
+    world = build(tmp_path, tweaks={"dev_line": losses})
+    out = tmp_path / "out"
+    run(world, out)
+    seat = one(report_of(out), "FF-BR")["detail"]["seats"][0]
+    assert seat["mean_payoff"] < 0 and seat["ratio"] is None
+    assert seat["epsilon_upper"] is not None
+
+
+def test_the_learning_header_lists_the_s_reset(tmp_path):
+    world = build(tmp_path)
+    out = tmp_path / "learn_out"
+    argv = [*learning_argv(world, out, ("ff", "n4")), "--s-reset", "ff"]
+    assert e.main(argv, settings=world.settings()) == 0
+    assert json.loads((out / "learning.json").read_text("utf-8"))["s_reset"] == ["ff"]
+    assert "s_reset: ['ff']" in (out / "learning.md").read_text("utf-8")
