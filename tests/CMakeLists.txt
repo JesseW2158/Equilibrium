@@ -28,7 +28,11 @@ add_executable(equilibrium_tests
     core/test_quote_builder.cpp
     core/test_quote_policy.cpp
     core/test_competitive_dealer.cpp
+    core/test_regret_learner.cpp
+    core/test_learn_profiles.cpp
+    core/test_learning_session.cpp
     io/test_config_json.cpp
+    io/test_learn_json.cpp
     apps/test_cli.cpp
     apps/test_output.cpp
     apps/test_edge.cpp
@@ -68,7 +72,7 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
 # 340 listed test cases (one more, hidden, in the sources).
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 440)
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 473)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
@@ -465,6 +469,16 @@ foreach(entry IN ITEMS "6|forStream" "7|RunConfig" "8|run.seed")
         DIR dep_guard_bad_dealer
         VIOLATION "bad_tokens[.]hpp:${line}: dealer/ file uses forbidden token '${pattern}'")
 endforeach()
+
+# learn/ is on neither allowlist (ADR-011 s8): an agents/ or a dealer/ file that includes it is
+# refused.
+equilibrium_add_guard_selftest(NAME core_dependency_guard_agents_include_learn_selftest
+    DIR dep_guard_bad_learn_agents
+    VIOLATION [=[learn_include[.]hpp:4: agents/ file may not include "equilibrium/learn/regret_learner[.]hpp" [(]hard rule 3[)]]=])
+
+equilibrium_add_guard_selftest(NAME core_dependency_guard_dealer_include_learn_selftest
+    DIR dep_guard_bad_learn_dealer
+    VIOLATION [=[learn_include[.]hpp:4: dealer/ file may not include "equilibrium/learn/strategy_grid[.]hpp" [(]hard rule 3[)]]=])
 
 add_test(NAME core_dependency_guard_dealer_ok
     COMMAND ${CMAKE_COMMAND}

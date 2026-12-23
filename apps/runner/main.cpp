@@ -148,12 +148,10 @@ SeedResult runSeed(const Config& config, LogMode log, const fs::path& seed_dir,
         return result;
     }
 
-    // summary.csv gets a row in both log modes (ADR-009 s1): the summary and the edge
-    // accumulators run beside the per-step CSV sink in full mode.
+    // summary.csv gets a row in both log modes (ADR-009 s1): the summary accumulator runs
+    // beside the per-step CSV sink in full mode.
     equilibrium::EngineStats stats;
     equilibrium::SummaryAccumulator summary;
-    equilibrium::runner::EdgeAccumulator edge(
-        static_cast<double>(config.market.opening_price_ticks));
     if (log == LogMode::Full) {
         std::ofstream market;
         std::ofstream agents;
@@ -169,17 +167,16 @@ SeedResult runSeed(const Config& config, LogMode log, const fs::path& seed_dir,
             return result;
         }
         equilibrium::runner::CsvFullSink csv(market, agents, trades, parents);
-        equilibrium::runner::FanOutSink sink({&csv, &summary, &edge});
+        equilibrium::runner::FanOutSink sink({&csv, &summary});
         runEngine(config, &sink, result, stats);
         result.io_ok = closeChecked(market, market_path) && closeChecked(agents, agents_path) &&
                        closeChecked(trades, trades_path) && closeChecked(parents, parents_path);
     } else {
-        equilibrium::runner::FanOutSink sink({&summary, &edge});
-        runEngine(config, &sink, result, stats);
+        runEngine(config, &summary, result, stats);
     }
-    if (!equilibrium::runner::writeSummaryRows(*summary_file, config.run.seed, summary, edge,
+    if (!equilibrium::runner::writeSummaryRows(*summary_file, config.run.seed, summary,
                                                result.status)) {
-        std::cerr << "runner: internal error: summary and edge accumulators disagree for seed "
+        std::cerr << "runner: internal error: the summary accumulator is inconsistent for seed "
                   << config.run.seed << '\n';
         result.io_ok = false;
     } else if (!*summary_file) {

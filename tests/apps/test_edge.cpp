@@ -15,7 +15,8 @@
 #include "equilibrium/step_sink.hpp"
 #include "output.hpp"
 
-// EdgeAccumulator, FanOutSink and the summary.csv columns (ADR-009 s1).
+// SummaryAccumulator's edge and inventory term (ADR-009 s1, in the core since ADR-011 s2),
+// FanOutSink and the summary.csv columns.
 
 namespace er = equilibrium::runner;
 using equilibrium::AgentId;
@@ -150,10 +151,10 @@ double toDouble(const std::string& s) {
 
 // V_0 = 100. Signs: the incoming account has s = +1 if the aggressor is Buy, the resting
 // account the opposite. E = sum s q (V_t - p); H = sum_t q_{t-1} (V_t - V_{t-1}), q_0 = 0.
-TEST_CASE("EdgeAccumulator: hand-computed edge and inventory term over scripted steps",
+TEST_CASE("run summary edge: hand-computed edge and inventory term over scripted steps",
           "[output][edge]") {
-    er::EdgeAccumulator acc(100.0);
-    CHECK(acc.edges().empty());
+    SummaryAccumulator acc;
+    CHECK(acc.summaries().empty());
 
     // Step 1, V = 101: noise (0) buys 5 at 100 from the maker (1), who rests.
     //   incoming 0: s = +1, 5 * (101 - 100) = +5; resting 1: s = -1, -5.
@@ -161,21 +162,21 @@ TEST_CASE("EdgeAccumulator: hand-computed edge and inventory term over scripted 
     const std::vector<TradeRecord> t1 = {trade(100, 5, Side::Buy, 1, 0)};
     acc.onStep(scripted(1, 101.0, {inventoryOnly(0, 5), inventoryOnly(1, -5), inventoryOnly(2, 0)},
                         t1));
-    REQUIRE(acc.edges().size() == 3);
-    CHECK(acc.edges()[0].edge_fund == 5.0);
-    CHECK(acc.edges()[1].edge_fund == -5.0);
-    CHECK(acc.edges()[2].edge_fund == 0.0);
-    CHECK(acc.edges()[0].inventory_fund == 0.0);
-    CHECK(acc.edges()[1].inventory_fund == 0.0);
-    CHECK(acc.edges()[0].agent == AgentId{0});
-    CHECK(acc.edges()[2].agent == AgentId{2});
+    REQUIRE(acc.summaries().size() == 3);
+    CHECK(acc.summaries()[0].edge_fund == 5.0);
+    CHECK(acc.summaries()[1].edge_fund == -5.0);
+    CHECK(acc.summaries()[2].edge_fund == 0.0);
+    CHECK(acc.summaries()[0].inventory_fund == 0.0);
+    CHECK(acc.summaries()[1].inventory_fund == 0.0);
+    CHECK(acc.summaries()[0].agent == AgentId{0});
+    CHECK(acc.summaries()[2].agent == AgentId{2});
 
     // Step 2, V = 103, no trades: H += q_1 * (103 - 101): noise 5 * 2 = +10, maker -5 * 2 = -10.
     acc.onStep(scripted(2, 103.0, {inventoryOnly(0, 5), inventoryOnly(1, -5), inventoryOnly(2, 0)},
                         {}));
-    CHECK(acc.edges()[0].edge_fund == 5.0);
-    CHECK(acc.edges()[0].inventory_fund == 10.0);
-    CHECK(acc.edges()[1].inventory_fund == -10.0);
+    CHECK(acc.summaries()[0].edge_fund == 5.0);
+    CHECK(acc.summaries()[0].inventory_fund == 10.0);
+    CHECK(acc.summaries()[1].inventory_fund == -10.0);
 
     // Step 3, V = 102: the maker (incoming) sells 2 at 104 to the trader's (2) resting bid.
     //   incoming 1: s = -1, -1 * 2 * (102 - 104) = +4; resting 2: s = +1, 2 * (102 - 104) = -4.
@@ -183,12 +184,12 @@ TEST_CASE("EdgeAccumulator: hand-computed edge and inventory term over scripted 
     const std::vector<TradeRecord> t3 = {trade(104, 2, Side::Sell, 2, 1)};
     acc.onStep(scripted(3, 102.0, {inventoryOnly(0, 5), inventoryOnly(1, -7), inventoryOnly(2, 2)},
                         t3));
-    CHECK(acc.edges()[0].edge_fund == 5.0);
-    CHECK(acc.edges()[1].edge_fund == -1.0);
-    CHECK(acc.edges()[2].edge_fund == -4.0);
-    CHECK(acc.edges()[0].inventory_fund == 5.0);
-    CHECK(acc.edges()[1].inventory_fund == -5.0);
-    CHECK(acc.edges()[2].inventory_fund == 0.0);
+    CHECK(acc.summaries()[0].edge_fund == 5.0);
+    CHECK(acc.summaries()[1].edge_fund == -1.0);
+    CHECK(acc.summaries()[2].edge_fund == -4.0);
+    CHECK(acc.summaries()[0].inventory_fund == 5.0);
+    CHECK(acc.summaries()[1].inventory_fund == -5.0);
+    CHECK(acc.summaries()[2].inventory_fund == 0.0);
 
     // Step 4, V = 102 (unchanged), two trades in one step:
     //   (a) trader (incoming) buys 3 at 101 from the maker: trader +3 * 1 = +3, maker -3;
@@ -199,12 +200,12 @@ TEST_CASE("EdgeAccumulator: hand-computed edge and inventory term over scripted 
                                          trade(103, 1, Side::Sell, 0, 2)};
     acc.onStep(scripted(4, 102.0, {inventoryOnly(0, 6), inventoryOnly(1, -10), inventoryOnly(2, 4)},
                         t4));
-    CHECK(acc.edges()[0].edge_fund == 4.0);
-    CHECK(acc.edges()[1].edge_fund == -4.0);
-    CHECK(acc.edges()[2].edge_fund == 0.0);
-    CHECK(acc.edges()[0].inventory_fund == 5.0);
-    CHECK(acc.edges()[1].inventory_fund == -5.0);
-    CHECK(acc.edges()[2].inventory_fund == 0.0);
+    CHECK(acc.summaries()[0].edge_fund == 4.0);
+    CHECK(acc.summaries()[1].edge_fund == -4.0);
+    CHECK(acc.summaries()[2].edge_fund == 0.0);
+    CHECK(acc.summaries()[0].inventory_fund == 5.0);
+    CHECK(acc.summaries()[1].inventory_fund == -5.0);
+    CHECK(acc.summaries()[2].inventory_fund == 0.0);
 
     // Step 5, V = 100: a noise-vs-noise trade (account 0 on both sides) nets to 0.
     //   incoming s = +1: 4 * (100 - 99) = +4; resting s = -1: -4. dV = -2 on q_4 = (6, -10, 4):
@@ -212,16 +213,16 @@ TEST_CASE("EdgeAccumulator: hand-computed edge and inventory term over scripted 
     const std::vector<TradeRecord> t5 = {trade(99, 4, Side::Buy, 0, 0)};
     acc.onStep(scripted(5, 100.0, {inventoryOnly(0, 6), inventoryOnly(1, -10), inventoryOnly(2, 4)},
                         t5));
-    CHECK(acc.edges()[0].edge_fund == 4.0);
-    CHECK(acc.edges()[1].edge_fund == -4.0);
-    CHECK(acc.edges()[2].edge_fund == 0.0);
-    CHECK(acc.edges()[0].inventory_fund == -7.0);
-    CHECK(acc.edges()[1].inventory_fund == 15.0);
-    CHECK(acc.edges()[2].inventory_fund == -8.0);
+    CHECK(acc.summaries()[0].edge_fund == 4.0);
+    CHECK(acc.summaries()[1].edge_fund == -4.0);
+    CHECK(acc.summaries()[2].edge_fund == 0.0);
+    CHECK(acc.summaries()[0].inventory_fund == -7.0);
+    CHECK(acc.summaries()[1].inventory_fund == 15.0);
+    CHECK(acc.summaries()[2].inventory_fund == -8.0);
 
     double edge_sum = 0.0;
     double inventory_sum = 0.0;
-    for (const auto& e : acc.edges()) {
+    for (const auto& e : acc.summaries()) {
         edge_sum += e.edge_fund;
         inventory_sum += e.inventory_fund;
     }
@@ -229,15 +230,15 @@ TEST_CASE("EdgeAccumulator: hand-computed edge and inventory term over scripted 
     CHECK(inventory_sum == 0.0);
 }
 
-TEST_CASE("EdgeAccumulator: V_{t-1} of step 2 is the fundamental of step 1", "[output][edge]") {
-    er::EdgeAccumulator acc(7.0);
+TEST_CASE("run summary edge: V_{t-1} of step 2 is the fundamental of step 1", "[output][edge]") {
+    SummaryAccumulator acc;
     const std::vector<TradeRecord> t1 = {trade(10, 2, Side::Buy, 1, 0)};
     acc.onStep(scripted(1, 20.0, {inventoryOnly(0, 2), inventoryOnly(1, -2)}, t1));
-    CHECK(acc.edges()[0].edge_fund == 20.0);  // 2 * (20 - 10)
-    CHECK(acc.edges()[0].inventory_fund == 0.0);  // q_0 = 0, whatever V_0 is
+    CHECK(acc.summaries()[0].edge_fund == 20.0);  // 2 * (20 - 10)
+    CHECK(acc.summaries()[0].inventory_fund == 0.0);  // q_0 = 0, whatever V_0 is
     acc.onStep(scripted(2, 25.0, {inventoryOnly(0, 2), inventoryOnly(1, -2)}, {}));
-    CHECK(acc.edges()[0].inventory_fund == 10.0);  // q_1 = 2, V_2 - V_1 = 5
-    CHECK(acc.edges()[1].inventory_fund == -10.0);
+    CHECK(acc.summaries()[0].inventory_fund == 10.0);  // q_1 = 2, V_2 - V_1 = 5
+    CHECK(acc.summaries()[1].inventory_fund == -10.0);
 }
 
 TEST_CASE("FanOutSink passes every snapshot to every sink, in order", "[output][edge]") {
@@ -266,19 +267,17 @@ TEST_CASE("FanOutSink passes every snapshot to every sink, in order", "[output][
 // Tolerances fixed before the first run (ADR-009 s1, thresholds file): per account
 // 1e-6 * max(1, |final_cash| + |q_T V_T| + |E| + |H|); for a sum over accounts,
 // 1e-6 * max(1, the sum over accounts of that scale).
-TEST_CASE("EdgeAccumulator on real runs: E + H = final_pnl_fund, and both sum to zero over "
+TEST_CASE("run summary edge on real runs: E + H = final_pnl_fund, and both sum to zero over "
           "accounts",
           "[output][edge]") {
     for (const std::uint64_t seed : {11ULL, 12ULL, 13ULL}) {
         const Config config = fieldConfig(seed, 3000, {1, 2, 4, 8});
         SummaryAccumulator summary;
-        er::EdgeAccumulator edge(static_cast<double>(config.market.opening_price_ticks));
         LastFundamental last;
-        er::FanOutSink sink({&summary, &edge, &last});
+        er::FanOutSink sink({&summary, &last});
         SimulationEngine engine(config, &sink);
         REQUIRE(engine.run(config.run.steps) == EngineStatus::Running);
         REQUIRE(summary.summaries().size() == config.seats.size() + 1);
-        REQUIRE(edge.edges().size() == summary.summaries().size());
 
         double scale_sum = 0.0;
         double edge_sum = 0.0;
@@ -286,19 +285,17 @@ TEST_CASE("EdgeAccumulator on real runs: E + H = final_pnl_fund, and both sum to
         double max_abs_edge = 0.0;
         for (std::size_t i = 0; i < summary.summaries().size(); ++i) {
             const auto& s = summary.summaries()[i];
-            const auto& e = edge.edges()[i];
-            REQUIRE(e.agent == s.agent);
             const double scale = std::abs(static_cast<double>(s.final_cash)) +
                                  std::abs(static_cast<double>(s.final_inventory) * last.value) +
-                                 std::abs(e.edge_fund) + std::abs(e.inventory_fund);
-            INFO("seed " << seed << " account " << i << " E " << e.edge_fund << " H "
-                         << e.inventory_fund << " pnl " << s.final_pnl_fund);
-            CHECK(std::abs(e.edge_fund + e.inventory_fund - s.final_pnl_fund) <=
+                                 std::abs(s.edge_fund) + std::abs(s.inventory_fund);
+            INFO("seed " << seed << " account " << i << " E " << s.edge_fund << " H "
+                         << s.inventory_fund << " pnl " << s.final_pnl_fund);
+            CHECK(std::abs(s.edge_fund + s.inventory_fund - s.final_pnl_fund) <=
                   1e-6 * std::max(1.0, scale));
             scale_sum += scale;
-            edge_sum += e.edge_fund;
-            inventory_sum += e.inventory_fund;
-            max_abs_edge = std::max(max_abs_edge, std::abs(e.edge_fund));
+            edge_sum += s.edge_fund;
+            inventory_sum += s.inventory_fund;
+            max_abs_edge = std::max(max_abs_edge, std::abs(s.edge_fund));
         }
         INFO("seed " << seed << " edge sum " << edge_sum << " inventory sum " << inventory_sum);
         CHECK(std::abs(edge_sum) <= 1e-6 * std::max(1.0, scale_sum));
@@ -321,15 +318,14 @@ TEST_CASE("summary.csv from the full-log composite sink is byte-identical to the
             std::ostringstream parents;
             er::CsvFullSink csv(market, agents, trades, parents);
             SummaryAccumulator summary;
-            er::EdgeAccumulator edge(static_cast<double>(config.market.opening_price_ticks));
             LastFundamental last;
-            er::FanOutSink composite({&csv, &summary, &edge, &last});
-            er::FanOutSink summary_only({&summary, &edge, &last});
+            er::FanOutSink composite({&csv, &summary, &last});
+            er::FanOutSink summary_only({&summary, &last});
             SimulationEngine engine(config, full ? &composite : &summary_only);
             REQUIRE(engine.run(config.run.steps) == EngineStatus::Running);
             std::ostringstream out;
             er::writeSummaryHeader(out);
-            REQUIRE(er::writeSummaryRows(out, seed, summary, edge, engine.status()));
+            REQUIRE(er::writeSummaryRows(out, seed, summary, engine.status()));
             last_fundamental = last.value;
             return out.str();
         };
@@ -366,62 +362,61 @@ TEST_CASE("summary.csv from the full-log composite sink is byte-identical to the
     }
 }
 
-TEST_CASE("writeSummaryRows reports an accumulator mismatch as an error, in every build",
+TEST_CASE("writeSummaryRows refuses an inconsistent accumulator as an error, in every build",
           "[output][edge]") {
-    // The edge accumulator saw no steps while the summary saw 100: writing would index past
-    // its rows. The function must return false and write nothing, not rely on an assert.
+    // A real run, then a snapshot with a different number of accounts: writing must return
+    // false and write nothing, not rely on an assert.
     const Config config = fieldConfig(31, 100, {2});
     SummaryAccumulator summary;
     SimulationEngine engine(config, &summary);
     REQUIRE(engine.run(config.run.steps) == EngineStatus::Running);
-    const er::EdgeAccumulator unfed(10'000.0);
+    REQUIRE(summary.consistent());
+    const std::vector<AgentState> fewer = {inventoryOnly(0, 0)};
+    summary.onStep(scripted(101, 10'000.0, fewer, {}));
+    CHECK_FALSE(summary.consistent());
     std::ostringstream out;
-    CHECK_FALSE(er::writeSummaryRows(out, 31, summary, unfed, engine.status()));
+    CHECK_FALSE(er::writeSummaryRows(out, 31, summary, engine.status()));
     CHECK(out.str().empty());
 }
 
-TEST_CASE("EdgeAccumulator records a trade naming an unknown account instead of indexing past "
+TEST_CASE("run summary edge records a trade naming an unknown account instead of indexing past "
           "its rows, and writeSummaryRows then refuses",
           "[output][edge]") {
     // A trade whose incoming account (7) is beyond the three accounts of the snapshot. In a
     // release build an assert is gone; the accumulator must flag it and write nothing.
-    er::EdgeAccumulator acc(100.0);
+    SummaryAccumulator acc;
     CHECK(acc.consistent());
     const std::vector<AgentState> agents = {inventoryOnly(0, 0), inventoryOnly(1, 0),
                                             inventoryOnly(2, 0)};
-    acc.onStep(scripted(1, 101.0, agents, {trade(100, 5, Side::Buy, 1, 7)}));
-    CHECK_FALSE(acc.consistent());
-    CHECK(acc.edges()[0].edge_fund == 0.0);
-    CHECK(acc.edges()[1].edge_fund == 0.0);
-    CHECK(acc.edges()[2].edge_fund == 0.0);
-
-    // Same for a resting account out of range.
-    er::EdgeAccumulator resting(100.0);
-    resting.onStep(scripted(1, 101.0, agents, {trade(100, 5, Side::Buy, 9, 0)}));
-    CHECK_FALSE(resting.consistent());
-
-    // The flag keeps writeSummaryRows from writing, even when the account counts agree.
-    er::EdgeAccumulator matching(100.0);
-    SummaryAccumulator three;
     // StepSnapshot holds spans, so the records must outlive the snapshot: a named vector, not a
     // temporary braced list.
     const std::vector<TradeRecord> records = {trade(100, 5, Side::Buy, 1, 7)};
-    const StepSnapshot s = scripted(1, 101.0, agents, records);
-    three.onStep(s);
-    matching.onStep(s);
-    REQUIRE(matching.edges().size() == three.summaries().size());
+    acc.onStep(scripted(1, 101.0, agents, records));
+    CHECK_FALSE(acc.consistent());
+    CHECK(acc.summaries()[0].edge_fund == 0.0);
+    CHECK(acc.summaries()[1].edge_fund == 0.0);
+    CHECK(acc.summaries()[2].edge_fund == 0.0);
+
+    // Same for a resting account out of range.
+    SummaryAccumulator resting;
+    const std::vector<TradeRecord> other = {trade(100, 5, Side::Buy, 9, 0)};
+    resting.onStep(scripted(1, 101.0, agents, other));
+    CHECK_FALSE(resting.consistent());
+
+    // The flag keeps writeSummaryRows from writing.
     std::ostringstream out;
-    CHECK_FALSE(er::writeSummaryRows(out, 31, three, matching, EngineStatus::Running));
+    CHECK_FALSE(er::writeSummaryRows(out, 31, acc, EngineStatus::Running));
     CHECK(out.str().empty());
 }
 
-TEST_CASE("EdgeAccumulator records a change in the number of accounts between steps",
+TEST_CASE("run summary edge records a change in the number of accounts between steps",
           "[output][edge]") {
-    er::EdgeAccumulator acc(100.0);
+    SummaryAccumulator acc;
     acc.onStep(scripted(1, 101.0, {inventoryOnly(0, 0), inventoryOnly(1, 0)}, {}));
     CHECK(acc.consistent());
     acc.onStep(scripted(2, 102.0, {inventoryOnly(0, 0), inventoryOnly(1, 0), inventoryOnly(2, 0)},
                         {}));
     CHECK_FALSE(acc.consistent());
-    CHECK(acc.edges().size() == 2);
+    CHECK(acc.summaries().size() == 2);
+    CHECK(acc.steps() == 1);
 }

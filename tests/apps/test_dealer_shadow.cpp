@@ -91,8 +91,7 @@ Files runFiles(const Config& config, bool shadow) {
     std::ostringstream market, agents, trades, parents, summary_text;
     er::CsvFullSink csv(market, agents, trades, parents);
     equilibrium::SummaryAccumulator summary;
-    er::EdgeAccumulator edge(static_cast<double>(config.market.opening_price_ticks));
-    er::FanOutSink sink({&csv, &summary, &edge});
+    er::FanOutSink sink({&csv, &summary});
     Files files;
     equilibrium::EngineStatus status = equilibrium::EngineStatus::Running;
     if (shadow) {
@@ -103,7 +102,7 @@ Files runFiles(const Config& config, bool shadow) {
         status = engine.run(config.run.steps);
     }
     er::writeSummaryHeader(summary_text);
-    REQUIRE(er::writeSummaryRows(summary_text, config.run.seed, summary, edge, status));
+    REQUIRE(er::writeSummaryRows(summary_text, config.run.seed, summary, status));
     files.market = market.str();
     files.agents = agents.str();
     files.trades = trades.str();

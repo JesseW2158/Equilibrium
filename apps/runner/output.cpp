@@ -231,58 +231,17 @@ void FanOutSink::onStep(const StepSnapshot& snapshot) {
     }
 }
 
-EdgeAccumulator::EdgeAccumulator(double opening_fundamental)
-    : previous_fundamental_(opening_fundamental) {}
-
-void EdgeAccumulator::onStep(const StepSnapshot& snapshot) {
-    const std::size_t n = snapshot.agents.size();
-    if (edges_.empty()) {
-        edges_.assign(n, AgentEdge{});
-        previous_inventory_.assign(n, 0);
-    }
-    if (n != edges_.size()) {
-        consistent_ = false;  // not an assert: it must hold in release builds too
-        return;
-    }
-    for (const TradeRecord& t : snapshot.trade_records) {
-        if (t.incoming_agent.value >= n || t.resting_agent.value >= n) {
-            consistent_ = false;
-            return;  // nothing of this step is accumulated
-        }
-    }
-
-    // Inventory term: the inventory held going into this step against this step's move of V.
-    const double move = snapshot.fundamental - previous_fundamental_;
-    for (std::size_t i = 0; i < n; ++i) {
-        edges_[i].agent = snapshot.agents[i].agent;
-        edges_[i].inventory_fund += static_cast<double>(previous_inventory_[i]) * move;
-        previous_inventory_[i] = snapshot.agents[i].inventory;
-    }
-    previous_fundamental_ = snapshot.fundamental;
-
-    // Edge: every trade of the step is marked against this step's V.
-    for (const TradeRecord& t : snapshot.trade_records) {
-        const double sign_incoming = t.aggressor == Side::Buy ? 1.0 : -1.0;
-        const double value =
-            static_cast<double>(t.qty) * (snapshot.fundamental - static_cast<double>(t.price));
-        edges_[t.incoming_agent.value].edge_fund += sign_incoming * value;
-        edges_[t.resting_agent.value].edge_fund -= sign_incoming * value;
-    }
-}
-
 void writeSummaryHeader(std::ostream& out) {
     out << kSummaryHeader;
 }
 
 bool writeSummaryRows(std::ostream& out, std::uint64_t seed, const SummaryAccumulator& summary,
-                      const EdgeAccumulator& edge, EngineStatus status) {
-    if (!edge.consistent() || edge.edges().size() != summary.summaries().size()) {
+                      EngineStatus status) {
+    if (!summary.consistent()) {
         return false;
     }
     std::string line;
-    for (std::size_t i = 0; i < summary.summaries().size(); ++i) {
-        const AgentSummary& a = summary.summaries()[i];
-        const AgentEdge& e = edge.edges()[i];
+    for (const AgentSummary& a : summary.summaries()) {
         line.clear();
         appendInt(line, seed);
         line += ',';
@@ -308,9 +267,9 @@ bool writeSummaryRows(std::ostream& out, std::uint64_t seed, const SummaryAccumu
         line += ',';
         line += statusName(status);
         line += ',';
-        appendDouble(line, e.edge_fund);
+        appendDouble(line, a.edge_fund);
         line += ',';
-        appendDouble(line, e.inventory_fund);
+        appendDouble(line, a.inventory_fund);
         line += '\n';
         out << line;
     }
