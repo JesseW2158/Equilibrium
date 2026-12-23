@@ -365,3 +365,5 @@ All arms use population F at 10,000 steps, traders first, then makers. Each arm 
 - **A relative bound for A-NULL:** it would be unstable when D's `a` is small, and it would be chosen after the scale of `a` is known (section 6).
 - **D-off with the informed seats removed:** that moves seat indices and arrival slots, so D-off would no longer be paired with D (section 5).
 - **A V-corrected floor in 4b:** it would need V, which only the informed trader may see (ADR-003).
+
+*Amended by ADR-011 (Phase 4c): the grid of s4 is f in {0, 1}, and its distinctness is re-checked on seeds 1,400-1,499.*

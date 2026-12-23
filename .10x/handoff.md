@@ -2,7 +2,104 @@
 
 > Each session overwrites "Current Handoff". Earlier handoffs are kept in the History section.
 
-## From: Orchestrator (Opus), Phase 4b session → To: the Phase 4c session
+## From: Orchestrator (Opus), Phase 4c session 1 → To: Phase 4c session 2
+**Date:** 2026-12-22
+**Phase:** 4c design. ADR-011 (the regret learner) is at **draft 8, Proposed, not committed**. No 4c code, no header change, no seed run yet.
+
+### Progress in session 2 (2026-12-22; this block supersedes what follows where they differ)
+- **U3 approved** by the user in the ADR-011 s2 wording (decisions.md, 2026-12-22). Open item B3 is closed.
+- **ADR-011 is Accepted (draft 9)**: the plumbing-pilot rule plus advisor review 4 (5 blocking items, all applied). See the review record. It also served as the 4c header review.
+- Steps 1-3 of "Next steps" are done by the commit that contains this block.
+- **Pending for the user:** spec 4.11 names only `--mode run|learn`; ADR-011 adds pilot, evaluate and deviations. The spec was not edited.
+- **Codebase review (step 4):** the user chose the 4-part Codex review, after midnight (2026-12-23). Step 5 (implementation) starts after its findings are fixed.
+
+### Where things stand
+- **master 6fd9e51** (the 4b merge): CI run 50196022226 green on all 7 jobs, checked 2026-12-17.
+- **Branch `phase-4c`** off 6fd9e51, pushed to origin. One commit, c95b1dd: the floor decision (option E) in decisions.md.
+- **Uncommitted on phase-4c**:
+  - `.10x/adrs/ADR-011-regret-learner-phase-4c.md`: draft 8, new.
+  - `.10x/reviews/phase-4c-advisor-reviews.md`: advisor reviews 1-3 and the Codex plan review, new.
+  - `.10x/decisions.md`: the 2026-12-17 "ADR-011 decisions U1-U3" entry.
+  - ADR-004, ADR-005, ADR-006: one-line foot notes pointing to ADR-011.
+  Commit these only after the user answers U3 and the advisor approves draft 8 (steps 1-3 below).
+
+### Decisions the user has made (decisions.md, 2026-12-17)
+- **Floor: option E.** The 4c floor axis is f in {0, 1}, so the grid is placement {Improve, Join, Behind} x s {1, 4} x f {0, 1} = 12 strategies, index k = 4p + 2si + fi. A-NULL is not re-run. Distinctness is re-checked on 1,400-1,499.
+- **U1: lambda = 0, so eta = 0.** Frozen mixes are also scored at eta(gamma / quote_qty) = 63.4, reported only. Carry-forward (ii) is a no-op. The entry records that U1 was framed after 4b's numbers were seen.
+- **U2: four learning runs.** First the fixed field (4b's D layout, one learner at seat 4), then all-learner runs at N = 4, 2 and 1.
+- **U3: the pilot rule picks the payoff estimator (Edge or PnlFund).** **Open item B3:** decisions.md line 848 says "the smaller median sd wins". ADR-011 s2 (after review) says "the pooled median over all (pilot, learner, pair) of population F of log(sd_Edge) - log(sd_PnlFund); below 0 selects Edge, otherwise PnlFund". The two can disagree. The user was asked on 2026-12-17 to approve the ADR wording and has **not answered**. Recommendation: the ADR wording.
+
+### Reviews so far
+- **Advisor (Opus 5.5):**
+  - Review 1 (draft 1): 7 blocking items, applied.
+  - Review 2 (draft 2): 4 blocking and 12 non-blocking, applied in draft 3.
+  - Review 3 (draft 7): 4 blocking and 13 non-blocking, applied in draft 8, except B3 (U3 wording, waiting on the user).
+  - **No advisor review of draft 8 yet.**
+- **Codex plan review** (`/codex-review:plan`, codex-cli 0.178.0, plan text inlined into the prompt): REVISE in rounds 1-4, **APPROVED draft 7 in round 5**. Rounds 1-4 drove these additions:
+  - raw and scaled regret reported separately; check 3b, on the joint distribution of play, carries the CCE claim;
+  - a tolerance delta with a three-way reading (supports, against, inconclusive);
+  - a zero-variance rule that is inconclusive both ways;
+  - `--mode deviations`; `Stream::FrozenProfile = 8`; one seed manifest, `configs/seeds.json`;
+  - a two-stage pilot with a `pilot_select` aggregator;
+  - the clip and reset rule, and the E budget rule.
+  Draft 8 then applied advisor review 3 on top of the approved draft: `drawProfile` and `profileConfigs` replace `frozenConfig`, `--plumbing`, `Stream::JointSample = 9`, the void block kept out of the manifest until a void is declared, and several cuts for YAGNI.
+- **One small gap in draft 8:** it does not say what a plumbing *pilot* writes. My proposal, not yet in the ADR: pilot mode refuses `--plumbing`, since the pilot already runs on its own pool seeds.
+- **Codex review of the whole codebase (`/codex-review:code`): not done.** All four sessions (core; io and apps; Python library; Python gates; tests left out for size) failed with `usage_limit_exceeded`. The Codex Plus weekly limit was at 98%, and it resets **2026-12-22 20:17 local**. The user was asked whether to wait for the reset or run `final-reviewer` instead, and has not answered.
+
+### Next steps, in order
+1. Get the user's answer on U3 (B3). If they approve the ADR wording, add a dated line to decisions.md quoting ADR-011 s2 verbatim, then set the decisions.md U3 line to match.
+2. Add the plumbing-pilot rule to ADR-011 s8, then send **draft 8 to the advisor** for re-review. Apply its findings; mark ADR-011 **Accepted**.
+3. Commit ADR-011, the review record, decisions.md and the ADR-004/005/006 foot notes in one docs commit, and push `phase-4c`.
+4. Codebase review: rerun the 4-part Codex code review after the reset, or run `final-reviewer`, whichever the user chooses. Fix real findings on `phase-4c` (implementer, tests first).
+5. Implementation, following ADR-011 s8 (interfaces) and s9 (tests), tests first, one implementer task per coherent piece:
+   - `RegretLearner` on matrix games;
+   - the edge (`edge_fund`, `inventory_fund`) moved into the core, keeping the runner's summation order, with REPRO;
+   - `learn/` (`strategy_grid`, `payoff`, `run`, `frozen` with `drawProfile`/`profileConfigs`, `learning_session`);
+   - the rng streams 8 and 9;
+   - the runner modes learn, pilot, evaluate and deviations, plus `--plumbing`;
+   - the `quotes.csv` recorder (composed with `DealerSeatCollector`);
+   - `configs/seeds.json` and its three readers (runner, `seeds.py`, `shadow.cpp`);
+   - shadow f = 0;
+   - `pilot_select`.
+   Public headers in `core/include` and `io/include` change only with the orchestrator's approval, after an advisor header review.
+6. Then ADR-011 s7's order of steps:
+   - distinctness (1,400-1,499);
+   - the four pilots (1,500-1,599), then `pilot_select`, which fixes the estimator and S;
+   - plumbing timing (1,950-1,999 learn and 1,600-1,699 evaluate), then the user's wall-clock budget, which fixes E (a multiple of 500, at most 40,000; stop if E = 500 doesn't fit);
+   - record E, S and the estimator;
+   - commit the thresholds file alone (delta, the multiplicity family, minimum eligible seeds);
+   - predictions with their premises;
+   - REPRO against 6fd9e51 (phase3_f, T, TC_10, D.json, `--log full`);
+   - the fixed-field run, then N = 4, 2, 1;
+   - evaluation on 51,200-51,399.
+7. Final reviewer once before done; merging to master needs the user's confirmation.
+
+### Seeds (4c plan, ADR-011 s7; none run yet)
+- 1,400-1,499: distinctness (shadow tool, B10, focal seat 4).
+- 1,500-1,599: the pilots.
+- 1,600-1,699: evaluation plumbing.
+- 1,950-1,999: learning plumbing and timing.
+- 60,000 + e: learning episodes (60,000-99,999). One learning seed L per run, fixed and recorded with lambda before the pilot, and never repeated with another L.
+- **Attempt: 51,200-51,399** (released by 4b). **51,400-51,599 is the void block**: it stays out of `configs/seeds.json` until a void is declared, in its own commit with the reason in decisions.md.
+- 1,300-1,399 stays held (4b LOOK replication, unused). Test seeds 1,000,000 and up and 50,500-50,999 are refused everywhere. The rest is as in the 4b handoff below.
+
+### Facts learned this session
+- **Codex CLI on this laptop:**
+  - The Windows read-only sandbox cannot start (`orchestrator_helper_exit_nonzero: setup helper exited with status 1`, then `approval request failed`), so Codex cannot open any repo file. Inline everything into the prompt and pass it on stdin (`codex exec -s read-only -o OUT - < prompt.md`); `codex exec resume <session id> - < prompt.md` works for later rounds.
+  - Codex is not installed in WSL, and the Codex MCP server is not connected.
+  - The model's context is 258k tokens. The source sizes are: core 223k chars, io+apps 118k, python/src without the gates 239k, the four gate modules 288k; tests are another ~1.1 MB.
+  - When Codex fails, the error is in `~/.codex/sessions/YYYY/MM/DD/rollout-*-<session id>.jsonl`, not in stdout.
+- **The GateGuard hook** blocks the first Bash command of a session and the first write to each new path. It asks for the request in one sentence, what the command or file does, and what the file supersedes. State those facts, then retry.
+- There is no `fast-implementer` agent; use `implementer`. The advisor still has no shell.
+
+### Confirm with the user before doing
+- Merging to `master`. Making the repo public (Phase 7). Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
+- Any change to the floor design. Standing rule: "Never tune parameters until the adaptive maker wins; report a null or negative result as it is."
+
+## Handoff History
+
+### Orchestrator (Opus), Phase 4b session → Phase 4c session (full text, 2026-12-02)
+4c still relies on it: what 4c inherits (D's frozen parameters, the A-NULL finding, carry-forwards), the 4b seed record and the 4b rerun commands.
 **Date:** 2026-12-02
 **Phase:** 4b exit. **Gate: FAIL on A-NULL (not void). INV-SKEW and INV-BASE pass; every integrity item passes in every arm; LOOK is not flagged.** Walkthrough: `.10x/reviews/phase-4b-walkthrough.md`. Attempt report: `.10x/sanity/phase-4b-attempt1-report.md`.
 
@@ -141,7 +238,6 @@ $PY.phase4b_posthoc bnull
 
 ---
 
-## Handoff History
 
 ### Orchestrator (Opus), Phase 4a session → Phase 4b session (full text, 2026-11-26)
 **Superseded:** the user approved Phase 4a and it was merged into `master` at faba345 (2026-11-26); the text below was written before that and is kept as written.

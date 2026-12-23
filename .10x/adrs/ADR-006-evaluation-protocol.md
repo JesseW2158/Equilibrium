@@ -111,3 +111,5 @@ the next free block.
   constant per phase.
 - **Unchanged:** training seeds 1-99,999 (now less both reserved ranges, for learning); the
   1,000-49,999 exploration and tuning pool; test seeds 1,000,000 and up.
+
+*Amended by ADR-011 (Phase 4c): the seed manifest `configs/seeds.json` and the 4c training-seed note (first episode seed 60,000).*

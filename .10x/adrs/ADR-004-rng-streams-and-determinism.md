@@ -77,3 +77,5 @@ Two runs that differ only in who sits in the maker seats therefore see the same 
 **Why.** (1) A seat swap that changes which seat holds an informed trader would otherwise shift another seat's draws and break the pairing (advisor item 11). (2) The institutional trader draws one coin per parent order, on a schedule fixed by its config; drawing and discarding a coin every step would add nothing to the common-random-numbers property.
 
 **Reviewed by** the advisor at the Phase 3 header review.
+
+*Amended by ADR-011 (Phase 4c): new streams `FrozenProfile = 8` and `JointSample = 9` in `rng.hpp`.*

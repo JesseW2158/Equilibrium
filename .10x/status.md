@@ -1,9 +1,9 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 4b exit: GATE FAIL on A-NULL (INV-SKEW, INV-BASE pass; not void); final review done (no blocking findings); awaiting the user's merge approval
-**Last Updated:** 2026-12-02 by orchestrator (Opus)
-**Health:** On Track. The gate failure is reported as found, with no attempt 2. Final review done and CI green (run 46823434274 on 2355606, the commit with the exit documents). Open before merge: the user's merge approval; check CI again on the phase-4b HEAD (see git log) after the final-review fixes. One item for the user at the 4c header review: the floor design (the A-NULL finding).
+**Current Phase:** Phase 4c (the regret learner), branch `phase-4c`: design done (ADR-011), no 4c code yet. Phase 4b is merged to master (6fd9e51; gate FAIL on A-NULL reported as found).
+**Last Updated:** 2026-12-22 by orchestrator (Opus)
+**Health:** On Track. Next: the Codex codebase review (after midnight, 2026-12-23), fixes, then implementation per ADR-011 s8 and s9.
 
 ## Progress
 

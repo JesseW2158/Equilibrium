@@ -66,3 +66,5 @@ The adaptive maker's quote is assembled from four pieces, each with a source in 
 - **Multipliers:** `kappa = s * gamma * sigma^2 * h` and `w = max(f * a, 0.5)`. The values of `s` and `f` on the 4c grid are fixed by ADR-010 section 4, never by payoff.
 - **Grouping:** the adverse-selection estimator takes one observation per (step, side) at total aggressor volume, which equals one observation per aggressor order under the volume weighting (ADR-010 section 4).
 - **The `2a` benchmark** of 4c checks 5 and 6 is the adverse component of ADR-009 section 6, against V.
+
+*Amended by ADR-011 (Phase 4c): the strategy grid's floor axis is f in {0, 1} (option E, decisions.md 2026-12-17).*

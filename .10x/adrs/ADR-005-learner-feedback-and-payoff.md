@@ -68,3 +68,5 @@ Regret matching updates on the payoff of every strategy, including the ones not 
 - **Payoff scaled by the episode's own range:** makes the update depend on the sample, so the learner optimises a moving target.
 - **`S` at the 99th percentile of the pilot:** clips about 1% of payoffs by design; rejected for the reason above.
 - **`eta` tuned on training seeds:** has no stopping rule and becomes a tune-to-win knob.
+
+*Amended by ADR-011 (Phase 4c): the episode seed rule, the `S` clip rule (reset from the pilot plus the discarded run), and the payoff estimator (U3).*

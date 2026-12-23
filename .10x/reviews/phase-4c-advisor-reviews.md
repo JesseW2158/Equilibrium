@@ -1,0 +1,40 @@
+# Phase 4c advisor reviews
+
+## Review 1 (Opus 5.5), 2026-12-17: ADR-011 draft 1
+
+**Verdict: CHANGES REQUIRED** (7 blocking, 15 non-blocking). All applied in draft 2.
+
+- Blocking: (1) fixed-field learning run missing; (2) the variance case for payoff on E is contradicted on the grid (D, s = 1: pnl_fund +-1.70k against E +-1.85k); (3) no per-dealer quote log for checks 4-6; (4) no frozen-mix evaluation interface; (5) checks 1, 3 and 6 must be defined now (check 1 cannot fail except by a bug; check 3's max is biased upward; check 6's benchmark is endogenous); (6) thresholds must precede the first learning run, plus gating, guards and order; (7) carry-forward (vi) dropped without being closed.
+- Non-blocking: reuse QuoteParams; U1 numbers and framing (every-step 180,480; break-even lambda 9.4e-7; the s = 0 to 1 margin is off the grid); exact eta = 63,636 lambda and the regime caveat; episode assembly in core (RunOutcome, episodeConfigs, assemble); a reproduce failure stops the run; clipping rerun rule; pilot and plumbing compute no means; the rng.hpp Learner comment; check 2 cycling; check 4 definition; check 5 pairing; population re-check; drop the eta(b) learning run; REPRO adds D.json; smaller additions.
+- Confirmed: E[H] = 0 per counterfactual and per within-seed difference; the eta arithmetic; a payoff that uses V does not breach the information boundary (the learner acts only between episodes).
+
+## Advisor review 2 (draft 2), 2026-12-17
+
+CHANGES REQUIRED: 4 blocking (B1 mechanical U3 rule; B2 order of steps and L fixed before the pilot; B3 check 4 cross-sectional concordance; B4 quote recorder composed with DealerSeatCollector) and 12 non-blocking (N1-N12). All applied in draft 3.
+
+## Codex second opinion (codex-cli 0.178.0, read-only, plan inlined), 2026-12-17
+
+- Round 1 (draft 3): REVISE. Training regret is not the CCE bound (raw vs scaled regret, 3b as the statistical claim); the regret guarantee misstated; Bonferroni zero-test cannot show small exploitability (tolerance delta, three-way reading); no evaluator for checks 3/3b (deviations mode); U3 numerical cases. Also clip rule, seed/stream isolation (Stream::FrozenProfile), quote observation time, check 6 wording, compute budget. Applied in draft 4.
+- Round 2 (draft 4): REVISE. Coarse runner seed guard refused the evaluation blocks (one manifest, configs/seeds.json); two-stage pilot with an aggregator; s2 mean-zero sentence. P1: E >= 500, eta reporting, statistics tests, eligibility rules, recorder accuracy, mix normalization. Applied in draft 5.
+- Round 3 (draft 5): REVISE. Zero-sd CIs; sd = sqrt of the U-statistic; feasible pooled-median fixture; check 3b baseline; rejected-order fixture. Applied in draft 6.
+- Round 4 (draft 6): REVISE. Zero-variance rule must be inconclusive in both directions; structural identity by exact QuoteParams equality only. Applied in draft 7.
+- Round 5 (draft 7): APPROVED.
+
+## Advisor review 3 (draft 7), 2026-12-17
+
+**Verdict: CHANGES REQUIRED** (4 blocking, 13 non-blocking). Applied in draft 8, except B3, which is pending the user.
+
+- Blocking: (B1) `frozenConfig(..., override_seat_k)` replaced by two free functions in `learn/frozen.hpp`, `drawProfile` and `profileConfigs`, one path for the pilot, evaluate and deviations; (B2) plumbing has no runner mode: `--plumbing` added, with its learn-mode output restriction, and s3's first_episode_seed rule limited to non-plumbing runs; (B3) decisions.md U3 wording differs from s2, pending the user (not applied in the ADR); (B4) the void block 51,400-51,599 is absent from `configs/seeds.json` until a void is declared, so the 51,399/51,400 adjacency tests are removed.
+- Non-blocking (applied): status line; s2 pilot/aggregator split and the s7 gating wording (checks 3 and 4-6 from frozen mixes, 3b from the joint distribution of play); Learner Rng created once per run and advanced across episodes, with a test; `Stream::JointSample = 9` replaces kJointSampleIndex; amendment pointers (ADR-004, ADR-005) and foot notes in ADR-004, ADR-005 and ADR-006; manifest as the single definition (reserved, test_from, shadow.cpp as third reader, compiled-in path, SHA-256 in run_meta.json); runner guard wording; thresholds file checked by Python for being committed, by the runner for existing, with its SHA-256 recorded; infinities and opposite-infinity medians dropped (one sd 0 stops the aggregator); the ordinary (n-1) sample sd replaces the U-statistic; check 3 structural identity wording; the --threads hardware rule dropped; quotes.csv by evaluate only, hashes via --expect-config-hash and --expect-learn-hash, clip.json written first.
+
+## Advisor review 4 (Opus 5.6; draft 8 plus the 2026-12-22 edits; also the 4c header review), 2026-12-22
+
+**Verdict: CHANGES REQUIRED** (5 blocking, 13 non-blocking). All applied in draft 9. The s8 headers are approved for implementation with B1 and B2 in the ADR.
+
+- Blocking: (B1) `learn_json.hpp` was missing from s8 (parser, canonical text for the learn hash), and `validateLearn`'s rules were not stated; (B2) `RunOutcome` needs `operator==`, `SummaryAccumulator` needs `consistent()` (moving the edge would have dropped the runner's release-build index check), and `apply()` contradicted s3 on a reproduce failure; (B3) the pilot could not be configured (learn.json requires the S and estimator that the pilot determines), and `pilot_select` did not check its inputs; (B4) frozen mixes were not tied to their population, so the wrong mixes could have been run on the reserved block, and `clip.json` lacked `max_abs_u`; (B5) the evaluation analysis would have run for the first time on the reserved block, plumbing evaluate had no input, and the void and crash rules were undefined.
+- Non-blocking, applied: shadow manifest intervals; `dealer_tools measure` not used in 4c; FNV-1a in the runner instead of a hand-written SHA-256; first_episode_seed refused unless 60,000; the reproduce check also in the pilot and deviations; both timing blocks named; the even-count median; the interrupted-run rule; structural identity by index; dealer diagnostics checked in evaluate only; Threads linked to the runner only; foot notes in ADR-007, 009 and 010; `operator==` on `EpisodeResult`.
+- Not applied: the pointer in spec 4.11 (a spec change goes through the user).
+- Confirmed by reading the code: the edge can be reproduced bit for bit from `StepSnapshot`; `learn/` needs no new guard rule; stream values 8 and 9 are free; the manifest is feasible for its three readers; U3's text in decisions.md matches s2.
+- Suspicion, not verified: the evaluation workload is about 35,000 engine runs, against 50,000 for learning at E = 500, so its timing matters.
+
+**Confirmation of draft 9 (same day):** one blocking sentence remained: a discarded S attempt passes the config-hash and completeness checks, so evaluate and deviations must require `--expect-learn-hash`. Applied with three wording items; APPROVED, ADR-011 Accepted. Pending for the user: a pointer in spec 4.11 to the new modes (`pilot`, `evaluate`, `deviations`).

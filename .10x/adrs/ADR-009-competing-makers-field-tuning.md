@@ -328,3 +328,5 @@ tuning and exploration use seeds 1,000-49,999.
 ## Alternatives considered
 
 Listed under each decision above.
+
+*Amended by ADR-011 (Phase 4c): the edge of s1 is computed in the core (`SummaryAccumulator`), with the same summation order; `summary.csv` is unchanged.*
