@@ -34,6 +34,10 @@ enum class Stream : std::uint64_t {
     Learner = 6,        // one per learning seat; index = seat; seeded from the
                         // learning run's seed, not an episode seed (ADR-005)
     ArrivalOrder = 7,   // engine: per-step shuffle of the fixed arrival slot list
+    FrozenProfile = 8,  // drawProfile (ADR-011 s8): one draw per learning seat; index = seat;
+                        // master = the run's own seed (pilot, evaluate, deviations)
+    JointSample = 9,    // deviations --source joint: the episode drawn; index 0; master = the
+                        // evaluation seed
 };
 
 // Seed for (master, stream, index). Pure and portable. Exactly:

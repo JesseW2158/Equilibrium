@@ -417,15 +417,13 @@ TEST_CASE("Two runs with one seed write byte-identical CSV text", "[output]") {
 TEST_CASE("Summary rows: header, one row per account, status word", "[output]") {
     const Config config = makerConfig(31, 150);
     SummaryAccumulator acc;
-    er::EdgeAccumulator edge(static_cast<double>(config.market.opening_price_ticks));
-    er::FanOutSink both({&acc, &edge});
-    SimulationEngine engine(config, &both);
+    SimulationEngine engine(config, &acc);
     REQUIRE(engine.run(config.run.steps) == EngineStatus::Running);
 
     std::ostringstream out;
     er::writeSummaryHeader(out);
-    REQUIRE(er::writeSummaryRows(out, 31, acc, edge, engine.status()));
-    REQUIRE(er::writeSummaryRows(out, 32, acc, edge, EngineStatus::LedgerOverflow));
+    REQUIRE(er::writeSummaryRows(out, 31, acc, engine.status()));
+    REQUIRE(er::writeSummaryRows(out, 32, acc, EngineStatus::LedgerOverflow));
     const auto rows = lines(out.str());
     REQUIRE(rows.size() == 1 + 2 * 2);
     CHECK(rows[0] ==
@@ -438,7 +436,7 @@ TEST_CASE("Summary rows: header, one row per account, status word", "[output]") 
         CHECK(toInt(fields[1]) == static_cast<std::int64_t>((i - 1) % 2));
         CHECK(toInt(fields[10]) == 150);
         CHECK(fields[11] == (i <= 2 ? "running" : "ledger_overflow"));
-        const auto& account_edge = edge.edges().at((i - 1) % 2);
+        const auto& account_edge = acc.summaries().at((i - 1) % 2);
         CHECK(toDouble(fields[12]) == account_edge.edge_fund);
         CHECK(toDouble(fields[13]) == account_edge.inventory_fund);
     }
