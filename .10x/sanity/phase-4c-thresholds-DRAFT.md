@@ -1,12 +1,13 @@
 # Phase 4c checks: definitions and thresholds (DRAFT, not in force)
 
-**Status:** draft 3, 2026-12-23 (advisor reviews 5 and 6 applied; delta confirmed by the user on 2026-12-23), written before any 4c pilot, timing or learning run. Draft 2 preceded every 4c run; since then only distinctness and the divergence diagnostics have run, and neither reads a payoff. The final file is `.10x/sanity/phase-4c-thresholds.md`, committed alone before the first learning run (ADR-011 s7). This draft has a different name on purpose: the runner's evaluate and deviations modes unlock when the final file exists. Items marked **[fill]** are measured quantities and are entered by the stated rule. Everything else is fixed by judgement now, before any 4c number exists.
+**Status:** draft 4, 2026-12-23 (advisor reviews 5, 6 and 7 applied; delta confirmed by the user on 2026-12-23). Drafts 1 and 2 preceded every 4c run, and delta, the levels, the gated family and every limit are unchanged since draft 2. Before draft 4 the distinctness, stability, pilot and timing runs were made; none of them shows a mean payoff, and only the pilots' sds, extrema and estimator are read here. The final file is `.10x/sanity/phase-4c-thresholds.md`, committed alone before the first learning run (ADR-011 s7). This draft has a different name on purpose: the runner's evaluate and deviations modes unlock when the final file exists. **[fill]** marks what is still to be measured or decided.
 **Definitions:** ADR-011 s5, s7. This file fixes the numbers.
 
 ## Fixed inputs
 
 - delta, the gated family, the reading rules and the void rules: this file, set now.
-- [fill] E, the estimator and S per run, L per run, the four config hashes, the learn hashes, the evaluation-analysis commit.
+- Estimator: **pnl_fund** for every run (`pilot_select`, statistic +0.0717). S: FF 282196.4119825292, N = 4 178777.82355361435, N = 2 134321.17772765877, N = 1 218809.7984820021. L: FF 1, N = 4 2, N = 2 3, N = 1 4. eta = 0. Config hashes: FF 7ca7438b112d60dd, N = 4 61ce61a2c648785c, N = 2 3bfb012c2e2a64a8, N = 1 fd18eecf8f931559.
+- [fill] E, the learn hashes, the evaluation-analysis commit.
 - n = 200: seeds 51,200-51,399, 10,000 steps, for every population and mode.
 
 ## Intervals
@@ -26,7 +27,7 @@
 
 - It is just under a fifth of 28,038, the gain that the best fixed-width deviation made against 4a's tuned field (out of sample). So "supports" means a deviator gains less than a fifth of what it could take from a field already known not to be an equilibrium.
 - It is about 5% of what 4b's dealer earned in edge (102,196). At N = 4 a dealer will probably earn less, so the same delta is a larger fraction there. The ratio of epsilon to the seat's mean payoff is reported beside every reading.
-- It is not adjusted after the pilot, although the pilot's sds will show how much power it leaves. The forecast half-width [fill, from pilot sds only] is stated here, and an underpowered item is expected to read "inconclusive", which is not a pass.
+- It is not adjusted after the pilot, although the pilot's sds will show how much power it leaves. **Forecast from the pilot sds only** (pnl_fund, uniform play by the others, n = 200, 2.258 x sd / sqrt(200); median over the strategy pairs, maximum in brackets): fixed field 780 (1,010), N = 4 970 (1,850), N = 2 1,140 (1,610), N = 1 1,450 (2,500). So delta is resolvable in every population, and an "inconclusive" would mean gains near delta rather than too few seeds. An inconclusive item is not a pass.
 - **Vacuity check.** If a seat's 12 payoffs differ by less than delta, any mix passes. So from the same runs, for each seat i, D_i = max_k mean u_i(k) - (1/12) sum_k mean u_i(k), the gain over uniform play by seat i with the others unchanged, is reported beside every reading. If D_i <= delta for every seat of the item, a pass is reported as "supports, not discriminating: uniform play by any one seat would also pass", and no claim about learning or equilibrium is based on it. Pass or fail does not change.
 
 ## Gated family (m = 4, each item at alpha = 0.05 / 4 = 0.0125)
@@ -56,18 +57,21 @@ alpha / 4 is not needed for the claim that all four pass; it controls each item'
 - **Check 3 at N = 4, 2, 1:** the product-of-marginals diagnostic, with the same three-way reading.
 - **Check 4 at N = 2**, and the rank-share form at both N.
 - **Check 5:** per-seed differences in mean quoted spread and in m_0, N = 1 to 2 and N = 2 to 4, with unadjusted 95% intervals, labelled descriptive. Each reads "falls", "rises" or "not resolved".
-- **Check 6, N = 4:** the 95% interval of m_0 against 0.5 tick. Entirely above reads "above the competitive benchmark", entirely below reads "at or below it", otherwise "not resolved". It is not gated because the spec says either answer is worth reporting. Every reading carries ADR-011's stated bias from the coarse f grid, and the mass on f = 1, join and behind.
+- **Check 6, N = 4:** the 95% interval of m_0 against 0.5 tick. Entirely above reads "above the competitive benchmark", entirely below reads "at or below it", otherwise "not resolved". It is not gated because the spec says either answer is worth reporting. The spread form, also reported, uses 2a + 1 with `a` the V-based adverse component per share of the dealers' window fills (ADR-007), not the dealers' own estimate, which is shown in the detail only. Every reading carries ADR-011's stated bias from the coarse f grid, and the mass on f = 1, join and behind.
 - Checks 3 and 3b at eta(b) = 63.4, and under the unselected estimator.
 - **No difference from the focal baseline B10, paired or unpaired, is formed or quoted in 4c.** That comparison is Phase 6's headline and belongs on test seeds.
 - The learners' `inventory_fund` per population, with a 95% interval (about 0 with no leak).
-- ANCHOR, CAPSHARE and ST3 in each frozen population. An ANCHOR failure goes to the user before Phase 5; the gated items are still read, labelled "population not anchored".
-- **LOOK.** One statistic per evaluate population: 4b's per-seed LOOK total summed over that population's learner seats. Four populations, Bonferroni k = 4. An interval that excludes 0 goes to the advisor before any reading. If a test then shows a simulation defect, the attempt is void. Otherwise the readings stand, labelled "LOOK flagged, no defect found". There is no replication run.
+- ANCHOR, CAPSHARE and ST3 in each frozen population. An ANCHOR failure, or an ANCHOR that cannot be evaluated, goes to the user before Phase 5; the gated items are still read, labelled "population not anchored".
+- **LOOK.** One statistic per evaluate population: 4b's per-seed LOOK total (all fills) summed over that population's learner seats. Four populations, Bonferroni k = 4, two-sided at 1 - 0.05 / 4. An interval that excludes 0 goes to the advisor before any reading. If a test then shows a simulation defect, the attempt is void. Otherwise the readings stand, labelled "LOOK flagged, no defect found". There is no replication run.
 
 ## Integrity (zero tolerance)
 
 - Every engine run, every mode: status Running at step 10,000; `maker_marketable`, `rejected_orders` and `rejected_cancels` 0; CONS-T; the reproduce check; not diverged (ADR-011 s3: no builder violation, every estimator consistent, |reference - fundamental| at most 1,000 ticks at every step).
 - Evaluate runs (full logs) also: the gap recomputed from `market.csv`, CONS, BOOK, MK4, CAP, INF-PX, PAR, ACCT, DL-POST, DL-FLOOR and DL-EST as in 4b, for every dealer seat.
 - ADR-011 s7 treats a rejected order as a per-seed matter for check 4. This file governs: any rejected order is an integrity failure.
+
+- Evaluate and deviations-frozen draw the same profile on each seed, so each learner's edge and final PnL must be equal in both, bit for bit.
+- A halted, diverged or non-reproduced learning episode voids the attempt that uses the run (ADR-011 s3).
 
 ## Void, missing seeds and crashes
 
@@ -83,12 +87,12 @@ alpha / 4 is not needed for the claim that all four pass; it controls each item'
 
 ## Preconditions for the attempt
 
-Recorded in decisions.md before any run on 51,200: REPRO against 6fd9e51; every learning run finished and its accepted learn hash; predictions for every gated item with their premises; the evaluation analysis committed, tested, rehearsed and advisor-reviewed.
+Recorded in decisions.md before any run on 51,200: REPRO against 6fd9e51; every learning run finished and its accepted learn hash; predictions for every gated item with their premises; the evaluation analysis committed, tested, rehearsed and advisor-reviewed; the `learning` analysis (checks 1 and 2) completed on all four real learning runs. One clean commit builds the runner for learning, evaluate and deviations.
 
 ## Reading, fixed now
 
-- **Order of computation:** integrity, LOOK and the too-good triggers are computed and printed first, alone, before any gated number.
-- The phase verdict is the gated family plus integrity. Items are reported one by one; no combined "equilibrium" claim is made unless both CCE items pass. The wording is then: "an approximate CCE of the 12-strategy game at tolerance delta, conditional on one learning run". It is not a Nash equilibrium and says nothing about strategies outside the grid.
+- **Order of computation:** integrity, LOOK and the too-good triggers are computed and printed first, alone, before any gated number. If LOOK or a too-good trigger fires on an attempt that is not void, the analysis stops there. It continues only with the advisor's decision, given by reference, and only for that same held run. The verdict rule does not change.
+- The phase verdict is the gated family plus integrity. Items are reported one by one; no combined "equilibrium" claim is made unless both CCE items pass and both discriminate (the vacuity check). The wording is then: "an approximate CCE of the 12-strategy game at tolerance delta, conditional on one learning run". It is not a Nash equilibrium and says nothing about strategies outside the grid.
 - A failure or an inconclusive item is reported as found. There is no attempt 2, and E, S, lambda, the grid and delta do not change after the reserved block is seen.
 - **Too-good triggers,** each sent to the advisor before any reading:
   - (a) the fixed-field learner's mean edge above 130,000 (4b's D earned 102,196 and D0 112,967). Only the learner's own level is read. The 130,000 was set on 4b's dealer, whose sigma half-life was 100; 4c's dealer differs (ADR-011 s1), so the trigger is a prompt to look and not a calibrated bound.

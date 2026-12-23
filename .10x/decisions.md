@@ -929,3 +929,11 @@ Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measure
 - As ADR-011 s6 (ii) requires: 4b's fixed-spread baseline was selected on E, and this is stated beside every comparison with it.
 - No mean payoff was written or read. The extrema of u in the pilot files are the only payoff figures there. Output: `data/sim_results/phase4c_pilot/` (gitignored).
 - **Next:** plumbing timing on a quiet machine (learning 1,950-1,999, evaluation 1,600-1,699), then the user's wall-clock budget, which fixes E.
+
+### 2026-12-23 — Plumbing timing, and the rehearsal repeated after review 7
+- **Learning:** 50 plumbing episodes per population at 6 to 16 threads, two repeats, build d0446a0, otherwise idle laptop. Best throughput is at 12 to 16 threads; at 14 to 16 threads 50 episodes take about 30 s (N = 4), 11 s (N = 2), 8 s (FF) and 6 s (N = 1), so about 1.1 s per episode index over the four runs. Repeats differ by up to 30%, and one N = 2 run stalled (113 s against 15 s).
+- So E = 40,000 is about 12 to 16 hours, 20,000 about 6 to 8, 10,000 about 3 to 4. There is no checkpoint: a killed learning run restarts from episode 0 (N = 4 alone is about 7 hours at 40,000).
+- **Evaluation workload:** about 6 minutes for 100 seeds over all populations and modes, so about 12 minutes for the attempt's 200, plus about 8 minutes of analysis.
+- **For scale:** the worst-case regret bound 2 sqrt(12 / T) x S at E = 40,000 is 9,800 (FF), 6,200 (N = 4), 4,700 (N = 2) and 7,600 (N = 1) tick-shares, against delta = 5,000. Realized regret is normally far below this bound, but a small E weakens the learning side, while the evaluation is well powered (thresholds draft 4).
+- **Rehearsal** at 07d3c55 on the timed runs (synthetic mixes, seeds 1,600-1,699): 67 of 67 items completed, every integrity item passes on all 100 seeds, 222 s. DL-FLOOR at N = 1, where the sigma defect first showed, now passes. No statistic was printed.
+- Output: `data/sim_results/phase4c_timing/` and `phase4c_timing2/` (gitignored).
