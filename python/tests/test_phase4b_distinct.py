@@ -237,3 +237,160 @@ def test_floor_inert_when_every_candidate_has_a_bad_f_pair() -> None:
     res = bd.analyze_lines([make_line(1_200, fn)])
     assert res.floor_inert and res.grid_not_fully_distinct and res.f_high == 8
     assert "floor inert" in bd.report_markdown(res)
+
+
+# The 4c grid (ADR-011 s1): floors 0 and 1, exactly seeds 1,400-1,499.
+
+STRATS_4C = [{"placement": p, "s": s, "f": f} for p in PLACEMENTS for s in SKEWS for f in (0, 1)]
+PAIRS_4C = list(itertools.combinations(range(12), 2))
+SEEDS_4C = range(1_400, 1_500)
+
+
+def idx4c(p: str, s: int, f: int) -> int:
+    return STRATS_4C.index({"placement": p, "s": s, "f": f})
+
+
+def lines_4c(differ_fn, seeds=SEEDS_4C) -> list[dict]:
+    differ = [[differ_fn(i, j, qi) for i, j in PAIRS_4C] for qi in range(3)]
+    return [
+        {
+            "seed": seed,
+            "config_hash": "h",
+            "steps": 10_000,
+            "acts": ACTS,
+            "strategies": STRATS_4C,
+            "q_lots": [-5, 0, 5],
+            "differ": differ,
+            "estimators_consistent": True,
+        }
+        for seed in seeds
+    ]
+
+
+def differ_except(bad: dict[tuple[int, int], int]):
+    return lambda i, j, qi: bad.get((i, j), ACTS // 2)
+
+
+def test_4c_strategy_order() -> None:
+    assert [dict(x) for x in bd.GRID_4C.strategies] == STRATS_4C
+    assert list(bd.GRID_4C.pairs) == PAIRS_4C and len(PAIRS_4C) == 66
+    for p, s, f in itertools.product(range(3), range(2), range(2)):
+        assert idx4c(PLACEMENTS[p], SKEWS[s], f) == 4 * p + 2 * s + f
+
+
+def test_4c_all_distinct_and_the_output_has_no_f_high(tmp_path: Path) -> None:
+    res = bd.analyze_lines(lines_4c(differ_except({})), bd.GRID_4C)
+    assert not res.grid_not_fully_distinct and bd.main_exit_code(res) == 0
+    assert res.duplicates == []
+    data = res.to_dict()
+    assert "f_high" not in data and "floor_inert" not in data
+    assert data["duplicates"] == [] and data["failures"] == []
+    md = bd.report_markdown(res)
+    assert "f_high" not in md and "floor inert" not in md
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "kind"),
+    [
+        (("join", 4, 0), ("join", 4, 1), "f only"),
+        (("join", 1, 0), ("join", 4, 0), "s only"),
+        (("join", 1, 1), ("join", 4, 1), "s only"),
+        (("improve", 4, 0), ("behind", 4, 0), "placement only"),
+        (("improve", 1, 1), ("join", 1, 1), "placement only"),
+    ],
+)
+def test_4c_every_required_pair_is_checked(a, b, kind: str) -> None:
+    pair = (idx4c(*a), idx4c(*b))
+    res = bd.analyze_lines(lines_4c(differ_except({pair: 99})), bd.GRID_4C)  # 9.9%
+    assert res.grid_not_fully_distinct and bd.main_exit_code(res) == 3
+    failures = res.to_dict()["failures"]
+    assert len(failures) == 1 and failures[0].startswith(f"{kind}: ")
+    assert res.duplicates == []
+    assert failures[0] in bd.report_markdown(res)
+
+
+def test_4c_exactly_ten_percent_at_one_q_is_distinct() -> None:
+    pair = (idx4c("join", 4, 0), idx4c("join", 4, 1))
+
+    def fn(i: int, j: int, qi: int) -> int:
+        if (i, j) == pair:
+            return ACTS // 10 if qi == 0 else 0
+        return ACTS // 2
+
+    res = bd.analyze_lines(lines_4c(fn), bd.GRID_4C)
+    assert not res.grid_not_fully_distinct
+
+
+def test_4c_duplicates_are_listed_among_all_66_pairs() -> None:
+    # differs in all of placement, s and f: not a required pair, but still a duplicate
+    pair = (idx4c("improve", 1, 0), idx4c("behind", 4, 1))
+    res = bd.analyze_lines(lines_4c(differ_except({pair: 0})), bd.GRID_4C)
+    assert res.duplicates == ["improve/s1/f0 vs behind/s4/f1"]
+    assert not res.grid_not_fully_distinct and bd.main_exit_code(res) == 0
+    assert "improve/s1/f0 vs behind/s4/f1" in bd.report_markdown(res)
+
+    def one_act(i: int, j: int, qi: int) -> int:
+        if (i, j) == pair:
+            return 1 if qi == 2 else 0
+        return ACTS // 2
+
+    assert bd.analyze_lines(lines_4c(one_act), bd.GRID_4C).duplicates == []
+
+
+@pytest.mark.parametrize(
+    "seeds",
+    [
+        range(1_400, 1_499),  # one missing
+        [*range(1_400, 1_499), 1_400],  # a repeat in place of the last
+        [*SEEDS_4C, 1_400],
+        [*range(1_401, 1_500), 1_500],
+        [*range(1_401, 1_500), 1_399],
+        range(1_200, 1_300),
+    ],
+)
+def test_4c_requires_exactly_seeds_1400_to_1499(seeds) -> None:
+    with pytest.raises(seedrange.SeedRangeError):
+        bd.analyze_lines(lines_4c(differ_except({}), seeds), bd.GRID_4C)
+
+
+def test_the_grids_do_not_accept_each_others_lines() -> None:
+    with pytest.raises(bd.DistinctError):
+        bd.analyze_lines(lines_4c(differ_except({})))
+    with pytest.raises(bd.DistinctError):
+        bd.analyze_lines([make_line(1_400, all_distinct)], bd.GRID_4C)
+
+
+def test_cli_grid_4c(tmp_path: Path, capsys) -> None:
+    src = write(tmp_path, lines_4c(differ_except({})))
+    out = tmp_path / "rep"
+    assert bd.main(["--grid", "4c", "--in", str(src), "--out", str(out)]) == 0
+    data = json.loads((out / "distinct.json").read_text(encoding="utf-8"))
+    assert set(data) == {
+        "n_seeds",
+        "acts",
+        "grid_not_fully_distinct",
+        "failures",
+        "duplicates",
+        "estimators_consistent",
+        "config_hash",
+    }
+    assert data["n_seeds"] == 100
+    assert bd.main(["--in", str(src)]) == 2  # the default grid is 4b
+    assert "phase4b_distinct:" in capsys.readouterr().err
+
+
+def test_cli_4b_json_keys_are_unchanged(tmp_path: Path) -> None:
+    src = write(tmp_path, [make_line(1_200, all_distinct)])
+    out = tmp_path / "rep"
+    assert bd.main(["--grid", "4b", "--in", str(src), "--out", str(out)]) == 0
+    data = json.loads((out / "distinct.json").read_text(encoding="utf-8"))
+    assert list(data) == [
+        "n_seeds",
+        "acts",
+        "f_high",
+        "floor_inert",
+        "grid_not_fully_distinct",
+        "failures",
+        "estimators_consistent",
+        "config_hash",
+    ]

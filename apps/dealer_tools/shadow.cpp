@@ -5,6 +5,7 @@
 #include <charconv>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <ostream>
 #include <system_error>
@@ -13,6 +14,7 @@
 
 #include "equilibrium_io/config_json.hpp"
 #include "output.hpp"
+#include "seed_manifest.hpp"
 
 namespace equilibrium::dealer_tools {
 
@@ -21,24 +23,14 @@ namespace {
 constexpr int kExitUsage = 2;
 constexpr int kExitOverflow = 3;
 
-constexpr std::uint64_t kSeedRanges[2][2] = {{1'200, 1'299}, {1'900, 1'999}};
-
 constexpr std::string_view kUsage =
     "Usage: dealer_tools shadow --config <config.json> --dealer-params <dealer.json>\n"
     "                           --seeds <a>..<b> --steps <n> --out <file.jsonl>\n"
-    "                           --focal-seat <k>\n"
+    "                           --focal-seat <k> [--floors <f1,f2,...>]\n"
     "Runs the config (no competitive_dealer seat; seat k, 0-based, a fixed_spread_maker) with\n"
-    "the 24 shadow strategies evaluated beside seat k. Seeds 1200-1299 and 1900-1999 only\n"
-    "(exit code 2 otherwise).\n";
-
-bool seedAllowed(std::uint64_t seed) {
-    for (const auto& range : kSeedRanges) {
-        if (seed >= range[0] && seed <= range[1]) {
-            return true;
-        }
-    }
-    return false;
-}
+    "the shadow strategies (placement x s x floors, floors 1,2,4,8 by default) evaluated beside\n"
+    "seat k. The seeds must lie in one shadow interval of configs/seeds.json (exit code 2\n"
+    "otherwise).\n";
 
 QuoteConstants constantsOf(const CompetitiveDealerConfig& config) {
     QuoteConstants c;
@@ -62,19 +54,6 @@ const char* placementName(Placement placement) noexcept {
     return "join";
 }
 
-std::array<ShadowStrategy, kShadowStrategies> makeStrategies() {
-    std::array<ShadowStrategy, kShadowStrategies> out{};
-    std::size_t k = 0;
-    for (const Placement placement : {Placement::Improve, Placement::Join, Placement::Behind}) {
-        for (const int s : {1, 4}) {
-            for (const int f : {1, 2, 4, 8}) {
-                out[k++] = ShadowStrategy{placement, s, f};
-            }
-        }
-    }
-    return out;
-}
-
 bool sideDiffers(const std::optional<QuoteLevel>& a, const std::optional<QuoteLevel>& b) {
     if (a.has_value() != b.has_value()) {
         return true;
@@ -90,6 +69,25 @@ bool parseNumber(std::string_view text, T& value) {
     return result.ec == std::errc{} && result.ptr == last;
 }
 
+// Distinct non-negative integers in increasing order, comma separated.
+bool parseFloors(std::string_view text, std::vector<int>& out) {
+    out.clear();
+    while (true) {
+        const std::size_t comma = text.find(',');
+        unsigned value = 0;  // unsigned: from_chars then refuses a sign
+        if (!parseNumber(text.substr(0, comma), value) ||
+            value > static_cast<unsigned>(std::numeric_limits<int>::max()) ||
+            (!out.empty() && static_cast<int>(value) <= out.back())) {
+            return false;
+        }
+        out.push_back(static_cast<int>(value));
+        if (comma == std::string_view::npos) {
+            return true;
+        }
+        text.remove_prefix(comma + 1);
+    }
+}
+
 struct Options {
     std::string config_path;
     std::string dealer_path;
@@ -98,6 +96,7 @@ struct Options {
     std::uint64_t last_seed = 0;
     std::int64_t steps = 0;
     std::size_t focal = 0;
+    std::vector<int> floors{kShadowDefaultFloors.begin(), kShadowDefaultFloors.end()};
     bool have_config = false;
     bool have_dealer = false;
     bool have_out = false;
@@ -136,6 +135,8 @@ std::string parseOptions(std::span<const std::string_view> args, Options& o) {
         } else if (flag == "--focal-seat") {
             ok = parseNumber(value, o.focal);
             o.have_focal = ok;
+        } else if (flag == "--floors") {
+            ok = parseFloors(value, o.floors);
         } else {
             return "unknown argument: " + std::string(flag);
         }
@@ -162,24 +163,39 @@ bool readText(const std::string& path, std::string& text) {
 
 }  // namespace
 
-const std::array<ShadowStrategy, kShadowStrategies>& shadowStrategies() noexcept {
-    static const std::array<ShadowStrategy, kShadowStrategies> strategies = makeStrategies();
-    return strategies;
+std::vector<ShadowStrategy> shadowStrategies(std::span<const int> floors) {
+    std::vector<ShadowStrategy> out;
+    for (const Placement placement : {Placement::Improve, Placement::Join, Placement::Behind}) {
+        for (const int s : {1, 4}) {
+            for (const int f : floors) {
+                out.push_back(ShadowStrategy{placement, s, f});
+            }
+        }
+    }
+    return out;
 }
 
-std::size_t shadowPairIndex(std::size_t i, std::size_t j) noexcept {
+std::size_t shadowPairIndex(std::size_t i, std::size_t j, std::size_t n) noexcept {
     // Pairs before row i: i * (2n - i - 1) / 2, then the offset of j inside the row.
-    return i * (2 * kShadowStrategies - i - 1) / 2 + (j - i - 1);
+    return i * (2 * n - i - 1) / 2 + (j - i - 1);
 }
 
 bool shadowQuotesDiffer(const Quote& a, const Quote& b) noexcept {
     return sideDiffers(a.bid, b.bid) || sideDiffers(a.ask, b.ask);
 }
 
-ShadowEvaluator::ShadowEvaluator(const CompetitiveDealerConfig& dealer, double opening_price)
+ShadowEvaluator::ShadowEvaluator(const CompetitiveDealerConfig& dealer, double opening_price,
+                                 std::span<const int> floors)
     : policy_(dealer, opening_price),
       builder_(constantsOf(dealer)),
-      quote_qty_(dealer.quote_qty) {}
+      quote_qty_(dealer.quote_qty),
+      strategies_(shadowStrategies(floors)),
+      quotes_(strategies_.size()) {
+    const std::size_t n = strategies_.size();
+    for (auto& row : differ_) {
+        row.assign(n * (n - 1) / 2, 0);
+    }
+}
 
 void ShadowEvaluator::observe(const BookView& view) {
     accumulate(policy_.inputs(view, 0));
@@ -187,22 +203,21 @@ void ShadowEvaluator::observe(const BookView& view) {
 
 void ShadowEvaluator::accumulate(const QuoteInputs& base) {
     ++acts_;
-    const auto& strategies = shadowStrategies();
-    std::array<Quote, kShadowStrategies> quotes;
+    const std::size_t n = strategies_.size();
     for (std::size_t qi = 0; qi < kShadowQCount; ++qi) {
         QuoteInputs inputs = base;
         inputs.inventory = kShadowQLots[qi] * quote_qty_;
-        for (std::size_t k = 0; k < kShadowStrategies; ++k) {
+        for (std::size_t k = 0; k < n; ++k) {
             QuoteParams params;
-            params.placement = strategies[k].placement;
-            params.skew_multiplier = static_cast<double>(strategies[k].s);
-            params.floor_multiplier = static_cast<double>(strategies[k].f);
-            quotes[k] = builder_.build(inputs, params);
+            params.placement = strategies_[k].placement;
+            params.skew_multiplier = static_cast<double>(strategies_[k].s);
+            params.floor_multiplier = static_cast<double>(strategies_[k].f);
+            quotes_[k] = builder_.build(inputs, params);
         }
-        for (std::size_t i = 0; i < kShadowStrategies; ++i) {
-            for (std::size_t j = i + 1; j < kShadowStrategies; ++j) {
-                if (shadowQuotesDiffer(quotes[i], quotes[j])) {
-                    ++differ_[qi][shadowPairIndex(i, j)];
+        for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t j = i + 1; j < n; ++j) {
+                if (shadowQuotesDiffer(quotes_[i], quotes_[j])) {
+                    ++differ_[qi][shadowPairIndex(i, j, n)];
                 }
             }
         }
@@ -227,8 +242,9 @@ void ShadowMaker::drainParentRecords(std::vector<ParentRecord>& out) {
 }
 
 ShadowSeedResult runShadowSeed(const Config& config, const CompetitiveDealerConfig& dealer,
-                               std::size_t focal, StepSink* sink) {
-    ShadowEvaluator evaluator(dealer, static_cast<double>(config.market.opening_price_ticks));
+                               std::size_t focal, StepSink* sink, std::span<const int> floors) {
+    ShadowEvaluator evaluator(dealer, static_cast<double>(config.market.opening_price_ticks),
+                              floors);
     const SeatFactory factory = [&](const MarketGenerator& market) {
         std::vector<Seat> seats = makeSeats(config, market);
         seats[focal].agent =
@@ -242,6 +258,7 @@ ShadowSeedResult runShadowSeed(const Config& config, const CompetitiveDealerConf
     result.config_hash = runner::configHash(config);
     result.steps = engine.stepsCompleted();
     result.acts = evaluator.acts();
+    result.strategies = evaluator.strategies();
     result.differ = evaluator.differ();
     result.estimators_consistent = evaluator.estimatorsConsistent();
     return result;
@@ -255,7 +272,7 @@ std::string shadowJsonLine(const ShadowSeedResult& result) {
     j["steps"] = result.steps;
     j["acts"] = result.acts;
     Json strategies = Json::array();
-    for (const ShadowStrategy& s : shadowStrategies()) {
+    for (const ShadowStrategy& s : result.strategies) {
         Json entry = Json::object();
         entry["placement"] = placementName(s.placement);
         entry["s"] = s.s;
@@ -319,17 +336,20 @@ int runShadowCommand(std::span<const std::string_view> args, std::ostream& out,
         err << "dealer_tools shadow: " << problem << '\n' << kUsage;
         return kExitUsage;
     }
-    // The seed guard: every seed of the range must be allowed. The two allowed ranges are
-    // each contiguous, so checking the ends and the gap is enough, but a loop is clearer.
-    for (std::uint64_t seed = options.first_seed;; ++seed) {
-        if (!seedAllowed(seed)) {
-            err << "dealer_tools shadow: seed " << seed
-                << " is refused (only 1200-1299 and 1900-1999 are accepted)\n";
-            return kExitUsage;
-        }
-        if (seed == options.last_seed) {
-            break;
-        }
+    // The seed guard: the whole range must lie in one shadow interval of the manifest.
+    const auto seeds =
+        runner::loadSeedManifest(std::string(runner::defaultSeedManifestPath()));
+    if (!seeds.manifest.has_value()) {
+        err << "dealer_tools shadow: " << seeds.error << '\n';
+        return kExitUsage;
+    }
+    // (The count wraps to 0 only for the whole 64-bit range, which is refused as empty.)
+    if (const std::string problem = runner::checkSeedRange(
+            *seeds.manifest, runner::SeedMode::Shadow, options.first_seed,
+            options.last_seed - options.first_seed + 1);
+        !problem.empty()) {
+        err << "dealer_tools shadow: " << problem << '\n';
+        return kExitUsage;
     }
 
     std::string text;
@@ -385,7 +405,8 @@ int runShadowCommand(std::span<const std::string_view> args, std::ostream& out,
     for (std::uint64_t seed = options.first_seed;; ++seed) {
         Config seed_config = config;
         seed_config.run.seed = seed;
-        const ShadowSeedResult result = runShadowSeed(seed_config, dealer, options.focal);
+        const ShadowSeedResult result = runShadowSeed(seed_config, dealer, options.focal,
+                                                      nullptr, options.floors);
         overflow = overflow || result.status == EngineStatus::LedgerOverflow;
         lines += shadowJsonLine(result);
         if (seed == options.last_seed) {

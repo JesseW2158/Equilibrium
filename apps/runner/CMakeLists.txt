@@ -2,9 +2,13 @@ add_library(runner_cli STATIC cli.cpp)
 target_include_directories(runner_cli PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(runner_cli PRIVATE equilibrium_warnings)
 
-# The CSV sink, summary rows and run_meta.json writer: std::ostream in, text out.
-add_library(runner_output STATIC output.cpp dealer_export.cpp)
+# The CSV sink, summary rows and run_meta.json writer (std::ostream in, text out), and the
+# loader of the seed manifest.
+add_library(runner_output STATIC output.cpp dealer_export.cpp seed_manifest.cpp)
 target_include_directories(runner_output PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# A compile definition, not a flag: the runner and dealer_tools read the source tree's file.
+target_compile_definitions(runner_output PRIVATE
+    EQUILIBRIUM_SEED_MANIFEST_PATH="${PROJECT_SOURCE_DIR}/configs/seeds.json")
 target_link_libraries(runner_output
     PUBLIC equilibrium_core
     PRIVATE equilibrium_io nlohmann_json::nlohmann_json equilibrium_warnings

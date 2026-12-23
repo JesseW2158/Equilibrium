@@ -1,24 +1,27 @@
 #pragma once
-// dealer_tools shadow: the distinctness tool for the 4c grid (ADR-010 s4).
+// dealer_tools shadow: the distinctness tool for the 4c grid (ADR-010 s4, ADR-011 s1).
 //
 //   dealer_tools shadow --config <fixed-field config.json> --dealer-params <dealer.json>
 //                       --seeds A..B --steps N --out <file.jsonl> --focal-seat K
+//                       [--floors F1,F2,...]
 //
 // Runs the real simulation of the config (no competitive_dealer seat; seat K, 0-based, is a
 // fixed_spread_maker). The seats come from makeSeats through the engine's SeatFactory and
 // seat K is wrapped in a decorator that forwards act() and onFill() unchanged to the real
 // FixedSpreadMaker, so the run is byte-identical to a plain one. Inside the same act() the
 // decorator feeds one shadow QuotePolicy with that BookView (its estimators use only public
-// data), builds the 24 strategies (placement {improve, join, behind} x s {1, 4} x f
-// {1, 2, 4, 8}) at q in {-5, 0, +5} lots with the real QuoteBuilder, and counts, for each
-// of the 276 pairs (i < j, lexicographic in (i, j)), the acts at which the two quotes
-// differ (a side present in one and not the other, or a different price on a side).
+// data), builds the strategies (placement {improve, join, behind} x s {1, 4} x f in floors,
+// nested in that order) at q in {-5, 0, +5} lots with the real QuoteBuilder, and counts, for
+// each pair (i < j, lexicographic in (i, j)), the acts at which the two quotes differ (a side
+// present in one and not the other, or a different price on a side). --floors is a list of
+// distinct non-negative integers in increasing order; the default 1,2,4,8 gives 24 strategies
+// and 276 pairs (4b), and 0,1 gives ADR-011 s1's 12 (index k = 4p + 2si + fi) and 66.
 //
 // --dealer-params is one CompetitiveDealerConfig object in the seat format of the config
-// ("type" optional). Only seeds 1,200-1,299 and 1,900-1,999 are accepted. One JSON line per
-// seed goes to --out:
+// ("type" optional). The seeds must lie in one interval of the shadow mode of
+// configs/seeds.json. One JSON line per seed goes to --out:
 //   {"seed":S,"config_hash":"...","steps":T,"acts":A,"strategies":[{"placement":..,"s":..,
-//    "f":..} x 24],"q_lots":[-5,0,5],"differ":[[276],[276],[276]],"estimators_consistent":b}
+//    "f":..} x n],"q_lots":[-5,0,5],"differ":[[n(n-1)/2] x 3],"estimators_consistent":b}
 // Exit codes: 0 done, 2 usage, file, config, seed-range or refusal error (nothing is
 // written), 3 a ledger overflow in some seed.
 
@@ -42,8 +45,7 @@
 
 namespace equilibrium::dealer_tools {
 
-inline constexpr std::size_t kShadowStrategies = 24;
-inline constexpr std::size_t kShadowPairs = 276;  // 24 * 23 / 2
+inline constexpr std::array<int, 4> kShadowDefaultFloors{1, 2, 4, 8};
 inline constexpr std::size_t kShadowQCount = 3;
 inline constexpr std::array<std::int64_t, kShadowQCount> kShadowQLots{-5, 0, 5};
 
@@ -53,39 +55,47 @@ struct ShadowStrategy {
     int f = 1;
 };
 
-// The 24 strategies in the order placement (improve, join, behind) x s (1, 4) x f (1, 2, 4, 8).
-[[nodiscard]] const std::array<ShadowStrategy, kShadowStrategies>& shadowStrategies() noexcept;
+// The strategies in the order placement (improve, join, behind) x s (1, 4) x f (floors).
+[[nodiscard]] std::vector<ShadowStrategy> shadowStrategies(
+    std::span<const int> floors = kShadowDefaultFloors);
 
-// The index of the pair (i, j), i < j < 24, in lexicographic order of (i, j): 0 .. 275.
-[[nodiscard]] std::size_t shadowPairIndex(std::size_t i, std::size_t j) noexcept;
+// The index of the pair (i, j), i < j < n, in lexicographic order of (i, j).
+[[nodiscard]] std::size_t shadowPairIndex(std::size_t i, std::size_t j, std::size_t n) noexcept;
 
 // True if the quotes differ: a side present in one and not in the other, or a different
 // price on a side present in both. Quantities are not compared.
 [[nodiscard]] bool shadowQuotesDiffer(const Quote& a, const Quote& b) noexcept;
 
-using ShadowCounts = std::array<std::array<std::int64_t, kShadowPairs>, kShadowQCount>;
+// [q][pair]
+using ShadowCounts = std::array<std::vector<std::int64_t>, kShadowQCount>;
 
 // One shadow QuotePolicy and the pairwise difference counts.
 class ShadowEvaluator {
 public:
-    ShadowEvaluator(const CompetitiveDealerConfig& dealer, double opening_price);
+    ShadowEvaluator(const CompetitiveDealerConfig& dealer, double opening_price,
+                    std::span<const int> floors = kShadowDefaultFloors);
 
     // One act: feeds the policy with `view` (inventory 0), then accumulate()s its inputs.
     void observe(const BookView& view);
-    // Builds the 24 quotes at each q from `base` (inventory overridden to q_lots * quote_qty)
-    // and counts the differing pairs. Counts one act.
+    // Builds the quote of every strategy at each q from `base` (inventory overridden to
+    // q_lots * quote_qty) and counts the differing pairs. Counts one act.
     void accumulate(const QuoteInputs& base);
 
     [[nodiscard]] std::int64_t acts() const noexcept { return acts_; }
     [[nodiscard]] const ShadowCounts& differ() const noexcept { return differ_; }
+    [[nodiscard]] const std::vector<ShadowStrategy>& strategies() const noexcept {
+        return strategies_;
+    }
     [[nodiscard]] bool estimatorsConsistent() const noexcept { return policy_.consistent(); }
 
 private:
     QuotePolicy policy_;
     QuoteBuilder builder_;
     Qty quote_qty_;
+    std::vector<ShadowStrategy> strategies_;
+    std::vector<Quote> quotes_;  // scratch, one per strategy
     std::int64_t acts_ = 0;
-    ShadowCounts differ_{};
+    ShadowCounts differ_;
 };
 
 // Forwards act(), onFill() and drainParentRecords() unchanged to `inner`; in act() it also
@@ -109,7 +119,8 @@ struct ShadowSeedResult {
     std::int64_t steps = 0;
     EngineStatus status = EngineStatus::Running;
     std::int64_t acts = 0;
-    ShadowCounts differ{};
+    std::vector<ShadowStrategy> strategies;
+    ShadowCounts differ;
     bool estimators_consistent = true;
 };
 
@@ -117,9 +128,9 @@ struct ShadowSeedResult {
 // No seed guard (the CLI has it; tests call this directly). Preconditions: validate(config)
 // is empty, config has no competitive_dealer seat, seat `focal` is a fixed_spread_maker.
 // `sink` may be null.
-[[nodiscard]] ShadowSeedResult runShadowSeed(const Config& config,
-                                             const CompetitiveDealerConfig& dealer,
-                                             std::size_t focal, StepSink* sink = nullptr);
+[[nodiscard]] ShadowSeedResult runShadowSeed(
+    const Config& config, const CompetitiveDealerConfig& dealer, std::size_t focal,
+    StepSink* sink = nullptr, std::span<const int> floors = kShadowDefaultFloors);
 
 // The one-line JSON of a result, with a trailing newline.
 [[nodiscard]] std::string shadowJsonLine(const ShadowSeedResult& result);
