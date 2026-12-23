@@ -874,3 +874,22 @@ Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measure
 - Run as stated in the entry above, on the build at 9c88ead (gcc-release): 100 seeds, 1,000,000 acts pooled. Config hash 244d9613af5306e2.
 - **grid_not_fully_distinct = false.** No required pair fails, no pair among the 12 strategies is a behavioural duplicate, and the estimator flags are ok. The 4c grid stands as decided on 2026-12-17.
 - Output: `data/sim_results/phase4c_distinct/` (gitignored).
+
+### 2026-12-23 — Defect found in the 4c rehearsal: the dealer's volatility estimate feeds on its own quotes (open, awaits the user)
+- **Found by** the evaluation rehearsal on synthetic mixes (seeds 1,600-1,603), before any pilot, learning or reserved-seed run: DL-FLOOR failed at N = 1 through `builder_violations`.
+- **Mechanism:** sigma is an EWMA of squared changes of the public pre-arrival mid, which contains the dealers' quotes, and kappa goes as sigma^2. ADR-010 names this as known feedback. Without fixed-spread makers it has no bound: the price can run from 10,000 to 1e7-1e9 ticks.
+- **What was read:** `builder_violations`, `floor_violations`, `sigma_mean`, `fallback_share`, |reference - fundamental|, and the step at which that gap first passed 1,000. No payoff was read.
+- **Everything tried:** all dealers playing one strategy, 6 placement x f combinations, 10,000 steps. First s = 1 and 4 on seeds 1,600-1,603, then the table below on 1,600-1,619 (the cells share these 20 seeds, so they are not independent). Levers: s = 2 (off the 4c grid), and `sigma_half_life_steps` = 1e6. No other lever or value was tried.
+- Runs with a quote outside [1, 1e9], a lower bound on divergence, half-life 100, of 120 per cell:
+
+| Population | s = 1 | s = 2 | s = 4 |
+|---|---|---|---|
+| N = 1 | 4 | 32 | 99 |
+| N = 2 | 2 | 8 | 68 |
+| N = 4 | 0 | 0 | 5 |
+| Fixed field (read from sigma_mean > 20) | 0 | 0 | 0 |
+
+- With half-life 1e6: 0 such runs in 1,080 (N = 1, 2, 4), and max |reference - fundamental| 188 ticks over the 360 runs at s = 4 with full logs. This is 20 seeds and same-strategy profiles only.
+- **4b is not affected:** over the 200 runs of each arm of attempt 1, max |reference - fundamental| is 181 (D) and 180 (D0). D-off reaches 1,763, as expected with informed trading off: the dealer-free B10-off reaches 1,551.
+- **Second gap:** learn, pilot and deviations do not record builder violations, so learners would have trained on such runs unnoticed.
+- **Advisor review 6:** set the half-life to 1e6 for every dealer in all four populations, make divergence visible in every mode, and pass a stability test stated in advance before the pilot. This changes the dealer model (spec 4.7, ADR-007, ADR-010 s4, ADR-011 s1), so the user decides. The pilot and the learning runs wait.

@@ -46,3 +46,17 @@ CHANGES REQUIRED: 4 blocking (B1 mechanical U3 rule; B2 order of steps and L fix
 - Confirmed: the largest individual one-sided upper bound is valid for the population maximum; t is the right choice, at a cost in skewness; one absolute delta is defensible; the gated family is right.
 - Blocking: (B1) ADR-011 s7 checks 3 and 3b amended to match; (B2) a disagreement between the t and bootstrap bounds reads "inconclusive"; (B3) a vacuity check, D_i; (B4) LOOK's unit and outcome; (B5) the late-defect rule and what a simulation fix repeats; (B6) crash rule against missing-seed rule; (B7) the release line for the void block; (B8) payoff, window, spread and eligibility definitions.
 - Pending: the user confirms delta = 5,000.
+
+## Advisor review 6 (Opus 5.6): the sigma feedback defect, 2026-12-23
+
+**Verdict: CHANGES REQUIRED.** The diagnosis is right; option A (half-life 1e6 for every dealer in FF, N = 4, 2, 1) is the right choice, not yet ready to adopt.
+
+- Rejected: a cap on sigma (a free parameter, a capped run sits at the cap, and the new key changes 4b's config hashes); a series without the dealer's own quotes (noise orders are priced off the reference, so the loop stays); dropping s = 4 or N = 1 and 2 (the cause stays); excluding diverged runs (selection on the outcome).
+- (B1) The user decides, before any config changes.
+- (B2) Divergence visible in every mode: `RunOutcome` gains `max_ref_gap`, `builder_violations` and `estimators_consistent`; `EpisodeResult` gains `diverged_runs`; `apply()` does nothing when it is non-zero; the count goes to pilot.json, clip.json, plumbing.json and the deviations output, and into `pilot_select`. Diverged: a builder violation, an inconsistent estimator, or a gap above 1,000 ticks. Tests first.
+- (B3) Learn and pilot stop at the first diverged run with a distinct non-zero exit code; evaluate and deviations finish, exit non-zero, and the whole attempt is void. Never void only the episode.
+- (B4) Stability test before the pilot, thresholds committed first: 12 strategies x 4 populations on seeds 1,620-1,699, and a 50-episode plumbing learn run per population on 1,950-1,999. Zero builder violations, estimators consistent, gap at most 1,000 ticks in every run; `kappa_q95` at most 1.10 x s (same-strategy part). A raw markout above 20 ticks at f = 1 goes to the advisor. On failure, stop and go to the user.
+- (B5) New hashes, plumbing inputs and distinctness rerun on the same seeds 1,400-1,499 (the q = 0 rows must match the first run exactly); dated notes in ADR-007, 010 and 011.
+- (B6) Record every lever tried; do not describe the dealer as 4b's; do not revisit 1e6 after a payoff is seen.
+- Costs of A: the skew no longer responds to volatility; 4b's D against B10 does not carry over; Phase 6 must decide its volatility grid separately; 1e6 steps holds the estimate only for short runs (the prior keeps 99.3% of the weight at step 10,000).
+- Not measured: the loop through `a` at f = 1, which has no bound in the code.
