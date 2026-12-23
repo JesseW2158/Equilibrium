@@ -901,3 +901,8 @@ Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measure
 - **What it means:** at step 10,000 the prior still has 99.3% of the weight, so kappa is about s ticks per lot. The 4c dealer is not 4b's dealer: 4b's results, D against B10 included, are not quoted for it. Phase 6 decides its volatility grid separately.
 - **Applies to** FF, N = 4, 2 and 1. 4b's configs do not change.
 - **Order from here:** divergence made visible in every mode (ADR-011 s3, s8); new configs and hashes; REPRO on the earlier configs; distinctness again; the stability test, whose limits are committed before it runs; the pilot.
+
+### 2026-12-23 — New config hashes for the four 4c populations (supersede the first set)
+- The hashes the pilot, the learning runs and the evaluation must match: **FF 7ca7438b112d60dd, N4 61ce61a2c648785c, N2 3bfb012c2e2a64a8, N1 fd18eecf8f931559**. The first set (FF f3a40d3b36b5422d, N4 418523022f0c6bdc, N2 7af9bc957db16c18, N1 682ac3b1c3faabc9) was used for the first distinctness entry and is void.
+- The only difference is `sigma_half_life_steps`, 100 to 1,000,000, in every competitive-dealer seat (`phase4c_configs.py`). `configs/phase4b/` is unchanged. The ten synthetic plumbing inputs differ only in the config hash.
+- lambda = 0 and the learning seeds L (FF 1, N4 2, N2 3, N1 4) stand.
