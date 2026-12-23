@@ -17,7 +17,7 @@ No learner code exists. Phase 4c builds `RegretLearner` (ADR-005), the counterfa
 - 12 strategies: placement {Improve, Join, Behind} x s {1, 4} x f {0, 1}, each a `QuoteParams` (`dealer/quote_params.hpp`; no new strategy type).
 - Index `k = 4 * p + 2 * si + fi`, p = 0, 1, 2 for Improve, Join, Behind; si = 0, 1 for s = 1, 4; fi = 0, 1 for f = 0, 1. Fixed here; every output uses it.
 - f = 0 gives `w = 0.5` (no-cross only). f = 1 is ADR-007 as frozen in 4b. `CompetitiveDealerConfig::floor_multiplier` already accepts 0.
-- Every other dealer value is 4b's frozen D config (handoff item 1).
+- Every other dealer value is 4b's frozen D config (handoff item 1), except `sigma_half_life_steps` = 1e6 instead of 100, in all four populations (user, 2026-12-23; the sigma feedback defect in decisions.md). With no fixed-spread maker, an estimate of 100 steps' memory follows a mid that the dealer's own quotes move, and the price can run away. Over 10,000 steps the estimate stays close to its prior, so the skew does not respond to volatility: this is not 4b's dealer, and 4b's results are not quoted for it.
 - **Distinctness, before any learning run:** ADR-010 s4's 10% rule on all 12 (pairs differing only in f; pairs differing only in placement or only in s, at f = 0 and at f = 1). Shadow tool on B10, focal seat 4, seeds 1,400-1,499, 10,000 steps. A failing pair flags the grid "not fully distinct" and goes to the user; nothing is changed to make it pass. If any pair is a behavioural duplicate, the duplicate effectively starts with extra probability mass under the uniform initial mix; that is reported with the result. The shadow tool gains f = 0 as a candidate; `phase4b_distinct` takes the candidate set as a parameter (no copy of its logic).
 
 ### 2. Payoff
@@ -38,6 +38,12 @@ No learner code exists. Phase 4c builds `RegretLearner` (ADR-005), the counterfa
 - **A reproduce failure stops the learning run** (checked at runtime in every build, not by assert). It is a determinism defect, found and fixed before any rerun from episode 0. The pilot and deviations apply the same comparison (entry (i, played_i) against entry [0]) and report the count.
 - **An interrupted learning run** (crash, power, kill) is rerun whole from episode 0 with the same L, S, E, estimator and build; the partial directory is kept and reported. It is not a second attempt.
 - **A halted run (LedgerOverflow) voids the episode for every learner:** no update, counted, reported. Any non-zero count is a bug hunt before results are read.
+- **A diverged run** (amended 2026-12-23, advisor review 6) is one with a builder violation, an inconsistent estimator or accumulator, or a largest |reference price - fundamental| above 1,000 ticks (or not finite) at any step. The limit is for populations with informed traders, as all four are; without them the price is not tied to V. Undiverged 4b and 4c runs stay below 200.
+  - **Learn and pilot** stop at the first episode or seed with a diverged run, with exit code 4. The episode is left out, nothing is learned from it, `complete` stays false, and the pilot writes no `pilot.json`. The partial directory is kept.
+  - **Evaluate and deviations** finish, then exit with code 4; the attempt is void.
+  - An episode is never voided for divergence and no seed is dropped, because that would select on the outcome.
+  - After a stop the user decides. L does not change, and a change to the dealer applies to all four populations and repeats everything from distinctness on.
+  - **Stability test** before the pilot, with its limits committed before it runs (`.10x/sanity/phase-4c-stability-thresholds.md`).
 - **Integrity counts over every run of a learning run:** `maker_marketable`, `rejected_orders`, `rejected_cancels` (each expected 0), and CONS-T (final inventories and cash each sum to 0). Any non-zero count is a bug hunt before results are read.
 - 10,000 steps per episode (the anchored horizon, ADR-009 s8). Every estimator resets per episode (each run builds new agents).
 - **E (the number of episodes)** is fixed from the plumbing timing (learning on 1,950-1,999, evaluation on 1,600-1,699), recorded before the first learning run, never extended after any regret is seen. The four runs cost (1 + 12) + (1 + 48) + (1 + 24) + (1 + 12) = 100 engine runs per episode index, 10,000 steps each. The plumbing timing measures all four populations and the evaluation workload (checks 3 and 3b, summary-only deviations; full logs only for the profiles that checks 4-6 read). The rule from timing to E is: the user states a wall-clock budget after seeing the timing and before any learning run, and E is the largest multiple of 500 that fits it at the measured throughput, at most 40,000, the same E for all four runs. If the budget cannot cover E = 500 plus the evaluation workload, nothing is learned and the user decides. No extra learning seed L is run in 4c (U2: four runs).
@@ -45,7 +51,7 @@ No learner code exists. Phase 4c builds `RegretLearner` (ADR-005), the counterfa
 
 ### 4. Learning runs (spec Phase 4c, 4.9; ADR-006)
 
-1. **Fixed-field run (first):** population F's traders, three fixed-spread makers at 16 and one learning competitive dealer at seat 4 (4b's D layout). Its environment is stationary, so it is the end-to-end test of the loop: the average mix should concentrate on a best response. Its frozen mix is Phase 6's fixed-field adaptive maker (ADR-006).
+1. **Fixed-field run (first):** population F's traders, three fixed-spread makers at 16 and one learning competitive dealer at seat 4 (4b's D layout, with s1's half-life). Its environment is stationary, so it is the end-to-end test of the loop: the average mix should concentrate on a best response. Its frozen mix is Phase 6's fixed-field adaptive maker (ADR-006).
 2. **All-learners runs:** F's traders plus N learning competitive dealers, traders first (ADR-009 s3), N = 4 (main), then 2 and 1 (check 5).
 - Payoff setting per run: U1. Frozen mixes are also scored at eta(lambda = gamma / quote_qty) on the evaluation seeds (no learning), reported only.
 - The informed-light regime's learning runs, if Phase 6 needs them, are decided with that population before Phase 6.
@@ -198,7 +204,32 @@ public:
                                                  std::uint64_t seed);
 ```
 
-`runSummaries` is reentrant: no static mutable state in the core (the `--threads` test covers it). It returns no dealer diagnostics, so `floor_violations`, `builder_violations` and `estimators_consistent` are checked in evaluate only.
+`runSummaries` is reentrant: no static mutable state in the core (the `--threads` test covers it). It returns no dealer diagnostics beyond the divergence fields below, so `floor_violations` is checked in evaluate only.
+
+**Divergence fields (added 2026-12-23, advisor review 6; header change approved by the orchestrator):**
+
+```cpp
+// run_summary.hpp, SummaryAccumulator: largest |reference_price - fundamental| over the snapshots
+// accumulated; 0 before the first. A non-finite gap is returned as +infinity.
+[[nodiscard]] double maxReferenceGap() const noexcept;
+
+// agents/competitive_dealer.hpp, DealerDiagnostics: the four estimator flags together.
+[[nodiscard]] bool estimatorsConsistent() const noexcept;
+
+// learn/run.hpp
+inline constexpr double kMaxReferenceGapTicks = 1000.0;
+struct RunOutcome {  // new members, part of operator==
+    double max_reference_gap = 0.0;
+    std::int64_t builder_violations = 0;  // summed over the competitive-dealer seats
+    bool consistent = true;               // every dealer's estimators, and the accumulator
+};
+[[nodiscard]] bool diverged(const RunOutcome& run) noexcept;  // the rule of s3
+
+// learn/learning_session.hpp, EpisodeResult; apply() does nothing when it is not 0
+std::int64_t diverged_runs = 0;
+```
+
+Outputs: `diverged_runs` in `clip.json`, `plumbing.json`, the `counts` of `pilot.json` and of the deviations `run_meta.json`, each line of `deviations.jsonl`, and the evaluate `run_meta.json`. A stopped pilot writes only `run_meta.json`, with `counts` and `complete` false. The stop message names the seed, the run's index, the gap and the violations, never a payoff. The plain run mode's files do not change by a byte. The evaluation analysis also recomputes the gap from `market.csv`.
 
 New, `io/include/equilibrium_io/learn_json.hpp`:
 

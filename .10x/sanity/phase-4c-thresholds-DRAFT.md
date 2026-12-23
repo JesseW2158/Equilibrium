@@ -1,6 +1,6 @@
 # Phase 4c checks: definitions and thresholds (DRAFT, not in force)
 
-**Status:** draft 2, 2026-12-22 (advisor review 5 applied; delta awaits the user), written before any 4c distinctness, pilot, timing or learning run. The final file is `.10x/sanity/phase-4c-thresholds.md`, committed alone before the first learning run (ADR-011 s7). This draft has a different name on purpose: the runner's evaluate and deviations modes unlock when the final file exists. Items marked **[fill]** are measured quantities and are entered by the stated rule. Everything else is fixed by judgement now, before any 4c number exists.
+**Status:** draft 3, 2026-12-23 (advisor reviews 5 and 6 applied; delta confirmed by the user on 2026-12-23), written before any 4c pilot, timing or learning run. Draft 2 preceded every 4c run; since then only distinctness and the divergence diagnostics have run, and neither reads a payoff. The final file is `.10x/sanity/phase-4c-thresholds.md`, committed alone before the first learning run (ADR-011 s7). This draft has a different name on purpose: the runner's evaluate and deviations modes unlock when the final file exists. Items marked **[fill]** are measured quantities and are entered by the stated rule. Everything else is fixed by judgement now, before any 4c number exists.
 **Definitions:** ADR-011 s5, s7. This file fixes the numbers.
 
 ## Fixed inputs
@@ -22,7 +22,7 @@
 
 ## The tolerance delta
 
-**delta = 5,000 u units (tick-shares per 10,000-step run), in every population.** Proposed; the user confirms it before this file is final.
+**delta = 5,000 u units (tick-shares per 10,000-step run), in every population.** Confirmed by the user on 2026-12-23.
 
 - It is just under a fifth of 28,038, the gain that the best fixed-width deviation made against 4a's tuned field (out of sample). So "supports" means a deviator gains less than a fifth of what it could take from a field already known not to be an equilibrium.
 - It is about 5% of what 4b's dealer earned in edge (102,196). At N = 4 a dealer will probably earn less, so the same delta is a larger fraction there. The ratio of epsilon to the seat's mean payoff is reported beside every reading.
@@ -65,8 +65,8 @@ alpha / 4 is not needed for the claim that all four pass; it controls each item'
 
 ## Integrity (zero tolerance)
 
-- Every engine run, every mode: status Running at step 10,000; `maker_marketable`, `rejected_orders` and `rejected_cancels` 0; CONS-T; the reproduce check.
-- Evaluate runs (full logs) also: CONS, BOOK, MK4, CAP, INF-PX, PAR, ACCT, DL-POST, DL-FLOOR and DL-EST as in 4b, for every dealer seat.
+- Every engine run, every mode: status Running at step 10,000; `maker_marketable`, `rejected_orders` and `rejected_cancels` 0; CONS-T; the reproduce check; not diverged (ADR-011 s3: no builder violation, every estimator consistent, |reference - fundamental| at most 1,000 ticks at every step).
+- Evaluate runs (full logs) also: the gap recomputed from `market.csv`, CONS, BOOK, MK4, CAP, INF-PX, PAR, ACCT, DL-POST, DL-FLOOR and DL-EST as in 4b, for every dealer seat.
 - ADR-011 s7 treats a rejected order as a per-seed matter for check 4. This file governs: any rejected order is an integrity failure.
 
 ## Void, missing seeds and crashes
@@ -91,5 +91,5 @@ Recorded in decisions.md before any run on 51,200: REPRO against 6fd9e51; every 
 - The phase verdict is the gated family plus integrity. Items are reported one by one; no combined "equilibrium" claim is made unless both CCE items pass. The wording is then: "an approximate CCE of the 12-strategy game at tolerance delta, conditional on one learning run". It is not a Nash equilibrium and says nothing about strategies outside the grid.
 - A failure or an inconclusive item is reported as found. There is no attempt 2, and E, S, lambda, the grid and delta do not change after the reserved block is seen.
 - **Too-good triggers,** each sent to the advisor before any reading:
-  - (a) the fixed-field learner's mean edge above 130,000 (4b's D earned 102,196 and D0 112,967). Only the learner's own level is read.
+  - (a) the fixed-field learner's mean edge above 130,000 (4b's D earned 102,196 and D0 112,967). Only the learner's own level is read. The 130,000 was set on 4b's dealer, whose sigma half-life was 100; 4c's dealer differs (ADR-011 s1), so the trigger is a prompt to look and not a calibrated bound.
   - (b) the learners' pooled V-based adverse part per share, s (V_t - c_t), at or above 0 in any population.

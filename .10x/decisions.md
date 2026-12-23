@@ -893,3 +893,11 @@ Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measure
 - **4b is not affected:** over the 200 runs of each arm of attempt 1, max |reference - fundamental| is 181 (D) and 180 (D0). D-off reaches 1,763, as expected with informed trading off: the dealer-free B10-off reaches 1,551.
 - **Second gap:** learn, pilot and deviations do not record builder violations, so learners would have trained on such runs unnoticed.
 - **Advisor review 6:** set the half-life to 1e6 for every dealer in all four populations, make divergence visible in every mode, and pass a stability test stated in advance before the pilot. This changes the dealer model (spec 4.7, ADR-007, ADR-010 s4, ADR-011 s1), so the user decides. The pilot and the learning runs wait.
+
+### 2026-12-23 — User: the 4c dealer's volatility half-life is 1,000,000 steps; delta = 5,000
+- **Question 1:** "Do you approve raising the volatility half-life from 100 to 1,000,000 steps for every dealer in all four Phase 4c populations?" **Question 2:** "Do you approve `delta` = 5,000 tick-shares per run as the 'approximate equilibrium' tolerance for all populations?" **Answer to both:** "go ahead".
+- Both were set before any pilot or learning run, and before any payoff of a 4c population was seen.
+- **Why this lever and value:** it removes the loop (sigma no longer follows a mid the dealer moves) without a new parameter. 1e6 is the largest value `validate` accepts. It was not chosen because it gave 0 diverged runs in the diagnostics, and it is not revisited after a payoff is seen, whatever the payoffs are. Its effect on payoffs is unknown.
+- **What it means:** at step 10,000 the prior still has 99.3% of the weight, so kappa is about s ticks per lot. The 4c dealer is not 4b's dealer: 4b's results, D against B10 included, are not quoted for it. Phase 6 decides its volatility grid separately.
+- **Applies to** FF, N = 4, 2 and 1. 4b's configs do not change.
+- **Order from here:** divergence made visible in every mode (ADR-011 s3, s8); new configs and hashes; REPRO on the earlier configs; distinctness again; the stability test, whose limits are committed before it runs; the pilot.
