@@ -1,0 +1,927 @@
+// --mode learn, pilot, evaluate and deviations (ADR-011 s8, s9). Everything runs on small
+// seeds through an injected manifest, or on the plumbing seeds 1,950-1,999. The guard's
+// acceptance of the real learn block is tested through checkLearnSeeds only.
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <limits>
+#include <map>
+#include <span>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "../core/learn_test_config.hpp"
+#include "cli.hpp"
+#include "equilibrium/learn/frozen.hpp"
+#include "equilibrium/learn/payoff.hpp"
+#include "equilibrium/learn/run.hpp"
+#include "equilibrium/learn/strategy_grid.hpp"
+#include "equilibrium/rng.hpp"
+#include "equilibrium_io/config_json.hpp"
+#include "equilibrium_io/learn_json.hpp"
+#include "mode_files.hpp"
+#include "modes.hpp"
+#include "output.hpp"
+#include "parallel.hpp"
+#include "seed_manifest.hpp"
+#include "temp_dir.hpp"
+
+namespace er = equilibrium::runner;
+namespace fs = std::filesystem;
+using Json = nlohmann::ordered_json;
+using equilibrium::Config;
+using equilibrium::EngineStatus;
+using equilibrium::LearnConfig;
+using equilibrium::PayoffEstimator;
+using equilibrium::RunOutcome;
+using equilibrium::test::slurp;
+using equilibrium::test::snapshotDir;
+using equilibrium::test::spit;
+using equilibrium::test::TempDir;
+
+namespace {
+
+const std::vector<std::size_t> kSeats = equilibrium::learn_test::kSeats;  // 1 and 3
+
+er::SeedManifest testManifest() {
+    const auto parsed = er::parseSeedManifest(R"({
+        "reserved": [[50000, 50999], [51000, 59999]], "test_from": 1000000,
+        "modes": {"learn": [[0, 999], [60000, 99999]], "plumbing": [[100, 199], [1950, 1999]],
+                  "pilot": [[1, 99]], "shadow": [], "evaluate": [[200, 299]],
+                  "deviations": [[200, 299], [300, 599]]}})");
+    REQUIRE(parsed.error == "");
+    return *parsed.manifest;
+}
+
+// A temp directory with the base config on disk, the injected manifest and the streams.
+struct Harness {
+    explicit Harness(const std::string& name, const Config& config_ = equilibrium::learn_test::base())
+        : dir(name), config(config_) {
+        spit(config_path(), equilibrium::io::toJson(config));
+        spit(thresholds(), "thresholds\n");
+    }
+
+    [[nodiscard]] std::string path(const std::string& name) const {
+        return (dir.path() / name).string();
+    }
+    [[nodiscard]] std::string config_path() const { return path("config.json"); }
+    [[nodiscard]] std::string thresholds() const { return path("thresholds.md"); }
+
+    er::ModeContext context() {
+        out.str("");
+        err.str("");
+        return er::ModeContext{manifest, thresholds(), "abc123", "0.1.0", out, err, run_batch};
+    }
+
+    // Parses a command line and runs it.
+    int run(const std::vector<std::string>& args) {
+        const std::vector<std::string_view> views(args.begin(), args.end());
+        const auto parsed = er::parseArgs(views);
+        INFO("parse error: " << parsed.error);
+        REQUIRE(parsed.error == "");
+        return er::runMode(parsed.options, context());
+    }
+
+    TempDir dir;
+    Config config;
+    er::SeedManifest manifest = testManifest();
+    std::ostringstream out;
+    std::ostringstream err;
+    std::function<std::vector<RunOutcome>(std::span<const Config>, unsigned)> run_batch;
+};
+
+LearnConfig learnConfig(std::uint64_t first_seed = 100, double scale = 500.0) {
+    LearnConfig learn;
+    learn.learning_seats = kSeats;
+    learn.learning_seed = 11;
+    learn.first_episode_seed = first_seed;
+    learn.estimator = PayoffEstimator::Edge;
+    learn.eta = 0.0;
+    learn.scale = scale;
+    return learn;
+}
+
+std::string learnHash(const LearnConfig& learn) {
+    return er::hex16(er::fnv1a64(equilibrium::io::toJson(learn)));
+}
+
+std::vector<Json> jsonLines(const std::string& text) {
+    std::vector<Json> lines;
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);) {
+        lines.push_back(Json::parse(line));
+    }
+    return lines;
+}
+
+std::vector<std::string> keys(const Json& object) {
+    std::vector<std::string> names;
+    for (const auto& item : object.items()) {
+        names.push_back(item.key());
+    }
+    return names;
+}
+
+er::LearnRun learnRunOf(Harness& h, const std::string& out, std::int64_t episodes = 3,
+                        bool plumbing = false, unsigned threads = 1) {
+    return er::LearnRun{h.config,   learnConfig(plumbing ? 1950 : 100), episodes,
+                        plumbing,   h.path(out),                        threads};
+}
+
+// A final.json for the harness's config.
+std::string mixesText(const Harness& h, bool synthetic, double scale = 500.0,
+                      bool complete = true) {
+    er::Provenance p;
+    p.learning_seats = kSeats;
+    p.config_hash = er::configHash(h.config);
+    p.learn_hash = learnHash(learnConfig(100, scale));
+    p.learning_seed = 11;
+    p.scale = scale;
+    p.estimator = "edge";
+    p.episodes_requested = 4;
+    p.git_commit = "abc123";
+    p.synthetic = synthetic;
+    er::FinalState state;
+    state.complete = complete;
+    state.episodes_run = 4;
+    std::vector<double> first(12, 0.0);
+    first[0] = 1.0;
+    first[7] = 3.0;
+    std::vector<double> second(12, 1.0 / 12.0);
+    state.average_mixes = {first, second};
+    state.played_frequencies = state.average_mixes;
+    state.cumulative_regrets = state.average_mixes;
+    return er::finalJson(p, state);
+}
+
+// An episodes.jsonl whose non-voided profiles are (0, 0) and (1, 1), with a voided (2, 2).
+std::string episodesText(const Harness& h, bool synthetic) {
+    er::Provenance p;
+    p.learning_seats = kSeats;
+    p.config_hash = er::configHash(h.config);
+    p.learn_hash = learnHash(learnConfig());
+    p.learning_seed = 11;
+    p.scale = 500.0;
+    p.estimator = "edge";
+    p.episodes_requested = 3;
+    p.git_commit = "abc123";
+    p.synthetic = synthetic;
+    std::string text = er::episodesHeaderLine(p);
+    for (const auto& [e, k, voided] : std::array<std::tuple<int, std::size_t, bool>, 3>{
+             {{0, 0, false}, {1, 2, true}, {2, 1, false}}}) {
+        er::EpisodeRecord r;
+        r.episode = e;
+        r.profile = {k, k};
+        r.voided = voided;
+        r.u = {std::vector<double>(12, 0.0), std::vector<double>(12, 0.0)};
+        r.u_other = r.u;
+        r.mixes = r.u;
+        text += er::episodeLine(r);
+    }
+    return text;
+}
+
+const std::vector<double>& uniformMix() {
+    static const std::vector<double> mix(12, 1.0 / 12.0);
+    return mix;
+}
+
+double sampleSd(const std::vector<double>& x) {
+    double mean = 0.0;
+    for (const double v : x) {
+        mean += v;
+    }
+    mean /= static_cast<double>(x.size());
+    double sum = 0.0;
+    for (const double v : x) {
+        sum += (v - mean) * (v - mean);
+    }
+    return std::sqrt(sum / static_cast<double>(x.size() - 1));
+}
+
+}  // namespace
+
+// --- learn ------------------------------------------------------------------------------
+
+TEST_CASE("learn seeds start at 60000 outside plumbing and stay in 1950-1999 in plumbing",
+          "[modes][learn]") {
+    const auto real = er::loadSeedManifest(std::string(er::defaultSeedManifestPath()));
+    REQUIRE(real.error == "");
+    const er::SeedManifest& m = *real.manifest;
+    CHECK(er::checkLearnSeeds(m, false, 60'000, 1) == "");
+    CHECK(er::checkLearnSeeds(m, false, 60'000, 40'000) == "");
+    CHECK(er::checkLearnSeeds(m, false, 60'000, 40'001) != "");
+    CHECK(er::checkLearnSeeds(m, false, 60'000, 0) != "");
+    CHECK(er::checkLearnSeeds(m, false, 60'001, 1).find("60000") != std::string::npos);
+    CHECK(er::checkLearnSeeds(m, false, 59'999, 1).find("60000") != std::string::npos);
+    CHECK(er::checkLearnSeeds(m, false, 1'950, 1).find("60000") != std::string::npos);
+
+    CHECK(er::checkLearnSeeds(m, true, 1'950, 50) == "");
+    CHECK(er::checkLearnSeeds(m, true, 1'999, 1) == "");
+    CHECK(er::checkLearnSeeds(m, true, 1'949, 1) != "");
+    CHECK(er::checkLearnSeeds(m, true, 1'950, 51) != "");
+    CHECK(er::checkLearnSeeds(m, true, 2'000, 1) != "");
+    // A plumbing interval of the manifest, but not a learning one (ADR-011 s3).
+    CHECK(er::checkLearnSeeds(m, true, 1'600, 1) != "");
+    CHECK(er::checkLearnSeeds(m, true, 60'000, 1) != "");
+    CHECK(er::checkLearnSeeds(m, true, std::numeric_limits<std::uint64_t>::max(), 2) != "");
+}
+
+TEST_CASE("a learn run writes clip.json, episodes.jsonl, final.json and run_meta.json",
+          "[modes][learn]") {
+    Harness h("learn_files");
+    const LearnConfig learn = learnConfig();
+    REQUIRE(er::learnRun(learnRunOf(h, "out"), h.context()) == 0);
+    INFO(h.err.str());
+    const auto files = snapshotDir(h.dir.path() / "out");
+    REQUIRE(files.size() == 4);
+
+    const auto lines = jsonLines(files.at("episodes.jsonl"));
+    REQUIRE(lines.size() == 4);
+    const Json& header = lines[0];
+    CHECK(header.at("learning_seats") == Json(kSeats));
+    CHECK(header.at("config_hash") == er::configHash(h.config));
+    CHECK(header.at("learn_hash") == learnHash(learn));
+    CHECK(header.at("learning_seed") == 11);
+    CHECK(header.at("scale") == 500.0);
+    CHECK(header.at("estimator") == "edge");
+    CHECK(header.at("episodes_requested") == 3);
+    CHECK(header.at("git_commit") == "abc123");
+    CHECK_FALSE(header.contains("synthetic"));
+
+    double max_abs_u = 0.0;
+    for (std::size_t e = 0; e < 3; ++e) {
+        const Json& line = lines[e + 1];
+        CHECK(keys(line) == std::vector<std::string>{"episode", "seed", "profile", "u", "u_other",
+                                                     "mixes", "clips", "integrity", "conserved",
+                                                     "voided"});
+        CHECK(line.at("episode") == e);
+        CHECK(line.at("seed") == 100 + e);
+        CHECK(line.at("voided") == false);
+        CHECK(line.at("conserved") == true);
+        REQUIRE(line.at("u").size() == 2);
+        REQUIRE(line.at("u_other").size() == 2);
+        CHECK(line.at("u")[1].size() == 12);
+        CHECK(line.at("u") != line.at("u_other"));
+        for (const Json& row : line.at("u")) {
+            for (const Json& u : row) {
+                max_abs_u = std::max(max_abs_u, std::abs(u.get<double>()));
+            }
+        }
+    }
+    CHECK(lines[1].at("mixes")[0] == Json(uniformMix()));  // the mix in force at the draw
+
+    const Json clip = Json::parse(files.at("clip.json"));
+    CHECK(keys(clip) == std::vector<std::string>{
+                            "scale", "evaluations", "clipped_high", "clipped_low", "clip_rate",
+                            "max_abs_u", "episodes_requested", "episodes_run", "voided_episodes",
+                            "reproduce_failures", "integrity", "conserved"});
+    CHECK(clip.at("evaluations") == 3 * 24);
+    CHECK(clip.at("max_abs_u") == max_abs_u);
+    CHECK(clip.at("reproduce_failures") == 0);
+    CHECK(clip.at("integrity") ==
+          Json{{"maker_marketable", 0}, {"rejected_orders", 0}, {"rejected_cancels", 0}});
+    CHECK(clip.at("conserved") == true);
+    CHECK(clip.at("clip_rate").get<double>() ==
+          Catch::Approx((clip.at("clipped_high").get<double>() +
+                         clip.at("clipped_low").get<double>()) /
+                        72.0));
+
+    const Json final_json = Json::parse(files.at("final.json"));
+    for (const char* key : {"learning_seats", "config_hash", "learn_hash", "learning_seed",
+                            "scale", "estimator", "episodes_requested", "git_commit"}) {
+        INFO(key);
+        CHECK(final_json.at(key) == header.at(key));
+    }
+    CHECK(final_json.at("complete") == true);
+    CHECK(final_json.at("episodes_run") == 3);
+    CHECK(final_json.at("voided_episodes") == 0);
+    CHECK(final_json.at("reproduce_failures") == 0);
+    for (const char* key : {"average_mixes", "played_frequencies", "cumulative_regrets"}) {
+        INFO(key);
+        REQUIRE(final_json.at(key).size() == 2);
+        CHECK(final_json.at(key)[0].size() == 12);
+    }
+    CHECK(final_json.at("clips").at("evaluations") == 72);
+
+    const Json meta = Json::parse(files.at("run_meta.json"));
+    CHECK(meta.at("mode") == "learn");
+    CHECK(meta.at("git_commit") == "abc123");
+    CHECK(meta.at("config_hash") == er::configHash(h.config));
+    CHECK(meta.at("learn_hash") == learnHash(learn));
+    CHECK(meta.at("learning_seed") == 11);
+    CHECK(meta.at("seed_manifest_hash") == er::hex16(er::fnv1a64(h.manifest.text)));
+
+    // Both files are what the other modes read.
+    er::EpisodesFile episodes;
+    CHECK(er::parseEpisodesFile(files.at("episodes.jsonl"), episodes) == "");
+    er::MixesFile mixes;
+    CHECK(er::parseMixesFile(files.at("final.json"), mixes) == "");
+}
+
+TEST_CASE("the output of a learn run does not depend on --threads", "[modes][learn]") {
+    Harness h("learn_threads");
+    REQUIRE(er::learnRun(learnRunOf(h, "one"), h.context()) == 0);
+    REQUIRE(er::learnRun(learnRunOf(h, "four", 3, false, 4), h.context()) == 0);
+    CHECK(snapshotDir(h.dir.path() / "one") == snapshotDir(h.dir.path() / "four"));
+}
+
+TEST_CASE("a plumbing learn run writes timing, integrity and profiles only", "[modes][learn]") {
+    Harness h("learn_plumbing");
+    REQUIRE(er::learnRun(learnRunOf(h, "out", 2, true), h.context()) == 0);
+    const auto files = snapshotDir(h.dir.path() / "out");
+    REQUIRE(files.size() == 2);
+    const Json plumbing = Json::parse(files.at("plumbing.json"));
+    CHECK(keys(plumbing) ==
+          std::vector<std::string>{"learning_seats", "config_hash", "learn_hash",
+                                   "episodes_requested", "git_commit", "complete",
+                                   "wall_time_seconds", "engine_runs", "episodes_run",
+                                   "voided_episodes", "reproduce_failures", "integrity",
+                                   "conserved", "seeds", "profiles"});
+    CHECK(plumbing.at("complete") == true);
+    CHECK(plumbing.at("engine_runs") == 2 * 25);
+    CHECK(plumbing.at("seeds") == Json{1950, 1951});
+    CHECK(plumbing.at("profiles").size() == 2);
+    CHECK(plumbing.at("profiles")[0].size() == 2);
+    CHECK(plumbing.at("wall_time_seconds").get<double>() >= 0.0);
+    for (const auto& [name, text] : files) {
+        INFO(name);
+        for (const char* banned : {"\"u\"", "u_other", "mixes", "regret", "max_abs_u",
+                                   "clip", "scale", "played_frequencies"}) {
+            INFO(banned);
+            CHECK(text.find(banned) == std::string::npos);
+        }
+    }
+}
+
+TEST_CASE("a reproduce failure stops the learn run and leaves it incomplete", "[modes][learn]") {
+    Harness h("learn_reproduce");
+    int calls = 0;
+    h.run_batch = [&calls](std::span<const Config> configs, unsigned threads) {
+        auto runs = er::runAll(configs, threads);
+        if (++calls == 2) {
+            ++runs.front().stats.orders_submitted;  // the played run is not reproduced
+        }
+        return runs;
+    };
+    CHECK(er::learnRun(learnRunOf(h, "out"), h.context()) == 2);
+    CHECK(calls == 2);
+    CHECK(h.err.str().find("reproduce") != std::string::npos);
+    const auto files = snapshotDir(h.dir.path() / "out");
+    CHECK(Json::parse(files.at("clip.json")).at("reproduce_failures").get<int>() > 0);
+    CHECK(Json::parse(files.at("final.json")).at("complete") == false);
+    er::MixesFile mixes;
+    CHECK(er::parseMixesFile(files.at("final.json"), mixes).find("incomplete") !=
+          std::string::npos);
+    er::EpisodesFile episodes;
+    CHECK(er::parseEpisodesFile(files.at("episodes.jsonl"), episodes).find("incomplete") !=
+          std::string::npos);
+    CHECK(jsonLines(files.at("episodes.jsonl")).size() == 2);  // header and episode 0
+}
+
+TEST_CASE("a halted episode is voided, counted and reported by exit code 3", "[modes][learn]") {
+    Harness h("learn_halt");
+    int calls = 0;
+    h.run_batch = [&calls](std::span<const Config> configs, unsigned threads) {
+        auto runs = er::runAll(configs, threads);
+        if (++calls == 1) {
+            for (RunOutcome& run : runs) {
+                run.status = EngineStatus::LedgerOverflow;
+            }
+        }
+        return runs;
+    };
+    CHECK(er::learnRun(learnRunOf(h, "out"), h.context()) == 3);
+    const auto files = snapshotDir(h.dir.path() / "out");
+    const auto lines = jsonLines(files.at("episodes.jsonl"));
+    REQUIRE(lines.size() == 4);
+    CHECK(lines[1].at("voided") == true);
+    CHECK(lines[2].at("voided") == false);
+    CHECK(Json::parse(files.at("clip.json")).at("voided_episodes") == 1);
+    CHECK(Json::parse(files.at("clip.json")).at("evaluations") == 2 * 24);
+    CHECK(Json::parse(files.at("final.json")).at("voided_episodes") == 1);
+    CHECK(Json::parse(files.at("final.json")).at("complete") == true);
+}
+
+TEST_CASE("learn mode refuses before any run and creates nothing", "[modes][learn]") {
+    Harness h("learn_refusals");
+    int calls = 0;
+    h.run_batch = [&calls](std::span<const Config>, unsigned) -> std::vector<RunOutcome> {
+        ++calls;
+        throw std::runtime_error("no run expected");
+    };
+    spit(h.path("small.json"), equilibrium::io::toJson(learnConfig(100)));
+    spit(h.path("good.json"), equilibrium::io::toJson(learnConfig(60'000)));
+    spit(h.path("plumb.json"), equilibrium::io::toJson(learnConfig(1600)));
+    LearnConfig wrong_seats = learnConfig(60'000);
+    wrong_seats.learning_seats = {0};
+    spit(h.path("seats.json"), equilibrium::io::toJson(wrong_seats));
+    fs::create_directories(h.dir.path() / "exists");
+
+    const auto learn = [&h](const std::string& file, const std::string& out,
+                            std::vector<std::string> extra = {}) {
+        std::vector<std::string> args{"--mode",     "learn",      "--config", h.config_path(),
+                                      "--learn",    h.path(file), "--episodes", "2",
+                                      "--out",      h.path(out)};
+        args.insert(args.end(), extra.begin(), extra.end());
+        return h.run(args);
+    };
+    const auto refused = [&](int code, const std::string& message) {
+        INFO("stderr: " << h.err.str());
+        CHECK(code == 2);
+        CHECK(h.err.str().find(message) != std::string::npos);
+        CHECK_FALSE(fs::exists(h.dir.path() / "out"));
+    };
+    refused(learn("small.json", "out"), "60000");
+    refused(learn("plumb.json", "out", {"--plumbing"}), "1950");
+    refused(learn("seats.json", "out"), "learning_seats");
+    refused(learn("absent.json", "out"), "absent.json");
+    refused(learn("good.json", "out", {"--expect-config-hash", "0000000000000000"}),
+            "config hash");
+    refused(learn("good.json", "out", {"--expect-learn-hash", "0000000000000000"}),
+            "learn hash");
+    CHECK(learn("good.json", "exists") == 2);
+    CHECK(h.err.str().find("already exists") != std::string::npos);
+    CHECK(fs::is_empty(h.dir.path() / "exists"));
+    CHECK(calls == 0);
+}
+
+// --- pilot ------------------------------------------------------------------------------
+
+TEST_CASE("pilot mode writes the equilibrium-pilot-1 file and nothing about payoff means",
+          "[modes][pilot]") {
+    Harness h("pilot_file");
+    const double eta = 0.25;
+    REQUIRE(h.run({"--mode", "pilot", "--config", h.config_path(), "--learning-seats", "1,3",
+                   "--eta", "0.25", "--seeds", "1..3", "--out", h.path("out")}) == 0);
+    const auto files = snapshotDir(h.dir.path() / "out");
+    REQUIRE(files.size() == 2);
+    const Json pilot = Json::parse(files.at("pilot.json"));
+    CHECK(keys(pilot) == std::vector<std::string>{"format", "provenance", "counts", "learners"});
+    CHECK(pilot.at("format") == "equilibrium-pilot-1");
+    CHECK(pilot.at("provenance") == Json{{"git_commit", "abc123"},
+                                         {"config_hash", er::configHash(h.config)},
+                                         {"learning_seats", kSeats},
+                                         {"eta", eta},
+                                         {"steps", h.config.run.steps},
+                                         {"seeds", {1, 2, 3}}});
+    CHECK(pilot.at("counts") == Json{{"halted", 0},
+                                     {"reproduce_failures", 0},
+                                     {"maker_marketable", 0},
+                                     {"rejected_orders", 0},
+                                     {"rejected_cancels", 0},
+                                     {"conservation_failures", 0}});
+
+    // The same numbers from the core alone.
+    // u[estimator][learner][k][seed]
+    std::vector<std::vector<std::vector<std::vector<double>>>> u(
+        2, std::vector<std::vector<std::vector<double>>>(
+               2, std::vector<std::vector<double>>(12)));
+    const std::vector<std::vector<double>> mixes(2, uniformMix());
+    for (std::uint64_t seed = 1; seed <= 3; ++seed) {
+        const auto profile = equilibrium::drawProfile(kSeats, mixes, seed);
+        const auto configs = equilibrium::profileConfigs(h.config, kSeats, profile, seed);
+        for (std::size_t i = 0; i < 2; ++i) {
+            for (std::size_t k = 0; k < 12; ++k) {
+                const RunOutcome run = equilibrium::runSummaries(configs[1 + 12 * i + k]);
+                const auto& seat = run.summaries[kSeats[i] + 1];
+                u[0][i][k].push_back(equilibrium::payoff(seat, PayoffEstimator::Edge, eta));
+                u[1][i][k].push_back(equilibrium::payoff(seat, PayoffEstimator::PnlFund, eta));
+            }
+        }
+    }
+    REQUIRE(pilot.at("learners").size() == 2);
+    for (std::size_t i = 0; i < 2; ++i) {
+        const Json& learner = pilot.at("learners")[i];
+        CHECK(keys(learner) == std::vector<std::string>{"seat", "pairs", "edge", "pnl_fund"});
+        CHECK(learner.at("seat") == kSeats[i]);
+        REQUIRE(learner.at("pairs").size() == 66);
+        std::size_t p = 0;
+        for (std::size_t k = 0; k < 12; ++k) {
+            for (std::size_t kp = k + 1; kp < 12; ++kp, ++p) {
+                const Json& pair = learner.at("pairs")[p];
+                INFO("learner " << i << " pair " << k << "," << kp);
+                CHECK(keys(pair) ==
+                      std::vector<std::string>{"k", "kp", "sd_edge", "sd_pnl_fund"});
+                CHECK(pair.at("k") == k);
+                CHECK(pair.at("kp") == kp);
+                for (std::size_t x = 0; x < 2; ++x) {
+                    std::vector<double> diff;
+                    for (std::size_t s = 0; s < 3; ++s) {
+                        diff.push_back(u[x][i][k][s] - u[x][i][kp][s]);
+                    }
+                    CHECK(pair.at(x == 0 ? "sd_edge" : "sd_pnl_fund").get<double>() ==
+                          Catch::Approx(sampleSd(diff)).margin(1e-9));
+                }
+            }
+        }
+        for (std::size_t x = 0; x < 2; ++x) {
+            double hi = -std::numeric_limits<double>::infinity();
+            double lo = std::numeric_limits<double>::infinity();
+            for (const auto& per_k : u[x][i]) {
+                for (const double v : per_k) {
+                    hi = std::max(hi, v);
+                    lo = std::min(lo, v);
+                }
+            }
+            const Json& extrema = learner.at(x == 0 ? "edge" : "pnl_fund");
+            CHECK(keys(extrema) == std::vector<std::string>{"max_u", "min_u"});
+            CHECK(extrema.at("max_u") == hi);
+            CHECK(extrema.at("min_u") == lo);
+        }
+    }
+
+    const Json meta = Json::parse(files.at("run_meta.json"));
+    CHECK(keys(meta) == std::vector<std::string>{"mode", "git_commit", "version", "config_hash",
+                                                 "seed_manifest_hash", "seeds"});
+
+    REQUIRE(h.run({"--mode", "pilot", "--config", h.config_path(), "--learning-seats", "1,3",
+                   "--eta", "0.25", "--seeds", "1..3", "--threads", "4", "--out",
+                   h.path("four")}) == 0);
+    CHECK(snapshotDir(h.dir.path() / "four") == files);
+}
+
+TEST_CASE("pilot mode refuses before any run and reports worker and reproduce failures",
+          "[modes][pilot]") {
+    Harness h("pilot_refusals");
+    int calls = 0;
+    h.run_batch = [&calls](std::span<const Config>, unsigned) -> std::vector<RunOutcome> {
+        ++calls;
+        throw std::runtime_error("worker boom");
+    };
+    const auto pilot = [&h](const std::string& seats, const std::string& eta,
+                            const std::string& seeds, const std::string& out) {
+        return h.run({"--mode", "pilot", "--config", h.config_path(), "--learning-seats", seats,
+                      "--eta", eta, "--seeds", seeds, "--out", h.path(out)});
+    };
+    const auto refused = [&](int code, const std::string& message) {
+        INFO("stderr: " << h.err.str());
+        CHECK(code == 2);
+        CHECK(h.err.str().find(message) != std::string::npos);
+        CHECK_FALSE(fs::exists(h.dir.path() / "out"));
+    };
+    refused(pilot("3,1", "0", "1..3", "out"), "learning_seats");
+    refused(pilot("1,1", "0", "1..3", "out"), "learning_seats");
+    refused(pilot("1,9", "0", "1..3", "out"), "learning_seats");
+    refused(pilot("0", "0", "1..3", "out"), "learning_seats");
+    refused(pilot("1,3", "-1", "1..3", "out"), "eta");
+    refused(pilot("1,3", "inf", "1..3", "out"), "eta");
+    refused(pilot("1,3", "0", "99..101", "out"), "not inside");
+    refused(pilot("1,3", "0", "5..5", "out"), "two seeds");
+    fs::create_directories(h.dir.path() / "exists");
+    CHECK(pilot("1,3", "0", "1..3", "exists") == 2);
+    CHECK(fs::is_empty(h.dir.path() / "exists"));
+    // A plumbing pilot would be a second output path (ADR-011 s8): refused by the parser and
+    // by the mode itself.
+    er::CliOptions options;
+    options.mode = er::RunnerMode::Pilot;
+    options.plumbing = true;
+    options.config_path = h.config_path();
+    options.out_dir = h.path("out");
+    options.learning_seats = kSeats;
+    options.eta = 0.0;
+    options.seeds = er::SeedRange{1, 3};
+    refused(er::runMode(options, h.context()), "--plumbing");
+    CHECK(calls == 0);
+
+    // An exception in a batch ends the mode with a message and a non-zero exit.
+    CHECK(pilot("1,3", "0", "1..3", "boom") == 2);
+    CHECK(h.err.str().find("worker boom") != std::string::npos);
+    CHECK_FALSE(fs::exists(h.dir.path() / "boom" / "pilot.json"));
+
+    h.run_batch = [](std::span<const Config> configs, unsigned threads) {
+        auto runs = er::runAll(configs, threads);
+        ++runs.front().stats.orders_submitted;
+        return runs;
+    };
+    CHECK(pilot("1,3", "0", "1..3", "reproduce") == 2);
+    const Json counts =
+        Json::parse(slurp(h.dir.path() / "reproduce" / "pilot.json")).at("counts");
+    CHECK(counts.at("reproduce_failures") == 2 * 3);  // learners x seeds
+}
+
+// --- evaluate and deviations --------------------------------------------------------------
+
+TEST_CASE("evaluate mode runs the drawn profile of every seed with the full logs",
+          "[modes][evaluate]") {
+    Harness h("evaluate_files");
+    spit(h.path("mixes.json"), mixesText(h, true));
+    REQUIRE(h.run({"--mode", "evaluate", "--plumbing", "--config", h.config_path(), "--mixes",
+                   h.path("mixes.json"), "--seeds", "100..102", "--out", h.path("out")}) == 0);
+    const auto files = snapshotDir(h.dir.path() / "out");
+    er::MixesFile mixes;
+    REQUIRE(er::parseMixesFile(mixesText(h, true), mixes) == "");
+    for (std::uint64_t seed = 100; seed <= 102; ++seed) {
+        const std::string dir = "seed_" + std::to_string(seed) + "/";
+        for (const char* name : {"run_meta.json", "market.csv", "agents.csv", "trades.csv",
+                                 "parents.csv", "quotes.csv"}) {
+            INFO(dir << name);
+            CHECK(files.contains(dir + name));
+        }
+        const auto profile = equilibrium::drawProfile(kSeats, mixes.mixes, seed);
+        CHECK((profile[0] == 0 || profile[0] == 7));
+        const Config expected =
+            equilibrium::profileConfigs(h.config, kSeats, profile, seed).front();
+        const Json meta = Json::parse(files.at(dir + "run_meta.json"));
+        CHECK(meta.at("config") == Json::parse(equilibrium::io::toJson(expected)));
+        CHECK(meta.at("dealers").size() == 2);
+        // Two dealers, 60 steps.
+        const std::string& quotes = files.at(dir + "quotes.csv");
+        CHECK(std::count(quotes.begin(), quotes.end(), '\n') == 1 + 2 * 60);
+    }
+    CHECK(files.size() == 2 + 3 * 6);
+    CHECK(files.at("summary.csv").rfind("seed,agent,", 0) == 0);
+    CHECK(files.at("summary.csv").find("\n102,4,") != std::string::npos);
+
+    const Json meta = Json::parse(files.at("run_meta.json"));
+    CHECK(meta.at("mode") == "evaluate");
+    CHECK(meta.at("plumbing") == true);
+    CHECK(meta.at("config_hash") == er::configHash(h.config));
+    CHECK(meta.at("input_hash") == er::hex16(er::fnv1a64(mixesText(h, true))));
+    CHECK(meta.at("learn_hash") == learnHash(learnConfig()));
+    CHECK(meta.at("learning_seats") == Json(kSeats));
+    CHECK(meta.at("seed_manifest_hash") == er::hex16(er::fnv1a64(h.manifest.text)));
+    CHECK(meta.at("thresholds_hash") == er::hex16(er::fnv1a64("thresholds\n")));
+    CHECK(meta.at("seeds") == Json{{"first", 100}, {"last", 102}});
+
+    REQUIRE(h.run({"--mode", "evaluate", "--plumbing", "--config", h.config_path(), "--mixes",
+                   h.path("mixes.json"), "--seeds", "100..102", "--threads", "4", "--out",
+                   h.path("four")}) == 0);
+    CHECK(snapshotDir(h.dir.path() / "four") == files);
+
+    REQUIRE(h.run({"--mode", "evaluate", "--plumbing", "--config", h.config_path(), "--mixes",
+                   h.path("mixes.json"), "--seeds", "100..100", "--log", "summary", "--out",
+                   h.path("summary")}) == 0);
+    const auto summary = snapshotDir(h.dir.path() / "summary");
+    CHECK(summary.size() == 3);
+    CHECK(summary.contains("seed_100/run_meta.json"));
+}
+
+TEST_CASE("evaluate and deviations refuse an input that does not fit, before any run",
+          "[modes][evaluate]") {
+    Harness h("evaluate_refusals");
+    int calls = 0;
+    h.run_batch = [&calls](std::span<const Config>, unsigned) -> std::vector<RunOutcome> {
+        ++calls;
+        throw std::runtime_error("no run expected");
+    };
+    Config other = h.config;
+    other.run.steps = 61;
+    spit(h.path("other.json"), equilibrium::io::toJson(other));
+    const std::string real = mixesText(h, false);
+    spit(h.path("real.json"), real);
+    spit(h.path("synthetic.json"), mixesText(h, true));
+    spit(h.path("incomplete.json"), mixesText(h, false, 500.0, false));
+    spit(h.path("truncated.json"), real.substr(0, real.size() - 20));
+    // Complete, and different from the accepted run in S only.
+    spit(h.path("other_s.json"), mixesText(h, false, 600.0));
+    spit(h.path("episodes.jsonl"), episodesText(h, false));
+    const std::string episodes = episodesText(h, false);
+    spit(h.path("cut.jsonl"), episodes.substr(0, episodes.size() - 20));
+    const std::string hash = learnHash(learnConfig());
+
+    for (const std::string mode : {"evaluate", "deviations"}) {
+        INFO(mode);
+        struct Case {
+            std::string input;
+            std::string config = "config.json";
+            std::string seeds = "200..201";
+            std::string learn_hash;
+            bool plumbing = false;
+            std::string message;
+        };
+        std::vector<Case> cases{
+            {"real.json", "other.json", "200..201", hash, false, "config hash"},
+            {"incomplete.json", "config.json", "200..201", hash, false, "incomplete"},
+            {"truncated.json", "config.json", "200..201", hash, false, "mixes"},
+            {"synthetic.json", "config.json", "200..201", hash, false, "synthetic"},
+            {"real.json", "config.json", "100..101", "", true, "synthetic"},
+            {"real.json", "config.json", "200..201", "", false, "--expect-learn-hash"},
+            {"real.json", "config.json", "200..201", "0000000000000000", false, "learn hash"},
+            {"other_s.json", "config.json", "200..201", hash, false, "learn hash"},
+            {"synthetic.json", "config.json", "100..101", "0000000000000000", true,
+             "learn hash"},
+            {"real.json", "config.json", "100..101", hash, false, "not inside"},
+            {"synthetic.json", "config.json", "200..201", "", true, "not inside"},
+        };
+        for (const Case& c : cases) {
+            std::vector<std::string> args{"--mode",  mode,    "--config",      h.path(c.config),
+                                          "--mixes", h.path(c.input), "--seeds", c.seeds,
+                                          "--out",   h.path("out")};
+            if (mode == "deviations") {
+                args.insert(args.end(), {"--source", "frozen"});
+            }
+            if (!c.learn_hash.empty()) {
+                args.insert(args.end(), {"--expect-learn-hash", c.learn_hash});
+            }
+            if (c.plumbing) {
+                args.push_back("--plumbing");
+            }
+            const int code = h.run(args);
+            INFO(c.input << " " << c.seeds << ": " << h.err.str());
+            CHECK(code == 2);
+            CHECK(h.err.str().find(c.message) != std::string::npos);
+            CHECK_FALSE(fs::exists(h.dir.path() / "out"));
+        }
+    }
+
+    const auto joint = [&](const std::string& input) {
+        return h.run({"--mode", "deviations", "--source", "joint", "--config", h.config_path(),
+                      "--episodes-file", h.path(input), "--seeds", "200..201",
+                      "--expect-learn-hash", hash, "--out", h.path("out")});
+    };
+    CHECK(joint("cut.jsonl") == 2);
+    CHECK(h.err.str().find("incomplete") != std::string::npos);
+    CHECK_FALSE(fs::exists(h.dir.path() / "out"));
+
+    // Outside plumbing the thresholds file must exist.
+    fs::remove(h.thresholds());
+    CHECK(h.run({"--mode", "evaluate", "--config", h.config_path(), "--mixes",
+                 h.path("real.json"), "--seeds", "200..201", "--expect-learn-hash", hash,
+                 "--out", h.path("out")}) == 2);
+    CHECK(h.err.str().find("thresholds") != std::string::npos);
+    CHECK_FALSE(fs::exists(h.dir.path() / "out"));
+
+    fs::create_directories(h.dir.path() / "exists");
+    CHECK(h.run({"--mode", "evaluate", "--plumbing", "--config", h.config_path(), "--mixes",
+                 h.path("synthetic.json"), "--seeds", "100..101", "--out",
+                 h.path("exists")}) == 2);
+    CHECK(h.err.str().find("already exists") != std::string::npos);
+    CHECK(fs::is_empty(h.dir.path() / "exists"));
+    CHECK(calls == 0);
+}
+
+TEST_CASE("an accepted evaluate outside plumbing records the thresholds file",
+          "[modes][evaluate]") {
+    Harness h("evaluate_real");
+    spit(h.path("real.json"), mixesText(h, false));
+    REQUIRE(h.run({"--mode", "evaluate", "--config", h.config_path(), "--mixes",
+                   h.path("real.json"), "--seeds", "200..200", "--log", "summary",
+                   "--expect-learn-hash", learnHash(learnConfig()), "--expect-config-hash",
+                   er::configHash(h.config), "--out", h.path("out")}) == 0);
+    const Json meta = Json::parse(slurp(h.dir.path() / "out" / "run_meta.json"));
+    CHECK(meta.at("plumbing") == false);
+    CHECK(meta.at("thresholds_hash") == er::hex16(er::fnv1a64("thresholds\n")));
+}
+
+TEST_CASE("frozen deviations hold the others fixed and write every paired payoff",
+          "[modes][deviations]") {
+    Harness h("deviations_frozen");
+    spit(h.path("mixes.json"), mixesText(h, true));
+    std::vector<std::vector<Config>> batches;
+    h.run_batch = [&batches](std::span<const Config> configs, unsigned threads) {
+        batches.emplace_back(configs.begin(), configs.end());
+        return er::runAll(configs, threads);
+    };
+    REQUIRE(h.run({"--mode", "deviations", "--plumbing", "--source", "frozen", "--config",
+                   h.config_path(), "--mixes", h.path("mixes.json"), "--seeds", "100..102",
+                   "--out", h.path("out")}) == 0);
+    const auto files = snapshotDir(h.dir.path() / "out");
+    REQUIRE(files.size() == 2);
+    const auto lines = jsonLines(files.at("deviations.jsonl"));
+    REQUIRE(lines.size() == 3);
+    REQUIRE(batches.size() == 3);
+    er::MixesFile mixes;
+    REQUIRE(er::parseMixesFile(mixesText(h, true), mixes) == "");
+
+    for (std::size_t s = 0; s < 3; ++s) {
+        const std::uint64_t seed = 100 + s;
+        const auto profile = equilibrium::drawProfile(kSeats, mixes.mixes, seed);
+        const std::vector<Config>& configs = batches[s];
+        REQUIRE(configs.size() == 25);
+        for (std::size_t i = 0; i < 2; ++i) {
+            for (std::size_t k = 0; k < 12; ++k) {
+                // Only the deviating seat differs from the base profile.
+                Config expected = configs[0];
+                auto& dealer = std::get<equilibrium::CompetitiveDealerConfig>(
+                    expected.seats[kSeats[i]]);
+                dealer = equilibrium::withStrategy(dealer, equilibrium::strategyAt(k));
+                CHECK(configs[1 + 12 * i + k] == expected);
+            }
+        }
+
+        const Json& line = lines[s];
+        CHECK(keys(line) == std::vector<std::string>{"seed", "profile", "source_episode",
+                                                     "seats", "halted", "played_reproduced",
+                                                     "conserved", "integrity", "learners"});
+        CHECK(line.at("seed") == seed);
+        CHECK(line.at("profile") == Json(profile));
+        CHECK(line.at("source_episode") == nullptr);
+        CHECK(line.at("seats") == Json(kSeats));
+        CHECK(line.at("played_reproduced") == true);
+        REQUIRE(line.at("learners").size() == 2);
+        for (std::size_t i = 0; i < 2; ++i) {
+            const Json& learner = line.at("learners")[i];
+            CHECK(keys(learner) == std::vector<std::string>{"seat", "edge", "pnl_fund",
+                                                            "edge_eta_b", "pnl_fund_eta_b"});
+            for (const std::size_t k : {std::size_t{0}, profile[i], std::size_t{11}}) {
+                const RunOutcome run = equilibrium::runSummaries(configs[1 + 12 * i + k]);
+                const auto& seat = run.summaries[kSeats[i] + 1];
+                CHECK(learner.at("edge")[k] ==
+                      equilibrium::payoff(seat, PayoffEstimator::Edge, 0.0));
+                CHECK(learner.at("pnl_fund")[k] ==
+                      equilibrium::payoff(seat, PayoffEstimator::PnlFund, 0.0));
+                CHECK(learner.at("edge_eta_b")[k] ==
+                      equilibrium::payoff(seat, PayoffEstimator::Edge, er::kEtaB));
+                CHECK(learner.at("pnl_fund_eta_b")[k] ==
+                      equilibrium::payoff(seat, PayoffEstimator::PnlFund, er::kEtaB));
+            }
+        }
+    }
+    h.run_batch = {};
+    REQUIRE(h.run({"--mode", "deviations", "--plumbing", "--source", "frozen", "--config",
+                   h.config_path(), "--mixes", h.path("mixes.json"), "--seeds", "100..102",
+                   "--threads", "4", "--out", h.path("four")}) == 0);
+    CHECK(snapshotDir(h.dir.path() / "four") == files);
+
+    const Json meta = Json::parse(files.at("run_meta.json"));
+    CHECK(meta.at("mode") == "deviations");
+    CHECK(meta.at("source") == "frozen");
+    CHECK(meta.at("eta") == 0.0);
+    CHECK(meta.at("eta_b") == 63.4);
+    CHECK(meta.at("input_hash") == er::hex16(er::fnv1a64(mixesText(h, true))));
+    CHECK(meta.at("counts").at("reproduce_failures") == 0);
+    CHECK(meta.at("counts").at("halted") == 0);
+}
+
+TEST_CASE("joint deviations sample whole played profiles of non-voided episodes",
+          "[modes][deviations]") {
+    Harness h("deviations_joint");
+    spit(h.path("episodes.jsonl"), episodesText(h, true));
+    // Two steps per run are enough here: the subject is the sampling.
+    h.run_batch = [](std::span<const Config> configs, unsigned threads) {
+        std::vector<Config> shortened(configs.begin(), configs.end());
+        for (Config& config : shortened) {
+            config.run.steps = 2;
+        }
+        return er::runAll(shortened, threads);
+    };
+    REQUIRE(h.run({"--mode", "deviations", "--plumbing", "--source", "joint", "--config",
+                   h.config_path(), "--episodes-file", h.path("episodes.jsonl"), "--seeds",
+                   "1950..1999", "--out", h.path("out")}) == 0);
+    const auto lines = jsonLines(slurp(h.dir.path() / "out" / "deviations.jsonl"));
+    REQUIRE(lines.size() == 50);
+    int zeros = 0;
+    int ones = 0;
+    for (const Json& line : lines) {
+        const auto seed = line.at("seed").get<std::uint64_t>();
+        const std::size_t drawn =
+            equilibrium::Rng::forStream(seed, equilibrium::Stream::JointSample, 0).uniformInt(2);
+        CHECK(line.at("source_episode") == (drawn == 0 ? 0 : 2));
+        const Json expected = drawn == 0 ? Json{0, 0} : Json{1, 1};
+        CHECK(line.at("profile") == expected);
+        zeros += drawn == 0 ? 1 : 0;
+        ones += drawn == 1 ? 1 : 0;
+    }
+    CHECK(zeros > 0);
+    CHECK(ones > 0);
+    const Json meta = Json::parse(slurp(h.dir.path() / "out" / "run_meta.json"));
+    CHECK(meta.at("source") == "joint");
+}
+
+TEST_CASE("deviations counts reproduce failures and halted seeds", "[modes][deviations]") {
+    Harness h("deviations_counts");
+    spit(h.path("mixes.json"), mixesText(h, true));
+    const auto deviations = [&h](const std::string& out) {
+        return h.run({"--mode", "deviations", "--plumbing", "--source", "frozen", "--config",
+                      h.config_path(), "--mixes", h.path("mixes.json"), "--seeds", "100..101",
+                      "--out", h.path(out)});
+    };
+    h.run_batch = [](std::span<const Config> configs, unsigned threads) {
+        auto runs = er::runAll(configs, threads);
+        ++runs.front().stats.orders_submitted;
+        return runs;
+    };
+    CHECK(deviations("reproduce") == 2);
+    CHECK(Json::parse(slurp(h.dir.path() / "reproduce" / "run_meta.json"))
+              .at("counts")
+              .at("reproduce_failures") == 4);  // learners x seeds
+
+    h.run_batch = [](std::span<const Config> configs, unsigned threads) {
+        auto runs = er::runAll(configs, threads);
+        for (RunOutcome& run : runs) {
+            run.status = EngineStatus::LedgerOverflow;
+        }
+        return runs;
+    };
+    CHECK(deviations("halted") == 3);
+    const auto lines = jsonLines(slurp(h.dir.path() / "halted" / "deviations.jsonl"));
+    REQUIRE(lines.size() == 2);
+    CHECK(lines[0].at("halted") == true);
+    CHECK(lines[0].at("learners") == nullptr);  // no payoff of a halted seed
+}

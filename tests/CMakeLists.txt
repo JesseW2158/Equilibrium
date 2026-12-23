@@ -40,6 +40,11 @@ add_executable(equilibrium_tests
     apps/test_dealer_tools.cpp
     apps/test_dealer_shadow.cpp
     apps/test_seed_manifest.cpp
+    apps/test_parallel.cpp
+    apps/test_quote_log.cpp
+    apps/test_mode_files.cpp
+    apps/test_modes.cpp
+    apps/test_plumbing_inputs.cpp
 )
 # The core's private headers (core/src/*_detail.hpp), for tests of internal arithmetic.
 target_include_directories(equilibrium_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/src")
@@ -49,6 +54,7 @@ target_link_libraries(equilibrium_tests PRIVATE
     equilibrium_io
     runner_cli
     runner_output
+    runner_modes
     dealer_tools_lib
     nlohmann_json::nlohmann_json
     equilibrium_warnings
@@ -72,8 +78,8 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # own --list-tests, not of CTest's registrations; both come from the same list
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
-# 497 listed test cases (one more, hidden, in the sources).
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 497)
+# 529 listed test cases (two more, hidden, in the sources).
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 529)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
@@ -294,6 +300,40 @@ add_test(NAME runner_summary_csv_same_in_both_log_modes
 set_tests_properties(runner_summary_csv_same_in_both_log_modes PROPERTIES
     DEPENDS "runner_run_traders;runner_run_traders_summary"
     FIXTURES_REQUIRED runner_out)
+
+# The 4c modes (ADR-011 s8), at process level: the wiring, the exit codes and one plumbing
+# learn run on seeds 1950-1951. evaluate and deviations run end to end in
+# tests/apps/test_modes.cpp, on small seeds through an injected manifest.
+equilibrium_add_runner_test(NAME runner_mode_pilot_refuses_plumbing EXIT 2
+    ARGS --mode pilot --config "${EQUILIBRIUM_CONFIG_FIXTURES}/dealer.json" --learning-seats 0
+         --eta 0 --seeds 1..2 --plumbing --out "${EQUILIBRIUM_RUNNER_OUT}/never"
+    STDERR [=[--plumbing]=])
+
+equilibrium_add_runner_test(NAME runner_mode_learn_refuses_first_seed EXIT 2
+    ARGS --mode learn --config "${EQUILIBRIUM_CONFIG_FIXTURES}/dealer.json"
+         --learn "${EQUILIBRIUM_CONFIG_FIXTURES}/learn_plumbing.json" --episodes 2
+         --out "${EQUILIBRIUM_RUNNER_OUT}/never"
+    STDERR [=[first_episode_seed = 60000]=])
+
+equilibrium_add_runner_test(NAME runner_mode_evaluate_refuses_seeds EXIT 2
+    ARGS --mode evaluate --plumbing --config "${PROJECT_SOURCE_DIR}/configs/phase4c/FF.json"
+         --mixes "${PROJECT_SOURCE_DIR}/configs/phase4c/plumbing/FF_mixes_uniform.json"
+         --seeds 1..2 --out "${EQUILIBRIUM_RUNNER_OUT}/never"
+    STDERR [=[not inside one plumbing interval]=])
+
+equilibrium_add_runner_test(NAME runner_mode_learn_plumbing EXIT 0
+    ARGS --mode learn --plumbing --config "${EQUILIBRIUM_CONFIG_FIXTURES}/dealer.json"
+         --learn "${EQUILIBRIUM_CONFIG_FIXTURES}/learn_plumbing.json" --episodes 2 --threads 2
+         --out "${EQUILIBRIUM_RUNNER_OUT}/learn_plumbing"
+    STDOUT [=[learn: 2 of 2 episodes]=])
+set_tests_properties(runner_mode_learn_plumbing PROPERTIES FIXTURES_REQUIRED runner_out)
+
+add_test(NAME runner_mode_learn_plumbing_file
+    COMMAND ${CMAKE_COMMAND} -E cat "${EQUILIBRIUM_RUNNER_OUT}/learn_plumbing/plumbing.json")
+set_tests_properties(runner_mode_learn_plumbing_file PROPERTIES
+    DEPENDS runner_mode_learn_plumbing
+    FIXTURES_REQUIRED runner_out
+    PASS_REGULAR_EXPRESSION "\"profiles\"")
 
 # Core dependency guard: the core must stay buildable for WebAssembly.
 set(EQUILIBRIUM_GUARD_SCRIPT "${PROJECT_SOURCE_DIR}/cmake/check_core_deps.cmake")
