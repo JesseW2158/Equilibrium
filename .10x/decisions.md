@@ -912,3 +912,12 @@ Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measure
 - **Distinctness** (rule of 2026-12-17; B10, focal seat 4, seeds 1,400-1,499, 10,000 steps, floors 0,1): the dealer file is the first run's with `sigma_half_life_steps` = 1e6 and nothing else changed. 1,000,000 acts, no failing pair, no behavioural duplicate, estimators consistent. The closest pairs differ on 12.5% of acts at their best q, against the 10% rule: behind, f = 0 against f = 1, at s = 1 and at s = 4.
 - The q = 0 rows match the first run exactly on all 100 seeds, as they must: the skew is zero there, so sigma does not enter. The rows at q = -5 and +5 differ from the first run.
 - The 4c grid stands. Output: `data/sim_results/phase4c_distinct_hl1e6/` (gitignored); the first run's directory is kept.
+
+### 2026-12-23 — Stability test: PASS on every limit
+- Limits: `.10x/sanity/phase-4c-stability-thresholds.md`, committed (8a488fc) before the run. Build and analysis d0446a0, gcc-release, clean. All 3,840 runs of part 1 (seeds 1,620-1,699) were read, and the four 50-episode plumbing learning runs (seeds 1,950-1,999) finished. Zero failures on ST-VIOL, ST-EST, ST-GAP, ST-KAPPA, ST-LEARN and ST-RUN.
+- Largest abs(reference - fundamental), limit 1,000 ticks: fixed field 157, N = 4 176, N = 2 189, N = 1 269. Runs above 250: 2 of 3,840, both at N = 1 (one at s = 1, one at s = 4).
+- Largest kappa_q95 / s: 1.020 (limit 1.10).
+- Raw markout after burn-in at f = 1: at most 4.9 ticks, so nothing goes to the advisor (flag at 20).
+- It covers 80 seeds shared by all cells. It bounds a cell's divergence rate at about 3.7% (95%), so the check in every mode stays on.
+- No payoff was read. Output: `data/sim_results/phase4c_stability/` (gitignored).
+- **Next:** the four pilots on seeds 1,500-1,599 at d0446a0, with the hashes recorded above and eta = 0, then `pilot_select` once.
