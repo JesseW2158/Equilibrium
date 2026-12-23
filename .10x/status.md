@@ -1,9 +1,9 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 4c (the regret learner), branch `phase-4c`: ADR-011 accepted; learner core, seed manifest and runner modes merged; distinctness done; evaluation analysis in progress. Phase 4b is merged to master (6fd9e51; gate FAIL on A-NULL reported as found).
+**Current Phase:** Phase 4c (the regret learner), branches `phase-4c` and `phase-4c-analysis`: ADR-011 accepted; learner core, runner modes and divergence detection merged; REPRO, distinctness, the stability test and the pilots done (2026-12-23). Phase 4b is merged to master (6fd9e51; gate FAIL on A-NULL reported as found).
 **Last Updated:** 2026-12-23 by orchestrator (Opus)
-**Health:** On Track. The dealer's sigma feedback defect is being fixed with a half-life of 1e6 (user, 2026-12-23, decisions.md). The Codex codebase review is done and its fixes merged (`.10x/reviews/phase-4c-codex-codebase-review.md`). Next: the evaluation analysis, then the pilots once the user has decided delta.
+**Health:** On Track. The dealer's sigma feedback defect is fixed with a half-life of 1e6 (user, 2026-12-23), and the stability test passed. The pilots selected pnl_fund. Next: plumbing timing, the user's wall-clock budget (fixes E), advisor review 7 fixes, the thresholds file, the learning runs.
 
 ## Progress
 

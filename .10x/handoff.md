@@ -12,9 +12,10 @@
 - Steps 1-3 of "Next steps" are done by the commit that contains this block.
 - **Spec 4.11** now lists the modes pilot, evaluate and deviations (user approval, 2026-12-22).
 - **Codebase review (step 4):** done 2026-12-23; triage in `.10x/reviews/phase-4c-codex-codebase-review.md`. C++ and Python fixes merged; no recorded result changed.
-- **Implementation (step 5):** merged on `phase-4c`: learner core, seed manifest, 4c configs, `pilot_select`, runner modes learn, pilot, evaluate and deviations. The evaluation analysis (checks 1-6 and the rehearsal) is committed on branch `phase-4c-analysis` (689fc9c), not merged; it needs an advisor review.
-- **Run order (step 6):** lambda and L are recorded. The first distinctness run (1,400-1,499) passed, but on the old dealer. **The 4c dealer changed on 2026-12-23** (sigma half-life 1e6, user; decisions.md, advisor review 6), so the config hashes and distinctness are redone. Order now: divergence visible in every mode (ADR-011 s8), new configs and plumbing inputs, REPRO, distinctness, the stability test (`.10x/sanity/phase-4c-stability-thresholds.md`), the pilot. delta = 5,000 is confirmed by the user.
-- **Timing:** measure learning throughput on a quiet machine before E is fixed; the figures so far were taken with other builds running.
+- **Implementation (step 5):** learner core, seed manifest, 4c configs, `pilot_select`, runner modes and divergence detection are merged on `phase-4c`. The evaluation analysis and the stability module are on `phase-4c-analysis`, which contains `phase-4c` and the newest docs. Advisor review 7 of the analysis: 7 blocking items; B6 applied, the rest in progress (tests first).
+- **Run order (step 6), done on 2026-12-23 at build d0446a0** (decisions.md has each entry): dealer half-life 1e6 (user) and new config hashes; REPRO against 6fd9e51 passed; distinctness repeated, all required pairs distinct; the stability test passed every limit; four pilots clean; `pilot_select` chose **pnl_fund** and fixed S per run.
+- **Left, in order:** plumbing timing on a quiet machine (learning 1,950-1,999, evaluation 1,600-1,699); the user's wall-clock budget, which fixes E (a multiple of 500, at most 40,000); review 7 fixes merged and the rehearsal repeated; the final thresholds file committed alone; predictions; REPRO again if core, io or apps changed; learning runs FF, N4, N2, N1; the `learning` analysis on all four; the attempt on 51,200-51,399.
+- **Worktrees:** `.claude/worktrees/4c-analysis` (branch `phase-4c-analysis`), `4c-diverge` (the clean build used for runs) and `repro-6fd9e51` (REPRO reference). REPRO outputs are in `C:\eqb\repro4c`.
 - Do not create `.10x/sanity/phase-4c-thresholds.md` early: it unlocks evaluate and deviations.
 
 ### Where things stand
