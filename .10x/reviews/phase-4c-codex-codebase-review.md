@@ -65,6 +65,8 @@ int64 limit), 23 (parent_qty 0, refused by validate()).
 
 ## Status
 
-Core, io and apps fixes, and LIB 6 and 12: merged 2026-12-23 (84b4bbd). Python fixes: branch
-phase-4c-review-py, in progress. No threshold, statistic or
+Core, io and apps fixes, and LIB 6 and 12: merged 2026-12-23 (84b4bbd). Python fixes:
+merged 2026-12-23 (fc8d15f); the four gate reports on the recorded data are byte-identical before
+and after. Known limits: load_cell cannot see a seed that every cell lacks (LIB 7), and the new
+tuning checks have not run on recorded 4a tuning data. No threshold, statistic or
 verdict rule changes; the four gates are re-read on their recorded data before and after.

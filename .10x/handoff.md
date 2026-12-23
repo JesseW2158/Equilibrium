@@ -11,9 +11,9 @@
 - **ADR-011 is Accepted (draft 9)**: the plumbing-pilot rule plus advisor review 4 (5 blocking items, all applied). See the review record. It also served as the 4c header review.
 - Steps 1-3 of "Next steps" are done by the commit that contains this block.
 - **Spec 4.11** now lists the modes pilot, evaluate and deviations (user approval, 2026-12-22).
-- **Codebase review (step 4):** done 2026-12-23; triage in `.10x/reviews/phase-4c-codex-codebase-review.md`. C++ fixes merged. Python fixes: branch `phase-4c-review-py`, in progress.
-- **Implementation (step 5):** merged on `phase-4c`: learner core, seed manifest, 4c configs, `pilot_select`, runner modes learn, pilot, evaluate and deviations. In progress: the evaluation analysis (checks 1-6 and the rehearsal), branch `phase-4c-analysis`; it needs an advisor review.
-- **Run order (step 6):** lambda, L and the expected config hashes are recorded; distinctness (1,400-1,499) is done and every required pair is distinct (decisions.md, 2026-12-23). Next is the pilot, which waits for the user's decision on delta (5,000 proposed, `.10x/sanity/phase-4c-thresholds-DRAFT.md`).
+- **Codebase review (step 4):** done 2026-12-23; triage in `.10x/reviews/phase-4c-codex-codebase-review.md`. C++ and Python fixes merged; no recorded result changed.
+- **Implementation (step 5):** merged on `phase-4c`: learner core, seed manifest, 4c configs, `pilot_select`, runner modes learn, pilot, evaluate and deviations. The evaluation analysis (checks 1-6 and the rehearsal) is committed on branch `phase-4c-analysis` (689fc9c), not merged; it needs an advisor review.
+- **Run order (step 6):** lambda and L are recorded. The first distinctness run (1,400-1,499) passed, but on the old dealer. **The 4c dealer changed on 2026-12-23** (sigma half-life 1e6, user; decisions.md, advisor review 6), so the config hashes and distinctness are redone. Order now: divergence visible in every mode (ADR-011 s8), new configs and plumbing inputs, REPRO, distinctness, the stability test (`.10x/sanity/phase-4c-stability-thresholds.md`), the pilot. delta = 5,000 is confirmed by the user.
 - **Timing:** measure learning throughput on a quiet machine before E is fixed; the figures so far were taken with other builds running.
 - Do not create `.10x/sanity/phase-4c-thresholds.md` early: it unlocks evaluate and deviations.
 

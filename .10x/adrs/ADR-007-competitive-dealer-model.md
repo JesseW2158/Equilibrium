@@ -67,4 +67,4 @@ The adaptive maker's quote is assembled from four pieces, each with a source in 
 - **Grouping:** the adverse-selection estimator takes one observation per (step, side) at total aggressor volume, which equals one observation per aggressor order under the volume weighting (ADR-010 section 4).
 - **The `2a` benchmark** of 4c checks 5 and 6 is the adverse component of ADR-009 section 6, against V.
 
-*Amended by ADR-011 (Phase 4c): the strategy grid's floor axis is f in {0, 1} (option E, decisions.md 2026-12-17).*
+*Amended by ADR-011 (Phase 4c): the strategy grid's floor axis is f in {0, 1} (option E, decisions.md 2026-12-17). The sigma half-life of 4c's dealers is 1e6 steps, so their skew does not respond to volatility (user, 2026-12-23).*

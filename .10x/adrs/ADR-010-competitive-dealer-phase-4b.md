@@ -367,3 +367,5 @@ All arms use population F at 10,000 steps, traders first, then makers. Each arm 
 - **A V-corrected floor in 4b:** it would need V, which only the informed trader may see (ADR-003).
 
 *Amended by ADR-011 (Phase 4c): the grid of s4 is f in {0, 1}, and its distinctness is re-checked on seeds 1,400-1,499.*
+
+*Note, 2026-12-23 (ADR-011 s1, s3): the known feedback of section 1 has no bound in a market without fixed-spread makers, where the price can run away. Phase 4c's dealers use a sigma half-life of 1e6 steps instead of the 100 of section 4. Phase 4b's configs and results do not change: none of its recorded D or D0 runs left 181 ticks of V.*
