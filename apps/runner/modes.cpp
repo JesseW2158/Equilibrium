@@ -130,17 +130,42 @@ std::int64_t countReproduceFailures(std::span<const RunOutcome> runs,
     return failures;
 }
 
+// The one precedence of the exit codes of a mode that ran: a reproduce failure, then a
+// diverged run, then a halt. (Refusals and write errors leave through fail(), with 2.)
+int modeExit(bool reproduce_failed, bool any_diverged, bool any_halted) {
+    if (reproduce_failed) {
+        return kExitUsage;
+    }
+    if (any_diverged) {
+        return kExitDiverged;
+    }
+    return any_halted ? kExitOverflow : 0;
+}
+
+// Why a learn or pilot run stops: the first diverged run of the batch. Never a payoff.
+std::string divergedMessage(std::span<const RunOutcome> runs) {
+    const auto run = std::find_if(runs.begin(), runs.end(),
+                                  [](const RunOutcome& r) { return diverged(r); });
+    std::ostringstream text;
+    text << "run " << run - runs.begin() << " of the batch diverged: gap "
+         << run->max_reference_gap << " ticks, builder violations " << run->builder_violations
+         << (run->consistent ? "" : ", inconsistent estimator or accumulator");
+    return text.str();
+}
+
 // Integrity counts over every run of a mode.
 struct Counts {
     std::int64_t halted = 0;  // episodes or seeds with a halted run
     std::int64_t reproduce_failures = 0;
     std::int64_t conservation_failures = 0;  // episodes or seeds where CONS-T failed
+    std::int64_t diverged_runs = 0;
     EngineStats integrity;
 
     void add(const EpisodeResult& result, std::int64_t failures) {
         halted += result.halted ? 1 : 0;
         reproduce_failures += failures;
         conservation_failures += result.conserved ? 0 : 1;
+        diverged_runs += result.diverged_runs;
         integrity.maker_marketable += result.integrity.maker_marketable;
         integrity.rejected_orders += result.integrity.rejected_orders;
         integrity.rejected_cancels += result.integrity.rejected_cancels;
@@ -150,6 +175,7 @@ struct Counts {
         Json j = Json::object();
         j["halted"] = halted;
         j["reproduce_failures"] = reproduce_failures;
+        j["diverged_runs"] = diverged_runs;
         const Json failures = integrityJson(integrity);
         for (const auto& item : failures.items()) {
             j[item.key()] = item.value();
@@ -159,10 +185,7 @@ struct Counts {
     }
 
     [[nodiscard]] int exitCode() const {
-        if (reproduce_failures > 0) {
-            return kExitUsage;
-        }
-        return halted > 0 ? kExitOverflow : 0;
+        return modeExit(reproduce_failures > 0, diverged_runs > 0, halted > 0);
     }
 };
 
@@ -294,6 +317,11 @@ int pilotMode(const CliOptions& options, const ModeContext& context) {
             context, session.episodeConfigs(profile, seed), options.threads.value_or(1));
         const EpisodeResult result = session.assemble(seed, profile, runs);
         counts.add(result, countReproduceFailures(runs, profile));
+        if (result.diverged_runs != 0) {
+            // The pilot stops here and writes no pilot.json (ADR-011 s3).
+            context.err << "runner: seed " << seed << ": " << divergedMessage(runs) << '\n';
+            break;
+        }
         if (result.halted) {
             continue;
         }
@@ -305,48 +333,56 @@ int pilotMode(const CliOptions& options, const ModeContext& context) {
         }
     }
 
-    Json learners = Json::array();
-    for (std::size_t i = 0; i < seats.size(); ++i) {
-        Json pairs = Json::array();
-        for (std::size_t k = 0; k < kNumStrategies; ++k) {
-            for (std::size_t kp = k + 1; kp < kNumStrategies; ++kp) {
-                Json pair = Json::object();
-                pair["k"] = k;
-                pair["kp"] = kp;
-                pair["sd_edge"] = sdOfDifference(edge[i][k], edge[i][kp]);
-                pair["sd_pnl_fund"] = sdOfDifference(pnl_fund[i][k], pnl_fund[i][kp]);
-                pairs.push_back(std::move(pair));
+    const bool complete = counts.diverged_runs == 0;
+    if (complete) {
+        Json learners = Json::array();
+        for (std::size_t i = 0; i < seats.size(); ++i) {
+            Json pairs = Json::array();
+            for (std::size_t k = 0; k < kNumStrategies; ++k) {
+                for (std::size_t kp = k + 1; kp < kNumStrategies; ++kp) {
+                    Json pair = Json::object();
+                    pair["k"] = k;
+                    pair["kp"] = kp;
+                    pair["sd_edge"] = sdOfDifference(edge[i][k], edge[i][kp]);
+                    pair["sd_pnl_fund"] = sdOfDifference(pnl_fund[i][k], pnl_fund[i][kp]);
+                    pairs.push_back(std::move(pair));
+                }
             }
+            Json learner = Json::object();
+            learner["seat"] = seats[i];
+            learner["pairs"] = std::move(pairs);
+            learner["edge"] = extremaJson(edge[i]);
+            learner["pnl_fund"] = extremaJson(pnl_fund[i]);
+            learners.push_back(std::move(learner));
         }
-        Json learner = Json::object();
-        learner["seat"] = seats[i];
-        learner["pairs"] = std::move(pairs);
-        learner["edge"] = extremaJson(edge[i]);
-        learner["pnl_fund"] = extremaJson(pnl_fund[i]);
-        learners.push_back(std::move(learner));
+        // The format of python/src/equilibrium_analysis/pilot_select.py, exactly.
+        Json provenance = Json::object();
+        provenance["git_commit"] = context.git_commit;
+        provenance["config_hash"] = configHash(base);
+        provenance["learning_seats"] = seats;
+        provenance["eta"] = *options.eta;
+        provenance["steps"] = base.run.steps;
+        provenance["seeds"] = seeds;
+        Json pilot = Json::object();
+        pilot["format"] = "equilibrium-pilot-1";
+        pilot["provenance"] = std::move(provenance);
+        pilot["counts"] = counts.json();
+        pilot["learners"] = std::move(learners);
+        writeOut(out / "pilot.json", pilot.dump(2) + "\n", context);
     }
-    // The format of python/src/equilibrium_analysis/pilot_select.py, exactly.
-    Json provenance = Json::object();
-    provenance["git_commit"] = context.git_commit;
-    provenance["config_hash"] = configHash(base);
-    provenance["learning_seats"] = seats;
-    provenance["eta"] = *options.eta;
-    provenance["steps"] = base.run.steps;
-    provenance["seeds"] = seeds;
-    Json pilot = Json::object();
-    pilot["format"] = "equilibrium-pilot-1";
-    pilot["provenance"] = std::move(provenance);
-    pilot["counts"] = counts.json();
-    pilot["learners"] = std::move(learners);
-    writeOut(out / "pilot.json", pilot.dump(2) + "\n", context);
 
     Json meta = baseMeta(context, "pilot", base);
     meta["seeds"] = seedsJson(options.seeds->first, options.seeds->last);
+    if (!complete) {
+        meta["counts"] = counts.json();  // there is no pilot.json to hold them
+    }
+    meta["complete"] = complete;
     writeOut(out / "run_meta.json", meta.dump(2) + "\n", context);
 
     warnIntegrity(counts, context);
-    context.out << "pilot: " << count << " seeds, " << counts.halted << " halted, "
-                << counts.reproduce_failures << " reproduce failures\n";
+    context.out << "pilot: " << seeds.size() << " seeds, " << counts.halted << " halted, "
+                << counts.reproduce_failures << " reproduce failures, " << counts.diverged_runs
+                << " diverged runs\n";
     return counts.exitCode();
 }
 
@@ -459,6 +495,7 @@ int evaluateMode(const CliOptions& options, const ModeContext& context) {
     std::ostringstream summary;
     writeSummaryHeader(summary);
     bool overflow = false;
+    std::int64_t diverged_seeds = 0;
     for (std::size_t s = 0; s < per_seed.size(); ++s) {
         const PerSeed& slot = per_seed[s];
         context.err << slot.err.str();
@@ -467,6 +504,7 @@ int evaluateMode(const CliOptions& options, const ModeContext& context) {
         }
         summary << slot.summary.str();
         overflow = overflow || slot.result.status == EngineStatus::LedgerOverflow;
+        diverged_seeds += slot.result.diverged ? 1 : 0;
         context.out << "seed " << options.seeds->first + s << ": "
                     << (slot.result.status == EngineStatus::Running ? "Running"
                                                                     : "LedgerOverflow")
@@ -477,8 +515,9 @@ int evaluateMode(const CliOptions& options, const ModeContext& context) {
 
     Json meta = frozenMeta(context, "evaluate", options, frozen);
     meta["log"] = log == LogMode::Full ? "full" : "summary";
+    meta["diverged_runs"] = diverged_seeds;  // one run per seed
     writeOut(out / "run_meta.json", meta.dump(2) + "\n", context);
-    return overflow ? kExitOverflow : 0;
+    return modeExit(false, diverged_seeds > 0, overflow);
 }
 
 int deviationsMode(const CliOptions& options, const ModeContext& context) {
@@ -532,6 +571,7 @@ int deviationsMode(const CliOptions& options, const ModeContext& context) {
         line["halted"] = result.halted;
         line["played_reproduced"] = failures == 0;
         line["conserved"] = result.conserved;
+        line["diverged_runs"] = result.diverged_runs;
         line["integrity"] = integrityJson(result.integrity);
         Json learners = nullptr;  // a halted seed has no payoff
         if (!result.halted) {
@@ -562,7 +602,8 @@ int deviationsMode(const CliOptions& options, const ModeContext& context) {
 
     warnIntegrity(counts, context);
     context.out << "deviations: " << frozen.seeds << " seeds, " << counts.halted << " halted, "
-                << counts.reproduce_failures << " reproduce failures\n";
+                << counts.reproduce_failures << " reproduce failures, " << counts.diverged_runs
+                << " diverged runs\n";
     return counts.exitCode();
 }
 
@@ -634,12 +675,18 @@ int learnRun(const LearnRun& run, const ModeContext& context) {
         const std::int64_t failures = countReproduceFailures(runs, profile);
         counts.add(result, failures);
         const ClipCounts before = session.clips();
-        session.apply(result);  // updates nothing if halted or not reproduced
+        session.apply(result);  // updates nothing if diverged, halted or not reproduced
         if (failures != 0) {
             // A determinism defect: stop here, and leave the episode out so that neither
             // file reads as complete (ADR-011 s3).
             context.err << "runner: episode " << e << " (seed " << seed
                         << "): the played profile did not reproduce\n";
+            break;
+        }
+        if (result.diverged_runs != 0) {
+            // The same stop: the episode is left out (ADR-011 s3).
+            context.err << "runner: episode " << e << " (seed " << seed
+                        << "): " << divergedMessage(runs) << '\n';
             break;
         }
         ++episodes_run;
@@ -672,7 +719,8 @@ int learnRun(const LearnRun& run, const ModeContext& context) {
         }
     }
     const std::chrono::duration<double> wall = std::chrono::steady_clock::now() - start;
-    const bool complete = counts.reproduce_failures == 0 && episodes_run == run.episodes;
+    const bool complete = counts.reproduce_failures == 0 && counts.diverged_runs == 0 &&
+                          episodes_run == run.episodes;
 
     if (run.plumbing) {
         Json plumbing = Json::object();
@@ -687,6 +735,7 @@ int learnRun(const LearnRun& run, const ModeContext& context) {
         plumbing["episodes_run"] = episodes_run;
         plumbing["voided_episodes"] = session.voidedEpisodes();
         plumbing["reproduce_failures"] = counts.reproduce_failures;
+        plumbing["diverged_runs"] = counts.diverged_runs;
         plumbing["integrity"] = integrityJson(counts.integrity);
         plumbing["conserved"] = counts.conservation_failures == 0;
         plumbing["seeds"] = seeds;
@@ -714,6 +763,7 @@ int learnRun(const LearnRun& run, const ModeContext& context) {
         clip["episodes_run"] = episodes_run;
         clip["voided_episodes"] = session.voidedEpisodes();
         clip["reproduce_failures"] = counts.reproduce_failures;
+        clip["diverged_runs"] = counts.diverged_runs;
         clip["integrity"] = integrityJson(counts.integrity);
         clip["conserved"] = counts.conservation_failures == 0;
         writeOut(out / "clip.json", clip.dump(2) + "\n", context);
@@ -745,11 +795,9 @@ int learnRun(const LearnRun& run, const ModeContext& context) {
     warnIntegrity(counts, context);
     context.out << "learn: " << episodes_run << " of " << run.episodes << " episodes, "
                 << session.voidedEpisodes() << " voided, " << counts.reproduce_failures
-                << " reproduce failures\n";
-    if (counts.reproduce_failures > 0) {
-        return kExitUsage;
-    }
-    return session.voidedEpisodes() > 0 ? kExitOverflow : 0;
+                << " reproduce failures, " << counts.diverged_runs << " diverged runs\n";
+    return modeExit(counts.reproduce_failures > 0, counts.diverged_runs > 0,
+                    session.voidedEpisodes() > 0);
 }
 
 int runMode(const CliOptions& options, const ModeContext& context) {

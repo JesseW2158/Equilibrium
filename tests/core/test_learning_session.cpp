@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "diverge_fixture.hpp"
 #include "equilibrium/learn/frozen.hpp"
 #include "equilibrium/rng.hpp"
 #include "learn_test_config.hpp"
@@ -335,4 +336,80 @@ TEST_CASE("LearningSession: real episodes reproduce, conserve and are determinis
         CHECK(r.integrity.rejected_cancels == 0);
         CHECK(r.integrity.trades > 0);
     }
+}
+
+TEST_CASE("LearningSession: diverged runs are counted over every run, also of a halted episode",
+          "[learn][divergence]") {
+    const std::vector<std::size_t> played{4, 7};
+    LearningSession session(lt::base(), learnConfig());
+    CHECK(session.assemble(60'000, played, fabricatedRuns(played)).diverged_runs == 0);
+
+    auto runs = fabricatedRuns(played);
+    runs[2].max_reference_gap = 1'000.5;
+    runs[9].builder_violations = 3;
+    runs[24].consistent = false;
+    EpisodeResult result = session.assemble(60'000, played, runs);
+    CHECK(result.diverged_runs == 3);
+    CHECK(result.played_reproduced);
+    session.apply(result);
+    checkUntouched(session);
+    CHECK(session.voidedEpisodes() == 0);
+
+    // A halted run that also diverged: nothing at all, not even the voided count.
+    runs[2].status = EngineStatus::LedgerOverflow;
+    result = session.assemble(60'000, played, runs);
+    CHECK(result.halted);
+    CHECK(result.diverged_runs == 3);
+    session.apply(result);
+    checkUntouched(session);
+    CHECK(session.voidedEpisodes() == 0);
+
+    for (RunOutcome& run : runs) run.max_reference_gap = 2'000.0;
+    CHECK(session.assemble(60'000, played, runs).diverged_runs == 25);
+}
+
+TEST_CASE("LearningSession: the reproduce check compares the divergence fields too",
+          "[learn][divergence]") {
+    const std::vector<std::size_t> played{4, 7};
+    const LearningSession session(lt::base(), learnConfig());
+    for (int variant = 0; variant < 3; ++variant) {
+        auto runs = fabricatedRuns(played);
+        RunOutcome& repeat = runs[1 + 12 + played[1]];
+        if (variant == 0) repeat.max_reference_gap = 1.0;
+        if (variant == 1) repeat.builder_violations = 1;
+        if (variant == 2) repeat.consistent = false;
+        CHECK_FALSE(session.assemble(60'000, played, runs).played_reproduced);
+    }
+}
+
+TEST_CASE("LearningSession: a real diverging episode is counted and updates nothing",
+          "[learn][divergence]") {
+    namespace dt = equilibrium::diverge_test;
+    LearnConfig config = learnConfig();
+    config.learning_seats = {dt::kDealerSeat};
+    config.scale = 500.0;
+    LearningSession session(dt::base(), config);
+    const auto play = [&session](std::uint64_t seed) {
+        const std::vector<std::size_t> profile = session.sampleProfile();
+        std::vector<RunOutcome> runs;
+        std::int64_t expected = 0;
+        for (const Config& c : session.episodeConfigs(profile, seed)) {
+            runs.push_back(equilibrium::runSummaries(c));
+            expected += equilibrium::diverged(runs.back()) ? 1 : 0;
+        }
+        const EpisodeResult result = session.assemble(seed, profile, runs);
+        CHECK(result.diverged_runs == expected);
+        CHECK(result.played_reproduced);
+        return result;
+    };
+
+    const EpisodeResult quiet = play(dt::kQuietSeed);
+    CHECK(quiet.diverged_runs == 0);
+
+    const EpisodeResult diverging = play(dt::kSeed);
+    CHECK(diverging.diverged_runs >= 2);  // strategies 7 and 10
+    session.apply(diverging);
+    CHECK(session.learner(0).updates() == 0);
+    CHECK(session.clips() == equilibrium::ClipCounts{});
+    CHECK(session.voidedEpisodes() == 0);
 }

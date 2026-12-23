@@ -23,6 +23,7 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 COUNTS = (
     "halted",
     "reproduce_failures",
+    "diverged_runs",
     "maker_marketable",
     "rejected_orders",
     "rejected_cancels",
@@ -88,6 +89,10 @@ def assert_refused(
     err = capsys.readouterr().err
     assert message in err, err
     assert not (tmp_path / "out").exists()
+
+
+def test_count_keys_are_in_the_order_the_runner_writes_them() -> None:
+    assert ps.COUNT_KEYS == COUNTS
 
 
 def test_output_keys_and_provenance(tmp_path: Path) -> None:
@@ -245,6 +250,7 @@ REFUSALS: dict[str, tuple[Callable[[dict[str, Doc]], None], str]] = {
     "missing key top": (_delete("ff", "counts"), "missing key"),
     "missing key provenance": (_delete("ff", "provenance", "eta"), "missing key"),
     "missing key counts": (_delete("ff", "counts", "halted"), "missing key"),
+    "a file without diverged_runs": (_delete("n4", "counts", "diverged_runs"), "diverged_runs"),
     "missing key learner": (_delete("ff", "learners", 0, "edge"), "missing key"),
     "missing key pair": (_delete("ff", *PAIR, "sd_edge"), "missing key"),
     "missing key extrema": (_delete("ff", "learners", 0, "pnl_fund", "min_u"), "missing key"),

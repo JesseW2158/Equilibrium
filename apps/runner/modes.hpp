@@ -2,7 +2,9 @@
 // --mode learn, pilot, evaluate and deviations (ADR-011 s8). Every refusal happens before any
 // engine run and before the output directory is created; an existing output path is never
 // touched. Exit codes: 0 done; 2 refusal, usage, file, write, reproduce or worker error;
-// 3 some run halted with a ledger overflow (all files are still written).
+// 4 some run diverged (ADR-011 s3; learn and pilot stop there, evaluate and deviations
+// finish); 3 some run halted with a ledger overflow (all files are still written). Where
+// several apply, 2 comes before 4 and 4 before 3.
 
 #include <cstdint>
 #include <filesystem>

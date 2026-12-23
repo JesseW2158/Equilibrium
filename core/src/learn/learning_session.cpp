@@ -106,6 +106,7 @@ EpisodeResult LearningSession::assemble(std::uint64_t seed, std::span<const std:
         // A halt before the first snapshot leaves no summaries.
         result.halted = result.halted || run.status != EngineStatus::Running ||
                         run.summaries.size() != base_.seats.size() + 1;
+        result.diverged_runs += diverged(run) ? 1 : 0;
         add(result.integrity, run.stats);
         result.conserved = result.conserved && conserves(run.summaries);
     }
@@ -132,6 +133,9 @@ EpisodeResult LearningSession::assemble(std::uint64_t seed, std::span<const std:
 }
 
 void LearningSession::apply(const EpisodeResult& result) {
+    if (result.diverged_runs != 0) {
+        return;
+    }
     if (result.halted) {
         ++voided_;
         return;

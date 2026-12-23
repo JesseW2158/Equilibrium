@@ -52,6 +52,11 @@ QuoteParams paramsOf(const CompetitiveDealerConfig& config) {
 
 }  // namespace
 
+bool DealerDiagnostics::estimatorsConsistent() const noexcept {
+    return ofi_consistent && volatility_consistent && adverse_selection_consistent &&
+           policy_consistent;
+}
+
 CompetitiveDealer::CompetitiveDealer(const CompetitiveDealerConfig& config, double opening_price)
     : config_(config),
       params_(paramsOf(config)),

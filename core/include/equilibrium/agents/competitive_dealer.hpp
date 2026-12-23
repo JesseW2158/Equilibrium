@@ -68,6 +68,9 @@ struct DealerDiagnostics {
     bool adverse_selection_consistent = true;
     bool policy_consistent = true;  // the policy's feeding was complete (all views had the series)
     std::int64_t builder_violations = 0;  // quotes in which QuoteBuilder set `violation`
+
+    // The four estimator flags together (OFI, volatility, adverse selection, the policy).
+    [[nodiscard]] bool estimatorsConsistent() const noexcept;
 };
 
 class CompetitiveDealer final : public Agent {

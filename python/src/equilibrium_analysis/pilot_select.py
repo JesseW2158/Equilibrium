@@ -28,6 +28,7 @@ ESTIMATORS = ("edge", "pnl_fund")
 COUNT_KEYS = (
     "halted",
     "reproduce_failures",
+    "diverged_runs",
     "maker_marketable",
     "rejected_orders",
     "rejected_cancels",

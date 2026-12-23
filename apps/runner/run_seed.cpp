@@ -6,6 +6,7 @@
 #include <system_error>
 #include <utility>
 
+#include "equilibrium/learn/run.hpp"
 #include "equilibrium/run_summary.hpp"
 #include "files.hpp"
 #include "output.hpp"
@@ -41,6 +42,19 @@ void runEngine(const Config& config, StepSink* sink, SeedResult& result, EngineS
         result.steps_completed = engine.stepsCompleted();
         stats = engine.stats();
     }
+}
+
+// The core's divergence rule on the parts of a RunOutcome that decide it.
+bool hasDiverged(const SummaryAccumulator& summary,
+                 const std::vector<DealerSeatReport>& dealers) {
+    RunOutcome outcome;
+    outcome.max_reference_gap = summary.maxReferenceGap();
+    outcome.consistent = summary.consistent();
+    for (const DealerSeatReport& report : dealers) {
+        outcome.builder_violations += report.diagnostics.builder_violations;
+        outcome.consistent = outcome.consistent && report.estimators_consistent;
+    }
+    return diverged(outcome);
 }
 
 }  // namespace
@@ -106,6 +120,7 @@ SeedResult runSeed(const Config& config, LogMode log, const fs::path& seed_dir,
         result.io_ok = false;
     }
     result.trades = stats.trades;
+    result.diverged = hasDiverged(summary, result.dealers);  // before they move to run_meta
     if (!result.io_ok) {
         return result;
     }

@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstddef>
+#include <limits>
 
 namespace equilibrium {
 
@@ -19,6 +21,10 @@ void SummaryAccumulator::onStep(const StepSnapshot& snapshot) {
         return;
     }
     ++steps_;
+    // A non-finite gap makes the maximum infinite, and no later gap can lower that.
+    const double gap = std::abs(snapshot.reference_price - snapshot.fundamental);
+    max_reference_gap_ = std::isfinite(gap) ? std::max(max_reference_gap_, gap)
+                                            : std::numeric_limits<double>::infinity();
 
     for (std::size_t i = 0; i < n; ++i) {
         const AgentState& a = snapshot.agents[i];
@@ -71,6 +77,8 @@ void SummaryAccumulator::onStep(const StepSnapshot& snapshot) {
 std::int64_t SummaryAccumulator::steps() const noexcept { return steps_; }
 
 bool SummaryAccumulator::consistent() const noexcept { return consistent_; }
+
+double SummaryAccumulator::maxReferenceGap() const noexcept { return max_reference_gap_; }
 
 const std::vector<AgentSummary>& SummaryAccumulator::summaries() const noexcept {
     return summaries_;

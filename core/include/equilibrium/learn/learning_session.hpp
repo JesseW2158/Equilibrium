@@ -43,6 +43,7 @@ struct EpisodeResult {
     bool played_reproduced = true;             // whole RunOutcome equal
     EngineStats integrity;                     // summed over the episode's runs
     bool conserved = true;                     // CONS-T on every run
+    std::int64_t diverged_runs = 0;            // runs for which diverged() is true
 
     bool operator==(const EpisodeResult&) const = default;
 };
@@ -67,8 +68,9 @@ public:
     // runs[j] is the outcome of episodeConfigs(...)[j].
     [[nodiscard]] EpisodeResult assemble(std::uint64_t seed, std::span<const std::size_t> profile,
                                          std::span<const RunOutcome> runs) const;
-    // Scaled regret update. Does nothing to the learners or clip counts if the episode is
-    // halted (it is counted as voided) or !played_reproduced, in every build.
+    // Scaled regret update. Does nothing at all if the episode has a diverged run (ADR-011
+    // s3: it is not voided, the caller stops). Does nothing to the learners or clip counts if
+    // it is halted (it is counted as voided) or !played_reproduced. All in every build.
     void apply(const EpisodeResult& result);
     [[nodiscard]] const RegretLearner& learner(std::size_t i) const;
     [[nodiscard]] const ClipCounts& clips() const noexcept;

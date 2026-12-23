@@ -5,6 +5,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <utility>
 #include <vector>
 
 #include "engine_test_agents.hpp"
@@ -42,6 +44,17 @@ void feed(SummaryAccumulator& acc, const std::vector<AgentState>& agents) {
     acc.onStep(snap);
 }
 
+// One step with these prices; returns the largest gap so far.
+double gapAfter(SummaryAccumulator& acc, double reference, double fundamental) {
+    const std::vector<AgentState> agents{state(0, 0, 0, 0.0, 0.0, 0, 0)};
+    StepSnapshot snap;
+    snap.agents = agents;
+    snap.reference_price = reference;
+    snap.fundamental = fundamental;
+    acc.onStep(snap);
+    return acc.maxReferenceGap();
+}
+
 // One account, pnl_fund sequence; returns the max drawdown.
 double drawdownOf(const std::vector<double>& pnl) {
     SummaryAccumulator acc;
@@ -52,6 +65,27 @@ double drawdownOf(const std::vector<double>& pnl) {
 }
 
 }  // namespace
+
+TEST_CASE("run summary: the largest reference gap over every step is kept", "[run_summary]") {
+    SummaryAccumulator acc;
+    CHECK(acc.maxReferenceGap() == 0.0);
+    CHECK(gapAfter(acc, 103.0, 100.0) == 3.0);
+    CHECK(gapAfter(acc, 95.0, 100.0) == 5.0);  // the absolute value
+    CHECK(gapAfter(acc, 101.0, 100.0) == 5.0);
+}
+
+TEST_CASE("run summary: a non-finite reference gap is infinity and stays", "[run_summary]") {
+    const double inf = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (const auto& [reference, fundamental] :
+         {std::pair{nan, 100.0}, std::pair{100.0, nan}, std::pair{inf, 100.0},
+          std::pair{100.0, -inf}, std::pair{inf, inf}}) {
+        SummaryAccumulator acc;
+        CHECK(gapAfter(acc, 102.0, 100.0) == 2.0);
+        CHECK(gapAfter(acc, reference, fundamental) == inf);
+        CHECK(gapAfter(acc, 100.0, 100.0) == inf);
+    }
+}
 
 TEST_CASE("run summary: empty before the first step", "[run_summary]") {
     SummaryAccumulator acc;
