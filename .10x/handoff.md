@@ -10,7 +10,7 @@
 - **U3 approved** by the user in the ADR-011 s2 wording (decisions.md, 2026-12-22). Open item B3 is closed.
 - **ADR-011 is Accepted (draft 9)**: the plumbing-pilot rule plus advisor review 4 (5 blocking items, all applied). See the review record. It also served as the 4c header review.
 - Steps 1-3 of "Next steps" are done by the commit that contains this block.
-- **Pending for the user:** spec 4.11 names only `--mode run|learn`; ADR-011 adds pilot, evaluate and deviations. The spec was not edited.
+- **Spec 4.11** now lists the modes pilot, evaluate and deviations (user approval, 2026-12-22).
 - **Codebase review (step 4):** the user chose the 4-part Codex review, after midnight (2026-12-23). Step 5 (implementation) starts after its findings are fixed.
 
 ### Where things stand
