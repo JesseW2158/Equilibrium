@@ -1,0 +1,95 @@
+# Phase 4c checks: definitions and thresholds (DRAFT, not in force)
+
+**Status:** draft 2, 2026-12-22 (advisor review 5 applied; delta awaits the user), written before any 4c distinctness, pilot, timing or learning run. The final file is `.10x/sanity/phase-4c-thresholds.md`, committed alone before the first learning run (ADR-011 s7). This draft has a different name on purpose: the runner's evaluate and deviations modes unlock when the final file exists. Items marked **[fill]** are measured quantities and are entered by the stated rule. Everything else is fixed by judgement now, before any 4c number exists.
+**Definitions:** ADR-011 s5, s7. This file fixes the numbers.
+
+## Fixed inputs
+
+- delta, the gated family, the reading rules and the void rules: this file, set now.
+- [fill] E, the estimator and S per run, L per run, the four config hashes, the learn hashes, the evaluation-analysis commit.
+- n = 200: seeds 51,200-51,399, 10,000 steps, for every population and mode.
+
+## Intervals
+
+- The unit is the seed. Paired differences are per seed.
+- **Checks 3 and 3b use one-sided Student-t bounds on the per-seed d_k (df = 199).**
+  - Upper bound: level 0.0125 per (seat, k) pair, no Bonferroni. The largest of the individual upper bounds is a valid upper confidence bound for max_k E[d_k]: it fails only if the bound of the true maximiser fails. The upper bounds jointly bound only the population maximum; no simultaneous claim is made about a single k or a single seat.
+  - Lower bound: level 0.0125 / (12 N) per pair (Bonferroni), because any one of them can trigger "against".
+  - The non-gated check 3 populations use the same levels, labelled "not in the family".
+  - Why t: one method serves both bounds, and at the Bonferroni level (2.6e-4 one-sided at N = 4) 10,000 bootstrap resamples leave two or three in the tail.
+  - The cost of t is skewness, so the sample skewness of d_k and the percentile-bootstrap upper bound at the same one-sided 0.0125 level are reported for each pair, and **"supports" requires both upper bounds, t and bootstrap, to be <= delta for every pair**. If only one is, the item reads "inconclusive".
+- Every other interval: the percentile bootstrap of 4a and 4b (10,000 resamples of seed indices, seed 20261113).
+
+## The tolerance delta
+
+**delta = 5,000 u units (tick-shares per 10,000-step run), in every population.** Proposed; the user confirms it before this file is final.
+
+- It is just under a fifth of 28,038, the gain that the best fixed-width deviation made against 4a's tuned field (out of sample). So "supports" means a deviator gains less than a fifth of what it could take from a field already known not to be an equilibrium.
+- It is about 5% of what 4b's dealer earned in edge (102,196). At N = 4 a dealer will probably earn less, so the same delta is a larger fraction there. The ratio of epsilon to the seat's mean payoff is reported beside every reading.
+- It is not adjusted after the pilot, although the pilot's sds will show how much power it leaves. The forecast half-width [fill, from pilot sds only] is stated here, and an underpowered item is expected to read "inconclusive", which is not a pass.
+- **Vacuity check.** If a seat's 12 payoffs differ by less than delta, any mix passes. So from the same runs, for each seat i, D_i = max_k mean u_i(k) - (1/12) sum_k mean u_i(k), the gain over uniform play by seat i with the others unchanged, is reported beside every reading. If D_i <= delta for every seat of the item, a pass is reported as "supports, not discriminating: uniform play by any one seat would also pass", and no claim about learning or equilibrium is based on it. Pass or fail does not change.
+
+## Gated family (m = 4, each item at alpha = 0.05 / 4 = 0.0125)
+
+alpha / 4 is not needed for the claim that all four pass; it controls each item's own claim, as in 4b. The payoff of FF-BR, CCE-4 and CCE-2 is u under the run's selected estimator at eta = 0.
+
+| Id | Statistic | Pass if |
+|---|---|---|
+| FF-BR | Check 3, fixed field: d_k for the learner at seat 4 | every upper bound <= delta |
+| CCE-4 | Check 3b, N = 4: d_k for the 48 (seat, k) pairs | every upper bound <= delta |
+| CCE-2 | Check 3b, N = 2: d_k for the 24 (seat, k) pairs | every upper bound <= delta |
+| HS-4 | Check 4, N = 4: gamma_bid and gamma_ask, means over eligible seeds | both one-sided upper bounds (0.0125 each, percentile bootstrap) < 0 |
+
+- FF-BR, CCE-4 and CCE-2 each read "supports", "against" (some Bonferroni lower bound > delta) or "inconclusive". Only "supports" passes. The zero-variance and structural-identity rules are ADR-011 s7's.
+- HS-4 needs at least 190 eligible seeds on each side. With fewer it is unevaluable and fails.
+- FF-BR is the end-to-end test of the learner: the environment is stationary there, so "against" means too few episodes (the average mix still carries early, near-uniform play), a defect, or a non-stationarity we missed. "Inconclusive" means low power.
+
+## Definitions for checks 4 to 6
+
+- **Window:** steps 1,001-10,000, as 4b's gated statistics (burn-in 1-1,000). The payoff u covers all 10,000 steps, as learned.
+- **Mean quoted spread:** ask minus bid, averaged over dealer-steps on which the dealer posts both sides. The share of one-sided dealer-steps is reported.
+- **Eligible seeds:** at least 190 for each N pair of check 5 and for check 6; otherwise "not resolved".
+
+## Reported, not gated
+
+- **Checks 1 and 2:** as defined in ADR-011 s7. They are training diagnostics on one learning seed.
+- **Check 3 at N = 4, 2, 1:** the product-of-marginals diagnostic, with the same three-way reading.
+- **Check 4 at N = 2**, and the rank-share form at both N.
+- **Check 5:** per-seed differences in mean quoted spread and in m_0, N = 1 to 2 and N = 2 to 4, with unadjusted 95% intervals, labelled descriptive. Each reads "falls", "rises" or "not resolved".
+- **Check 6, N = 4:** the 95% interval of m_0 against 0.5 tick. Entirely above reads "above the competitive benchmark", entirely below reads "at or below it", otherwise "not resolved". It is not gated because the spec says either answer is worth reporting. Every reading carries ADR-011's stated bias from the coarse f grid, and the mass on f = 1, join and behind.
+- Checks 3 and 3b at eta(b) = 63.4, and under the unselected estimator.
+- **No difference from the focal baseline B10, paired or unpaired, is formed or quoted in 4c.** That comparison is Phase 6's headline and belongs on test seeds.
+- The learners' `inventory_fund` per population, with a 95% interval (about 0 with no leak).
+- ANCHOR, CAPSHARE and ST3 in each frozen population. An ANCHOR failure goes to the user before Phase 5; the gated items are still read, labelled "population not anchored".
+- **LOOK.** One statistic per evaluate population: 4b's per-seed LOOK total summed over that population's learner seats. Four populations, Bonferroni k = 4. An interval that excludes 0 goes to the advisor before any reading. If a test then shows a simulation defect, the attempt is void. Otherwise the readings stand, labelled "LOOK flagged, no defect found". There is no replication run.
+
+## Integrity (zero tolerance)
+
+- Every engine run, every mode: status Running at step 10,000; `maker_marketable`, `rejected_orders` and `rejected_cancels` 0; CONS-T; the reproduce check.
+- Evaluate runs (full logs) also: CONS, BOOK, MK4, CAP, INF-PX, PAR, ACCT, DL-POST, DL-FLOOR and DL-EST as in 4b, for every dealer seat.
+- ADR-011 s7 treats a rejected order as a per-seed matter for check 4. This file governs: any rejected order is an integrity failure.
+
+## Void, missing seeds and crashes
+
+- **Void:** any integrity failure in any population or mode voids the **whole attempt**, because every population shares the core and the dealer code. The numbers are reported, marked void. The defect is fixed with a test that fails first. The rerun repeats every population and mode on 51,400-51,599, added to `configs/seeds.json` in its own commit.
+- **What a simulation fix repeats.** If the fix changes any byte of the simulation outputs, learning outputs included, then before the rerun these are repeated: REPRO (intended differences recorded), distinctness, the pilot, and the learning runs from episode 0 with the same L, E and lambda, with their accepted hashes. S and the estimator are re-derived by the same rules. This is the only exception to "S does not change". delta, the grid and the family never change.
+- **A defect found after the attempt, by any route,** is a simulation defect if its fix changes any byte of the simulation outputs, learning outputs included; it voids the attempt. This is shown by a test that fails before the fix or on plumbing seeds, never on the attempt seeds. Every other defect is an analysis defect.
+- **Crash rule, which takes precedence:** a job that exits non-zero or is killed is rerun whole, on the same seeds with the same build and inputs, if none of its output was read; if any was read, it is a void. "Read" means opening any file that holds a payoff, quote, trade or statistic; exit status, console progress and file counts are not reading. The partial output is kept, and every seed it completed must be byte-identical in the rerun; a difference is an integrity failure.
+- **Missing or unreadable output from a job that reported success** is an integrity failure. A single seed is never rerun or dropped.
+- **Input-check failure** (wrong hash, incomplete file) found before any statistic is computed: rerun the same seeds with the correct input, recorded in decisions.md.
+- **Analysis defects** (the simulation outputs do not change) are fixed with a test that fails first and recomputed on the same outputs. The corrected value decides, and the earlier value is reported beside it. This does not void.
+- If the rerun is also void, 4c stops and goes to the user.
+- **Release:** if the attempt is not void, 51,400-51,599 is released to later phases at the phase-4c merge.
+
+## Preconditions for the attempt
+
+Recorded in decisions.md before any run on 51,200: REPRO against 6fd9e51; every learning run finished and its accepted learn hash; predictions for every gated item with their premises; the evaluation analysis committed, tested, rehearsed and advisor-reviewed.
+
+## Reading, fixed now
+
+- **Order of computation:** integrity, LOOK and the too-good triggers are computed and printed first, alone, before any gated number.
+- The phase verdict is the gated family plus integrity. Items are reported one by one; no combined "equilibrium" claim is made unless both CCE items pass. The wording is then: "an approximate CCE of the 12-strategy game at tolerance delta, conditional on one learning run". It is not a Nash equilibrium and says nothing about strategies outside the grid.
+- A failure or an inconclusive item is reported as found. There is no attempt 2, and E, S, lambda, the grid and delta do not change after the reserved block is seen.
+- **Too-good triggers,** each sent to the advisor before any reading:
+  - (a) the fixed-field learner's mean edge above 130,000 (4b's D earned 102,196 and D0 112,967). Only the learner's own level is read.
+  - (b) the learners' pooled V-based adverse part per share, s (V_t - c_t), at or above 0 in any population.

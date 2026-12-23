@@ -850,3 +850,10 @@ Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measure
 ### 2026-12-22 — User: U3 wording of ADR-011 s2 approved (before any 4c run)
 - **U3, final wording.** The user approved ADR-011 s2 (closes advisor review 3, item B3). The rule, verbatim: "The statistic is the median, over every (pilot, learner, pair) of population F's four pilots, of log(sd_Edge / sd_PnlFund). If it is below 0, Edge is used for every learning run of the population; otherwise PnlFund (ADR-005 as written; a tie goes to it)." It replaces "the smaller median sd wins" in the 2026-12-17 entry, which could disagree with it. No pilot, distinctness or learning run had been made when this was decided.
 - **Codebase review:** the user chose the 4-part Codex code review, to run after midnight local time (2026-12-23), at the user's request.
+
+### 2026-12-22 — Checks 3 and 3b: asymmetric bounds (ADR-011 s7 amended, advisor review 5; before any 4c run)
+- Upper bounds are one-sided at the item's level without Bonferroni; lower bounds keep Bonferroni over the 12 x N pairs. Reason: the largest individual upper bound is already valid for max_k E[d_k], and any one lower bound can trigger "against". Student-t (df = n - 1), with the percentile bootstrap at the same upper level also required for "supports".
+- The thresholds were drafted before any distinctness, pilot, timing or learning run (`.10x/sanity/phase-4c-thresholds-DRAFT.md`). delta = 5,000 is proposed in it and is not yet confirmed by the user.
+
+### 2026-12-22 — User: other work proceeds before the Codex review
+- The user asked for other work to go ahead instead of waiting for midnight. The learner core, the seed manifest with the shadow grid, and the 4c configs with the pilot aggregator start in worktrees. The Codex review covers the code as of f3dcb3f; its findings are checked against the merged code.

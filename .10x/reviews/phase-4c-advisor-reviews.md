@@ -38,3 +38,11 @@ CHANGES REQUIRED: 4 blocking (B1 mechanical U3 rule; B2 order of steps and L fix
 - Suspicion, not verified: the evaluation workload is about 35,000 engine runs, against 50,000 for learning at E = 500, so its timing matters.
 
 **Confirmation of draft 9 (same day):** one blocking sentence remained: a discarded S attempt passes the config-hash and completeness checks, so evaluate and deviations must require `--expect-learn-hash`. Applied with three wording items; APPROVED, ADR-011 Accepted. The user then approved listing the new modes (`pilot`, `evaluate`, `deviations`) in spec 4.11; done.
+
+## Advisor review 5 (Opus 5.6): thresholds draft 1, 2026-12-22
+
+**Verdict: CHANGES REQUIRED** (8 blocking, 10 non-blocking), all applied in draft 2. No further round needed.
+
+- Confirmed: the largest individual one-sided upper bound is valid for the population maximum; t is the right choice, at a cost in skewness; one absolute delta is defensible; the gated family is right.
+- Blocking: (B1) ADR-011 s7 checks 3 and 3b amended to match; (B2) a disagreement between the t and bootstrap bounds reads "inconclusive"; (B3) a vacuity check, D_i; (B4) LOOK's unit and outcome; (B5) the late-defect rule and what a simulation fix repeats; (B6) crash rule against missing-seed rule; (B7) the release line for the void block; (B8) payoff, window, spread and eligibility definitions.
+- Pending: the user confirms delta = 5,000.
