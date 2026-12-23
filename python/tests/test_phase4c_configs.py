@@ -26,10 +26,18 @@ def test_the_four_populations() -> None:
     assert tuple(cc.configs()) == NAMES
 
 
-def test_ff_is_d() -> None:
-    ff = cc.configs()["FF"]
-    assert ff == d_config()
-    assert pc.canonical_text(ff) == D_PATH.read_text(encoding="utf-8")
+def d_dealer_4c() -> dict:
+    """D's dealer seat with the one value 4c changes (ADR-011 s1)."""
+    dealer = d_config()["seats"][4]
+    assert dealer["sigma_half_life_steps"] == 100
+    return {**dealer, "sigma_half_life_steps": 1e6}
+
+
+def test_ff_is_d_except_the_sigma_half_life() -> None:
+    ff, d = cc.configs()["FF"], d_config()
+    assert ff["seats"][4] == d_dealer_4c()
+    d["seats"][4] = d_dealer_4c()
+    assert ff == d
     assert [s["type"] for s in ff["seats"]] == [
         *TRADERS,
         "competitive_dealer",
@@ -45,7 +53,7 @@ def test_all_learner_populations(name: str, n: int) -> None:
     assert cfg["seats"][:4] == d["seats"][:4]
     assert cfg["seats"][:4] == [s for s in f["seats"] if s["type"] != "fixed_spread_maker"]
     for seat in cfg["seats"][4:]:
-        assert seat == d["seats"][4]
+        assert seat == d_dealer_4c()
     assert set(cfg) == set(d)
     for key in ("run", "market", "noise"):
         assert cfg[key] == d[key] == f[key]
