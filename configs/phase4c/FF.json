@@ -67,7 +67,7 @@
       "horizon_steps": 10,
       "ofi_window_steps": 10,
       "sigma_prior_ticks": 3.1681709401025966,
-      "sigma_half_life_steps": 100.0,
+      "sigma_half_life_steps": 1000000.0,
       "a_prior_ticks": 3.659115666175702,
       "a_volume_memory_shares": 1000.0,
       "default_markup_ticks": 1.0,
