@@ -72,7 +72,9 @@ def test_main_writes_the_four_canonical_files(tmp_path: Path) -> None:
 
 
 def test_committed_files_equal_the_generator_output() -> None:
-    assert sorted(p.name for p in COMMITTED.iterdir()) == sorted(f"{n}.json" for n in NAMES)
+    # plumbing/ holds the synthetic runner inputs, checked by the C++ tests.
+    files = sorted(p.name for p in COMMITTED.iterdir() if p.is_file())
+    assert files == sorted(f"{n}.json" for n in NAMES)
     for name, cfg in cc.configs().items():
         path = COMMITTED / f"{name}.json"
         assert path.read_text(encoding="utf-8") == pc.canonical_text(cfg), name
