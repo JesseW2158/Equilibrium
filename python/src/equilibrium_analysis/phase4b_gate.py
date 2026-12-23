@@ -35,7 +35,7 @@ import shutil
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -94,9 +94,9 @@ EXPECTED_HASHES = {
     "D": "f3a40d3b36b5422d",
     "D0": "a0cfe3fe091cf16a",
     "D-off": "1bfbef5906273592",
-    "B10": "244d9613af5306e2",
+    "B10": meas.ARM_HASHES["B10"],
     "B12": "3f92fb21b94cd0a8",
-    "B10-off": "80c2aafb885e0ccd",
+    "B10-off": meas.ARM_HASHES["B10-off"],
     "TC_10": "244d9613af5306e2",
     "TC_12": "3f92fb21b94cd0a8",
 }
@@ -124,10 +124,10 @@ LOOK_FAMILY = 4
 REPORT_LEVEL = pm.BOOTSTRAP_LEVEL
 
 # The A-NULL instrument and the gated numbers
-MEASURE_H = 10
-MEASURE_W = 10
-MEASURE_BURN_IN = 501
-MEASURE_VOLUME_MEMORY = 1000.0
+MEASURE_H = meas.MEASURE_H
+MEASURE_W = meas.MEASURE_W
+MEASURE_BURN_IN = meas.MEASURE_BURN_IN
+MEASURE_VOLUME_MEMORY = meas.MEASURE_VOLUME_MEMORY
 F_MAX = 2.0
 A_NULL_BOUND = 0.5 / F_MAX
 A_NULL_MAX_EXCLUDED_PERCENT = 1  # more than 1% of seeds
@@ -342,7 +342,13 @@ def expected_block(mode: str, attempt: str, settings: Settings) -> list[int]:
 def check_real_settings(mode: str, settings: Settings) -> None:
     """A run on the real block needs the real hashes and the real step count."""
     override = settings.gate_seeds if mode == "gate" else settings.replicate_seeds
-    if override is None and settings != REAL:
+    if override is not None and not override:
+        raise InputError(f"{mode}: the seed override is empty")
+    blocks = list(GATE_BLOCKS.values()) if mode == "gate" else [REPLICATE_BLOCK]
+    on_real = override is None or any(
+        sorted(override) == list(range(lo, hi + 1)) for lo, hi in blocks
+    )
+    if on_real and dataclasses.replace(settings, gate_seeds=None, replicate_seeds=None) != REAL:
         raise InputError(
             f"{mode} on the real block needs the real settings (hashes, steps = {STEPS}, "
             "windows, bootstrap size); these are not the real ones"
@@ -371,6 +377,8 @@ def tie_ok(x: float | None, y: float | None) -> bool:
     """DL-ANULL-TIE: both null, or ``|x - y| <= 1e-9 * max(1, |y|)``."""
     if x is None or y is None:
         return x is None and y is None
+    if not (math.isfinite(x) and math.isfinite(y)):  # inf <= inf is true
+        return False
     return abs(x - y) <= TIE_REL_TOL * max(1.0, abs(y))
 
 
@@ -391,7 +399,7 @@ def welch(a: np.ndarray, b: np.ndarray, level: float) -> tuple[float, float, flo
     va, vb = float(np.var(a, ddof=1)) / a.size, float(np.var(b, ddof=1)) / b.size
     se2 = va + vb
     est = float(np.mean(a) - np.mean(b))
-    if not se2 > 0.0:
+    if se2 == 0.0:
         return est, est, est, float(a.size + b.size - 2)
     df = se2**2 / (va**2 / (a.size - 1) + vb**2 / (b.size - 1))
     half = t_quantile((1.0 + level) / 2.0, df) * math.sqrt(se2)
@@ -512,6 +520,9 @@ def a_null_item(values: Sequence[float | None], settings: Settings) -> sn.Item:
 
 
 def _ci(values: np.ndarray, settings: Settings) -> pm.Boot:
+    if values.size < 2:  # too few observations for an interval: unevaluable, not an error
+        nan = math.nan
+        return pm.Boot(nan, nan, nan, REPORT_LEVEL, settings.n_resamples, 0, True)
     return pm.mean_ci(values, level=REPORT_LEVEL, n_resamples=settings.n_resamples)
 
 
@@ -858,13 +869,20 @@ def acct_problems_seed(
 
 def _load_seed(directory: Path, meta: Mapping[str, Any]) -> tuple[SeedData, Trades, list]:
     data = ps.load_seed_dir(directory)
-    trades = p3.load_trades(directory / "trades.csv")
+    trades = p3.load_trades(directory / "trades.csv", meta=meta)
     has_inst = bool(pr.roles_of(dict(meta)).institutional)
     parents = p3.load_parents(directory / "parents.csv") if has_inst else []
     return data, trades, parents
 
 
 UNREADABLE = (InputError, OSError, ValueError, KeyError, IndexError)
+
+
+def _summary_problem(rows: Sequence[Mapping[str, float]], meta: Mapping[str, Any]) -> str | None:
+    """Why one seed's summary rows cannot be used (an unreadable seed, MK4), or None."""
+    if any("mean_sq_inventory" not in r for r in rows):
+        return "summary.csv has no mean_sq_inventory"
+    return pm.account_set_problem(rows, meta)
 
 
 def reduce_full_arm(
@@ -891,6 +909,10 @@ def reduce_full_arm(
             out.unreadable[seed] = "no rows in summary.csv"
             continue
         rows = all_rows[seed]
+        problem = _summary_problem(rows, data.meta)
+        if problem is not None:
+            out.unreadable[seed] = problem
+            continue
         sn.check_summary_steps(label, seed, rows, data.meta)
         out.seeds.append(seed)
         out.metas.append(data.meta)
@@ -934,6 +956,10 @@ def reduce_summary_arm(
     for seed, directory, meta in scan:
         if seed not in rows:
             unreadable[seed] = "no rows in summary.csv"
+            continue
+        problem = _summary_problem(rows[seed], meta)
+        if problem is not None:
+            unreadable[seed] = problem
             continue
         sn.check_summary_steps(label, seed, rows[seed], meta)
         good.append((seed, directory, meta))
@@ -1024,8 +1050,13 @@ def read_measure_lines(
 
 
 def _a_ratio(block: Mapping[str, float], prefix: str = "burnin_") -> float | None:
-    shares = block[f"{prefix}sum_shares"]
-    return None if not shares > 0.0 else block[f"{prefix}sum_value_shares"] / shares
+    """One seed's A-NULL observation; None only when it has no aggressor volume. An invalid
+    block is refused: excluding it as an empty seed could remove an adverse observation."""
+    total, shares = block[f"{prefix}sum_value_shares"], block[f"{prefix}sum_shares"]
+    valid = all(isinstance(v, int | float) and math.isfinite(v) for v in (total, shares))
+    if not valid or shares < 0:
+        raise InputError(f"A-NULL: invalid measure block, sums {total!r} over {shares!r} shares")
+    return None if shares == 0 else total / shares
 
 
 # ======================================================================================
@@ -1218,11 +1249,16 @@ def gated_items(
     )  # fmt: skip
     vs_d, vs_b = _vol_share(arms["D"].gate), _vol_share(arms["B10"].gate)
     sd, sb = _ci(vs_d, settings), _ci(vs_b, settings)
+    share_note = (
+        "volume share unavailable (fewer than two seeds with maker volume)"
+        if sd.unevaluable or sb.unevaluable
+        else f"volume share D {sd.estimate:.4f} [{sd.low:.4f}, {sd.high:.4f}], "
+        f"B10 {sb.estimate:.4f} [{sb.low:.4f}, {sb.high:.4f}]"
+    )
     limit = float(np.mean([x.dealer["limit_binding_share"] for x in arms["D"].gate if x.dealer]))
     near = float(np.mean([x.near_limit for x in arms["B10"].gate]))
     notes = [
-        f"volume share D {sd.estimate:.4f} [{sd.low:.4f}, {sd.high:.4f}], "
-        f"B10 {sb.estimate:.4f} [{sb.low:.4f}, {sb.high:.4f}]",
+        share_note,
         f"D limit_binding_share {limit:.4f}",
         f"B10 near-limit share (|q| > {B10_NEAR_LIMIT}) {near:.4f}",
     ]
@@ -1581,6 +1617,16 @@ def _meta_summary(
     return seeds, hashes, commits
 
 
+_RUNNER_FAILURE = re.compile(r"seeds (\d+)\.\.(\d+): ")
+
+
+def runner_failed_seeds(failures: Sequence[str], seeds: Iterable[int]) -> set[int]:
+    """The seeds of ``seeds`` inside a failed runner chunk's range (run_arms records one as
+    ``seeds a..b: message``). Their files may survive and are not to be trusted."""
+    ranges = [(int(x[1]), int(x[2])) for x in map(_RUNNER_FAILURE.match, failures) if x]
+    return {s for s in seeds for lo, hi in ranges if lo <= s <= hi}
+
+
 def scan_tolerant(directory: Path, want: Sequence[int]) -> tuple[Scan, dict[int, str]]:
     """The seeds of ``want`` in an arm directory. A seed that is absent or whose run_meta cannot
     be read is returned in the second item (an MK4 failure); a seed directory outside ``want``
@@ -1592,9 +1638,12 @@ def scan_tolerant(directory: Path, want: Sequence[int]) -> tuple[Scan, dict[int,
     for d in root.iterdir():
         if d.is_dir() and d.name.startswith("seed_"):
             try:
-                found[int(d.name[len("seed_") :])] = d
+                seed = int(d.name[len("seed_") :])
             except ValueError:
                 raise InputError(f"{d}: directory name is not seed_<integer>") from None
+            if seed in found:  # seed_7 and seed_07: one would silently replace the other
+                raise InputError(f"{d} and {found[seed]} are directories for the same seed")
+            found[seed] = d
     if want:
         extra = sorted(set(found) - set(want))
         if extra:
@@ -1641,6 +1690,9 @@ def load_scans(
         if entry is None or entry.dir is None:
             raise InputError(f"the manifest has no directory for arm {label}")
         scan, dmg = scan_tolerant(entry.dir, want)
+        seen = want or [s for s, _, _ in scan]
+        for s in runner_failed_seeds(m.failures.get(label, []), seen):
+            dmg.setdefault(s, "its runner chunk failed")
         if mode == "plumbing" and (dmg or not scan):
             raise InputError(f"{label}: no readable seed output or damaged seeds {sorted(dmg)[:5]}")
         if not scan:
@@ -1728,6 +1780,10 @@ def run_gate(
     check_real_settings("gate", settings)
     labels = [*FULL_ARMS, *SUMMARY_ARMS]
     scans, damaged = load_scans(m, labels, "gate", settings, attempt, void_fix)
+    built = [str(mt.get("git_commit") or "") for scan in scans.values() for _, _, mt in scan]
+    problems = ps.commit_problems(built) if built else []
+    if problems:
+        raise InputError("; ".join(problems))
     arms = {
         lb: reduce_full_arm(lb, scans[lb], settings, gate=True, keep_thin=lb in ("D", "D0"))
         for lb in FULL_ARMS
@@ -1745,16 +1801,16 @@ def run_gate(
     too_good: list[str] = []
     welch_flag = False
     if damaged:
-        for lb in DEALER_ARMS:
-            items += dealer_items(arms[lb], None, counts_only=False)
-            items.append(cross_item(arms[lb], items))
-        for lb, dmg in damaged.items():
+        for lb, dmg in damaged.items():  # before cross_item, which reads MK4
             mk4 = [i for i in items if i.id == "MK4" and i.config == lb]
             for i in mk4:
                 i.status = "fail"
                 i.note = "; ".join(
                     x for x in (i.note, _damage_note(dmg, m.failures.get(lb, []))) if x
                 )
+        for lb in DEALER_ARMS:
+            items += dealer_items(arms[lb], None, counts_only=False)
+            items.append(cross_item(arms[lb], items))
         items += _placeholders("seeds absent or unreadable: the attempt is void")
     else:
         check_same_seeds(arms, b12)
@@ -1809,6 +1865,12 @@ def run_gate(
     )  # fmt: skip
 
 
+def _refuse_unreadable(label: str, arm: FullArm | SummaryArm, scan: Scan) -> None:
+    """Plumbing has no MK4 verdict to carry unreadable output: it stops."""
+    if arm.unreadable or arm.seeds != [s for s, _, _ in scan]:
+        raise InputError(f"{label}: unreadable seed output {sorted(arm.unreadable.items())[:5]}")
+
+
 def run_plumbing(
     m: Manifest,
     settings: Settings = REAL,
@@ -1821,6 +1883,7 @@ def run_plumbing(
     metas: dict[str, list[dict[str, Any]]] = {}
     for lb in FULL_ARMS:
         arm = reduce_full_arm(lb, scans[lb], settings, gate=False, keep_thin=False)
+        _refuse_unreadable(lb, arm, scans[lb])
         items += plumbing_core_items(arm)
         if lb in DEALER_ARMS:
             lines = (
@@ -1832,6 +1895,7 @@ def run_plumbing(
             items.append(cross_item(arm, items))
         metas[lb] = arm.metas
     b12 = reduce_summary_arm("B12", scans["B12"], settings, focal=False)
+    _refuse_unreadable("B12", b12, scans["B12"])
     for it in sn.tc_integrity_items(b12):
         n = len(b12.seeds)
         failing = sum(1 for v in b12.by_seed[it.id].values() if v)
@@ -1884,9 +1948,9 @@ def load_trigger_hashes(path: Path | str) -> dict[str, list[str]]:
 def replicate_look(scan: Scan, settings: Settings) -> pm.Boot:
     """LOOK of one unit on the replication seeds: a 95% percentile CI, no Bonferroni."""
     totals = []
-    for _, directory, _ in scan:
+    for _, directory, meta in scan:
         data = ps.load_seed_dir(directory)
-        trades = p3.load_trades(directory / "trades.csv")
+        trades = p3.load_trades(directory / "trades.csv", meta=meta)
         totals.append(look_total(data, trades))
     return pm.mean_ci(np.array(totals), level=REPORT_LEVEL, n_resamples=settings.n_resamples)
 
@@ -2077,26 +2141,36 @@ def _write(path: Path, text: str) -> None:
         handle.write(text)
 
 
-def _merge_parts(arm_dir: Path, parts: Sequence[Path]) -> None:
+def _merge_parts(arm_dir: Path, parts: Sequence[Path]) -> list[int]:
     """Gather the chunk directories. A chunk that failed may have no summary.csv; its seeds are
-    whatever it wrote, and the analysis counts the rest as absent."""
+    whatever it wrote, and the analysis counts the rest as absent. Returns the indices of the
+    parts whose summary.csv is empty or malformed (their rows are left out)."""
     header = ""
     rows: list[tuple[int, str]] = []
+    bad: list[int] = []
     arm_dir.mkdir(parents=True, exist_ok=True)
-    for part in parts:
+    for k, part in enumerate(parts):
         if not part.is_dir():
             continue
         for d in part.glob("seed_*"):
             shutil.move(str(d), str(arm_dir / d.name))
         summary = part / "summary.csv"
         if summary.is_file():
-            lines = summary.read_text(encoding="utf-8").splitlines()
-            header = lines[0]
-            rows += [(int(x.split(",")[0]), x) for x in lines[1:] if x]
+            try:
+                lines = summary.read_text(encoding="utf-8").splitlines()
+                if not lines or not lines[0].startswith("seed,"):
+                    raise ValueError("no header")
+                new = [(int(x.split(",")[0]), x) for x in lines[1:] if x]
+            except ValueError:
+                bad.append(k)
+            else:
+                header = lines[0]
+                rows += new
         shutil.rmtree(part)
     rows.sort(key=lambda r: r[0])
     if header:
         _write(arm_dir / "summary.csv", "\n".join([header, *(r for _, r in rows)]) + "\n")
+    return bad
 
 
 def run_arms(
@@ -2180,7 +2254,12 @@ def run_arms(
                     if mode == "plumbing":
                         raise
                     failures.setdefault(arm, []).append(f"seeds {part[0]}..{part[-1]}: {exc}")
-            _merge_parts(out / arm, parts)
+            for k in _merge_parts(out / arm, parts):
+                part = jobs[k][0]
+                message = f"seeds {part[0]}..{part[-1]}: empty or malformed summary.csv"
+                if mode == "plumbing":
+                    raise GateError(message)
+                failures.setdefault(arm, []).append(message)
         measured: dict[str, list[tuple[int, Any]]] = {}
         if mode != "replicate":
             for arm in run_arm_list:
@@ -2364,9 +2443,9 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings = REAL) -> int
             print("timings: " + ", ".join(f"{k} {v:.1f}" for k, v in timings.items()))
             _write_reports(report, args.out)
             return 0 if report.verdict == "INTEGRITY OK" else 1
-        flags = load_trigger(args.trigger) if args.mode == "replicate" else None
-        if args.mode == "replicate" and flags is None:
+        if args.mode == "replicate" and args.trigger is None:
             raise InputError("replicate mode needs --trigger")
+        flags = load_trigger(args.trigger) if args.mode == "replicate" else None
         manifest = run_arms(
             mode=args.mode, runner=[args.runner], tools=[args.dealer_tools],
             config_dir=Path(args.configs), out=Path(args.out), seeds=_parse_seeds(args.seeds),

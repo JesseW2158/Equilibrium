@@ -501,10 +501,10 @@ def test_cap_is_checked_at_every_step_not_just_the_end():
 # --------------------------------------------------------------------------------------
 
 
-def par(parents, trades, seed=50_100):
-    data, tr, _ = build_seed(seed, [MAKER, INST], trades)
+def par(parents, trades, seed=50_100, T=20):
+    data, tr, _ = build_seed(seed, [MAKER, INST], trades, T=T)
     inst = [s for s in p3.seats_of(data.meta) if s.type == "institutional_trader"][0]
-    return p3.parent_problems(parents, tr, inst)
+    return p3.parent_problems(parents, tr, inst, data.n_steps)
 
 
 GOOD_TRADES = [(4, 101, 4, "buy", 1, 2), (5, 101, 4, "buy", 1, 2), (16, 101, 10, "buy", 1, 2)]
@@ -515,46 +515,60 @@ def test_par_identity_and_schedule_pass():
     assert par(parents, GOOD_TRADES) == []
 
 
-def test_par_a_prefix_of_the_schedule_is_fine_and_empty_is_fine():
-    assert par([parent(2, 3, 6, 10, 8)], GOOD_TRADES[:2]) == []
-    assert par([], []) == []
+def test_par_accepts_exactly_the_parents_that_closed_within_the_run():
+    # the parent over steps 3-6 closed; the one over 9-12 is still open when the run stops
+    assert par([parent(2, 3, 6, 10, 8)], GOOD_TRADES[:2], T=8) == []
+    assert par([parent(2, 3, 6, 10, 8)], GOOD_TRADES[:2], T=11) == []
+    assert par([], [], T=5) == []  # no parent has closed by step 5
+
+
+def test_par_missing_closed_parents_are_problems():
+    # by step 20 the parents over 3-6, 9-12 and 15-18 have closed
+    full = [parent(2, 3, 6, 10, 8), parent(2, 9, 12, 10, 0), parent(2, 15, 18, 10, 10)]
+    assert any("closed" in p for p in par(full[:2], GOOD_TRADES))  # the last record is lost
+    assert any("closed" in p for p in par([], GOOD_TRADES))  # parents.csv is only a header
+    assert any("closed" in p for p in par([], [], T=6))  # the first closes at the end of step 6
+
+
+def test_par_end_step_follows_the_duration():
+    assert any("end step" in p for p in par([parent(2, 3, 7, 10, 8)], GOOD_TRADES[:2], T=8))
 
 
 def test_par_filled_plus_unfilled_must_equal_parent_qty():
     parents = [parent(2, 3, 6, 10, 8, unfilled=3)]
-    problems = par(parents, GOOD_TRADES[:2])
+    problems = par(parents, GOOD_TRADES[:2], T=8)
     assert any("unfilled" in p for p in problems)
 
 
 def test_par_filled_must_equal_trade_log_quantity_in_the_parent_steps():
     # the log says 8 shares traded in steps 3-6; the record claims 7
-    problems = par([parent(2, 3, 6, 10, 7)], GOOD_TRADES[:2])
+    problems = par([parent(2, 3, 6, 10, 7)], GOOD_TRADES[:2], T=8)
     assert any("trade log" in p for p in problems)
     # a fill outside the parent's steps does not count: step 7 is after end_step 6
-    problems = par([parent(2, 3, 6, 10, 8)], [*GOOD_TRADES[:2], (7, 101, 5, "buy", 1, 2)])
+    problems = par([parent(2, 3, 6, 10, 8)], [*GOOD_TRADES[:2], (7, 101, 5, "buy", 1, 2)], T=8)
     assert problems == []
 
 
 def test_par_trades_of_other_agents_do_not_count():
-    problems = par([parent(2, 3, 6, 10, 8)], [*GOOD_TRADES[:2], (5, 101, 5, "buy", 1, 0)])
+    problems = par([parent(2, 3, 6, 10, 8)], [*GOOD_TRADES[:2], (5, 101, 5, "buy", 1, 0)], T=8)
     assert problems == []
 
 
 def test_par_start_steps_follow_the_schedule():
     # a_0 = gap + 1 = 3, a_1 = 3 + 4 + 2 = 9, a_2 = 15
-    assert par([parent(2, 4, 7, 10, 8)], GOOD_TRADES[:2]) != []  # first parent starts at 3
+    assert par([parent(2, 4, 7, 10, 8)], GOOD_TRADES[:2], T=8) != []  # first parent starts at 3
     bad = [parent(2, 3, 6, 10, 8), parent(2, 10, 13, 10, 0)]  # second must start at 9
-    assert any("start" in p for p in par(bad, GOOD_TRADES[:2]))
+    assert any("start" in p for p in par(bad, GOOD_TRADES[:2], T=14))
     ok = [parent(2, 3, 6, 10, 8), parent(2, 9, 12, 10, 0)]
-    assert par(ok, GOOD_TRADES[:2]) == []
+    assert par(ok, GOOD_TRADES[:2], T=14) == []
 
 
 def test_par_record_must_belong_to_the_institutional_seat():
-    assert any("agent" in p for p in par([parent(1, 3, 6, 10, 8)], GOOD_TRADES[:2]))
+    assert any("agent" in p for p in par([parent(1, 3, 6, 10, 8)], GOOD_TRADES[:2], T=8))
 
 
 def test_par_aggregate_result():
-    data, tr, _ = build_seed(50_100, [MAKER, INST], GOOD_TRADES[:2])
+    data, tr, _ = build_seed(50_100, [MAKER, INST], GOOD_TRADES[:2], T=8)
     good = p3.summarize(data, tr, [parent(2, 3, 6, 10, 8)], "F", SMALL, with_maker=False)
     bad = p3.summarize(data, tr, [parent(2, 3, 6, 10, 5)], "F", SMALL, with_maker=False)
     assert p3.check_par([good], "F").passed is True
@@ -1053,6 +1067,89 @@ def test_incomplete_run_is_reported_not_crashed():
     w["M"] = cfg
     report = p3.evaluate_gate(w, SMALL)
     assert report.passed is False and report.void is True and "MK4" in report.void_reasons
+
+
+def test_incomplete_run_keeps_the_activity_checks_that_have_their_data():
+    # only one M seed stops early: ACT-A0, ACT-A and ACT-OFF have their data and did not fail
+    items = world_items("M")
+    short = build_seed(50_104, [MAKER], [], T=10, steps_requested=20)
+    w = world()
+    w["M"] = p3.reduce_config("M", [*items, short], SMALL, with_maker=True)
+    report = p3.evaluate_gate(w, SMALL)
+    for id_ in ("ACT-A0", "ACT-A", "ACT-OFF"):
+        assert by_id(report, id_).passed is True
+    assert by_id(report, "P1").passed is False
+    assert report.void is True and report.void_reasons == ["MK4"]
+
+
+def test_incomplete_config_has_no_activity_check_and_is_not_a_void_reason():
+    items = world_items("P-off")
+    short = build_seed(
+        50_104, [MAKER, informed(entry=10_000.0)], [], T=10, steps_requested=20,
+        config_hash="hashP-off",
+    )  # fmt: skip
+    w = world()
+    w["P-off"] = p3.reduce_config("P-off", [*items, short], SMALL, with_maker=False)
+    report = p3.evaluate_gate(w, SMALL)
+    assert by_id(report, "ACT-OFF").passed is False  # needs a complete run
+    assert "ACT-OFF" not in report.void_reasons and report.void_reasons == ["MK4"]
+
+
+def test_incomplete_run_without_an_observed_violation_stays_void():
+    # every seed ran, but to fewer steps than the settings require: nothing else is violated
+    report = p3.evaluate_gate(world(), replace(SMALL, steps=21))
+    assert report.void is True and report.passed is False
+
+
+# --------------------------------------------------------------------------------------
+# Trade-log completeness (shared by the phase 3, 4a and 4b reducers)
+# --------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "damage", ["header_only", "row_lost", "seq_gap", "seq_repeated", "no_count"]
+)
+def test_load_trades_requires_a_complete_log(tmp_path, damage):
+    item = build_seed(50_100, [MAKER, informed()], [(5, 96, 1, "buy", 1, 2)] * 3)
+    d = write_item(tmp_path, item)
+    meta = json.loads((d / "run_meta.json").read_text(encoding="utf-8"))
+    path = d / "trades.csv"
+    assert len(p3.load_trades(path, meta=meta).step) == 3
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if damage == "header_only":
+        lines = lines[:1]
+    elif damage == "row_lost":
+        del lines[2]
+    elif damage == "seq_gap":
+        lines[3] = lines[3].replace("5,3,", "5,4,", 1)
+    elif damage == "seq_repeated":
+        lines[3] = lines[3].replace("5,3,", "5,2,", 1)
+    else:
+        del meta["stats"]["trades"]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    with pytest.raises(InputError, match="trades"):
+        p3.load_trades(path, meta=meta)
+
+
+def test_load_trades_of_a_halted_run_may_lack_the_unlogged_last_step(tmp_path):
+    item = build_seed(50_100, [MAKER, informed()], [(5, 96, 1, "buy", 1, 2)] * 3)
+    d = write_item(tmp_path, item)
+    meta = json.loads((d / "run_meta.json").read_text(encoding="utf-8"))
+    meta["status"] = "ledger_overflow"
+    meta["stats"]["trades"] = 5  # two more trades in the step that halted: no snapshot of it
+    assert len(p3.load_trades(d / "trades.csv", meta=meta).step) == 3
+    meta["stats"]["trades"] = 2  # more rows than trades is never right
+    with pytest.raises(InputError, match="trades"):
+        p3.load_trades(d / "trades.csv", meta=meta)
+
+
+def test_cli_truncated_trade_log_is_an_input_error(tmp_path, capsys):
+    dirs = write_world(tmp_path / "w")
+    path = dirs["A"] / "seed_50101" / "trades.csv"
+    header = path.read_text(encoding="utf-8").splitlines()[0]
+    path.write_text(header + "\n", encoding="utf-8")
+    assert p3.main(gate_args(dirs), settings=SMALL) == 2
+    assert "trades" in capsys.readouterr().err
 
 
 # --------------------------------------------------------------------------------------

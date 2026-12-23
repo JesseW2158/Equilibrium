@@ -484,9 +484,11 @@ def run(
             if int(meta["seed"]) != seed:
                 raise InputError(f"{directory}: run_meta.json says seed {meta['seed']}")
             fills = seed_fills(meta, market, trades)
-            got = sorted(f.width for f in fills.values())
-            if got != sorted(widths):
-                raise InputError(f"{directory}: maker widths are {got}, expected {sorted(widths)}")
+            got = [fills[agent].width for agent in sorted(fills)]  # in seat order
+            r = LABELS.index(label)  # H-r<r> is H with its widths rotated left by r
+            want = [*widths[r:], *widths[:r]]
+            if got != want:
+                raise InputError(f"{directory}: maker widths are {got}, expected {want}")
             for f in fills.values():
                 pooled[f.width][i].append(f)
     by_width = {w: [merge_fills(parts) for parts in pooled[w]] for w in widths}

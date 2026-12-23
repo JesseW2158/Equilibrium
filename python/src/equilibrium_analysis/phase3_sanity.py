@@ -37,7 +37,7 @@ import argparse
 import csv
 import math
 import sys
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -219,8 +219,13 @@ def _read_rows(path: Path, header: list[str]) -> list[list[str]]:
     return rows
 
 
-def load_trades(path: str | Path) -> Trades:
-    """Read ``trades.csv``. An empty log (header only) is valid."""
+def load_trades(path: str | Path, *, meta: Mapping[str, Any] | None = None) -> Trades:
+    """Read ``trades.csv``. An empty log (header only) is valid.
+
+    With ``meta`` (the run's ``run_meta.json``) the log must also be complete: ``stats.trades``
+    rows whose ``seq`` is exactly 1..n. The gate reducers and replications always pass it. A run
+    the ledger halted counts the trades of its last, unlogged step, so it may hold fewer rows
+    (MK4 fails it anyway)."""
     path = Path(path)
     rows = _read_rows(path, TRADES_HEADER)
 
@@ -231,6 +236,16 @@ def load_trades(path: str | Path) -> Trades:
     bad = sorted({a for a in aggressor if a not in ("buy", "sell")})
     if bad:
         raise InputError(f"{path}: unknown aggressor values {bad}")
+    if meta is not None:
+        try:
+            expected = int(meta["stats"]["trades"])
+        except (KeyError, TypeError, ValueError):
+            raise InputError(f"{path}: run_meta.json has no stats.trades") from None
+        halted = meta.get("status") == "ledger_overflow"
+        if len(rows) > expected or (len(rows) < expected and not halted):
+            raise InputError(f"{path}: {len(rows)} trades, run_meta stats.trades is {expected}")
+        if col("seq", int) != list(range(1, len(rows) + 1)):
+            raise InputError(f"{path}: the trades are not numbered exactly 1..{len(rows)}")
     return Trades(
         np.array(col("step", int), dtype=np.int64),
         np.array(col("price", int), dtype=float),
@@ -367,12 +382,22 @@ def cap_problems(data: SeedData, informed: Sequence[Seat]) -> list[str]:
     return problems
 
 
-def parent_problems(parents: Sequence[Parent], trades: Trades, inst: Seat) -> list[str]:
-    """PAR for one seed: identity, trade-log match and the start-step schedule."""
+def parent_problems(
+    parents: Sequence[Parent], trades: Trades, inst: Seat, n_steps: int
+) -> list[str]:
+    """PAR for one seed: identity, trade-log match, the start-step schedule and, in a run of
+    ``n_steps`` steps, one record for every parent whose last step was reached."""
     gap = int(_param(inst, "gap_steps"))
     duration = int(_param(inst, "duration_steps"))
     problems: list[str] = []
     mine = (trades.incoming == inst.agent) | (trades.resting == inst.agent)
+    # Parent p runs from gap + 1 + p (duration + gap) and is recorded at the end of its last
+    # step, (p + 1)(duration + gap).
+    closed = n_steps // (duration + gap)
+    if len(parents) != closed:
+        problems.append(
+            f"{len(parents)} parent records, but {closed} parents closed in {n_steps} steps"
+        )
     for p, rec in enumerate(parents):
         if rec.agent != inst.agent:
             problems.append(f"parent {p}: agent {rec.agent} is not the institutional seat")
@@ -392,6 +417,11 @@ def parent_problems(parents: Sequence[Parent], trades: Trades, inst: Seat) -> li
         if rec.start_step != expected_start:
             problems.append(
                 f"parent {p}: start step {rec.start_step}, the schedule says {expected_start}"
+            )
+        if rec.end_step != rec.start_step + duration - 1:
+            problems.append(
+                f"parent {p}: end step {rec.end_step}, not start step {rec.start_step} + "
+                f"duration {duration} - 1"
             )
     return problems
 
@@ -545,7 +575,7 @@ def summarize(
     s.cap_problems = cap_problems(data, informed)
     s.parents = list(parents)
     if institutional:
-        s.par_problems = parent_problems(parents, trades, institutional[0])
+        s.par_problems = parent_problems(parents, trades, institutional[0], data.n_steps)
     s.act0_fills = int(data.fills[-1, 0])
     full = _slice(settings.window_full)
     complete = data.n_steps == settings.steps
@@ -1400,18 +1430,28 @@ def evaluate_gate(cfgs: dict[str, ConfigData], settings: Settings = REAL) -> Rep
     results.append(check_par(cfgs["F"].summaries, "F"))
     incomplete = {k: _incomplete(v, settings) for k, v in cfgs.items()}
     incomplete = {k: v for k, v in incomplete.items() if v}
+    unevaluated: list[CheckResult] = []
     if incomplete:
+        # The activity checks need only their own config.
+        if "A" not in incomplete:
+            results += [check_act_a0(cfgs["A"].summaries), check_act_a(cfgs["A"].summaries)]
+        if "P-off" not in incomplete:
+            results.append(check_act_off(cfgs["P-off"].summaries))
         have = {(r.id, r.config) for r in results}
         why = f"seeds did not complete {settings.steps} steps: {incomplete}"
-        results += [
+        unevaluated = [
             _unev(id_, config, "needs a complete run", "see thresholds file", why)
             for id_, config in GATE_CHECKS
             if (id_, config) not in have
         ]
+        results += unevaluated
     else:
         results += _evaluate_complete(cfgs, settings)
     seeds, hashes, commits = _summaries(cfgs)
-    reasons = _void_reasons(results)
+    # A check that could not be evaluated is not an observed violation. Without any observed
+    # one (the runs finished, at the wrong length) the attempt still is void.
+    observed = [r for r in results if r not in unevaluated]
+    reasons = _void_reasons(observed) or _void_reasons(results)
     ok = ps.gate_passed(results) and not reasons
     return Report("gate", results, ok, bool(reasons), reasons, seeds, hashes, commits)
 
@@ -1807,7 +1847,7 @@ def explore_input_problems(
 def _items(scan: Scan) -> Iterable[tuple[SeedData, Trades, list[Parent]]]:
     for _, directory, meta in scan:
         data = ps.load_seed_dir(directory)  # released before the next seed is read
-        trades = load_trades(directory / "trades.csv")
+        trades = load_trades(directory / "trades.csv", meta=meta)
         has_inst = bool(_of_type(seats_of(meta), INSTITUTIONAL_TYPE))
         parents = load_parents(directory / "parents.csv") if has_inst else []
         yield data, trades, parents

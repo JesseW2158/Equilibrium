@@ -7,6 +7,7 @@ need the real windows build T = 10,000 steps with numpy; the CLI tests use a sma
 
 import json
 import math
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +31,7 @@ SMALL = Settings(
     min_seeds=3,
     n_resamples=200,
     act_mean_fills_min=5.0,
+    gate_block=(1, 999),  # the synthetic seeds; the real block is 50,000-50,099
 )
 FAST = Settings(n_resamples=50)  # real windows and T = 10,000, few resamples
 
@@ -717,6 +719,7 @@ def test_real_settings_are_the_thresholds_file_values():
         min_seeds=100,
         n_resamples=10_000,
         act_mean_fills_min=500.0,
+        gate_block=(50_000, 50_099),
     )
     assert ps.BOOTSTRAP_SEED == 20261113 and ps.BOOTSTRAP_LEVEL == 0.95
 
@@ -742,3 +745,80 @@ def test_loader_accepts_a_market_csv_without_pre_arrival_ref(tmp_path):
     loaded = ps.load_seed_dir(d)
     assert np.all(np.isnan(loaded.market["pre_arrival_ref"]))
     assert np.array_equal(loaded.market["reference_price"], sd.market["reference_price"])
+
+
+# --------------------------------------------------------------------------------------
+# Seeds, provenance and the maker's account
+# --------------------------------------------------------------------------------------
+
+
+def gate_of(ids, block):
+    return ps.run_gate(noise_seeds(ids), maker_seeds(ids), replace(SMALL, gate_block=block))
+
+
+@pytest.mark.parametrize("ids", [(1, 2, 3), (50_100, 50_101, 50_102), (49_999, 50_000, 50_001)])
+def test_gate_refuses_seeds_outside_the_block(ids):
+    with pytest.raises(InputError, match="50000-50099"):
+        gate_of(ids, ps.REAL.gate_block)
+
+
+def test_gate_accepts_its_block():
+    assert gate_of((50_000, 50_001, 50_002), ps.REAL.gate_block).passed is not None
+
+
+def test_gate_refuses_test_seeds_even_inside_an_overridden_block():
+    with pytest.raises(InputError, match="test seed"):
+        gate_of((1_000_000, 1_000_001, 1_000_002), (1_000_000, 1_000_099))
+
+
+@pytest.mark.parametrize(
+    ("noise_commit", "maker_commit"),
+    [("abc123", "def456"), ("", ""), ("unknown", "unknown")],
+)
+def test_gate_needs_one_clean_commit_over_both_configs(noise_commit, maker_commit):
+    noise = noise_seeds(commit=noise_commit)
+    maker = maker_seeds(commit=maker_commit)
+    with pytest.raises(InputError, match="git_commit"):
+        ps.run_gate(noise, maker, SMALL)
+
+
+@pytest.mark.parametrize("agent", [0, 2])
+def test_maker_account_is_the_one_of_its_seat(agent):
+    seed = make_seed(1)
+    seed.meta["seats"][0]["agent"] = agent
+    with pytest.raises(InputError, match="maker agent"):
+        ps.maker_agent(seed)
+
+
+def test_run_explore_refuses_seeds_outside_its_range():
+    with pytest.raises(InputError, match="1-999"):
+        ps.run_explore(noise_seeds((1, 50_000)), None, SMALL)
+    with pytest.raises(InputError, match="1-999"):
+        ps.run_explore(noise_seeds(), maker_seeds((1, 2, 1_000_000)), SMALL)
+
+
+def test_explore_needs_two_seeds(tmp_path, capsys):
+    with pytest.raises(InputError, match="at least 2"):
+        ps.run_explore(noise_seeds((1,)), None, SMALL)
+    one = write_batch(tmp_path / "one", noise_seeds((1,)))
+    assert ps.main(["explore", "--noise", str(one)], settings=SMALL) == 2
+    assert "at least 2" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("where", ["directory", "run_meta"])
+def test_explore_reads_no_log_of_a_refused_seed(tmp_path, capsys, monkeypatch, where):
+    batch = write_batch(tmp_path / "b", noise_seeds((1, 2)))
+    if where == "directory":
+        (batch / "seed_2").rename(batch / "seed_50000")
+    else:
+        path = batch / "seed_2" / "run_meta.json"
+        meta = json.loads(path.read_text(encoding="utf-8"))
+        meta["seed"] = 50_000
+        path.write_text(json.dumps(meta), encoding="utf-8")
+
+    def boom(*_a, **_k):
+        raise AssertionError("a log was read")
+
+    monkeypatch.setattr(ps, "_read_table", boom)
+    assert ps.main(["explore", "--noise", str(batch)], settings=SMALL) == 2
+    assert "1-999" in capsys.readouterr().err

@@ -555,6 +555,22 @@ def check_summary_steps(
             )
 
 
+# The summary.csv columns an analysis reads; inf or NaN in one is a damaged file.
+SUMMARY_FINITE = (
+    "seed", "agent", "final_inventory", "final_cash", "final_pnl_fund", "edge_fund",
+    "inventory_fund", "volume", "steps", "mean_sq_inventory",
+)  # fmt: skip
+
+
+def check_accounts(
+    label: str, seed: int, rows: Sequence[Mapping[str, float]], meta: Mapping[str, Any]
+) -> None:
+    """Exactly one summary row per account, or the integrity sums would run over a part."""
+    problem = pm.account_set_problem(rows, meta)
+    if problem is not None:
+        raise InputError(f"{label} seed {seed}: {problem}")
+
+
 def read_summary(directory: Path) -> dict[int, list[dict[str, float]]]:
     """``summary.csv`` rows by seed (``status`` dropped)."""
     path = directory / "summary.csv"
@@ -566,7 +582,7 @@ def read_summary(directory: Path) -> dict[int, list[dict[str, float]]]:
     with handle:
         reader = csv.DictReader(handle)
         fields = reader.fieldnames or []
-        for col in ("seed", "agent", "final_inventory", "final_cash", "final_pnl_fund"):
+        for col in ("seed", "agent", "final_inventory", "final_cash", "final_pnl_fund", "steps"):
             if col not in fields:
                 raise InputError(f"{path}: column {col!r} missing")
         for col in ("edge_fund", "inventory_fund", "volume"):
@@ -575,8 +591,11 @@ def read_summary(directory: Path) -> dict[int, list[dict[str, float]]]:
         for raw in reader:
             try:
                 row = {k: float(raw[k]) for k in fields if k != "status"}
-            except ValueError as exc:
+            except (TypeError, ValueError) as exc:  # TypeError: a short row
                 raise InputError(f"{path}: {exc}") from None
+            for col in SUMMARY_FINITE:
+                if col in row and not math.isfinite(row[col]):
+                    raise InputError(f"{path} line {reader.line_num}: {col} is {row[col]}")
             rows.setdefault(int(row["seed"]), []).append(row)
     return rows
 
@@ -761,6 +780,7 @@ def reduce_full(
         if seed not in rows:
             raise InputError(f"{label}: summary.csv has no rows for seed {seed}")
         check_summary_steps(label, seed, rows[seed], data.meta)
+        check_accounts(label, seed, rows[seed], data.meta)
         out.seeds.append(seed)
         out.metas.append(data.meta)
         s = pr.summarize_roles(data, trades, parents, p3s)
@@ -811,6 +831,7 @@ def reduce_summary(label: str, scan: Scan) -> TcConfig:
         if seed not in rows:
             raise InputError(f"{label}: summary.csv has no rows for seed {seed}")
         check_summary_steps(label, seed, rows[seed], meta)
+        check_accounts(label, seed, rows[seed], meta)
         mk4 += pt.mk4_problems(meta, seed)
         acct += pm.acct_problems_summary(rows[seed], seed)
         for column in ("final_inventory", "final_cash"):
@@ -1509,7 +1530,7 @@ def replicate(
         data = ps.load_seed_dir(directory)
         agents = pr.maker_agents(meta)
         if flag.kind == "LOOK":
-            trades = p3.load_trades(directory / "trades.csv")
+            trades = p3.load_trades(directory / "trades.csv", meta=meta)
             v = pm.v_path(_opening(meta), data.market["fundamental"])
             f = pm.agent_fills(trades, agents[flag.seat])
             values.append(pm.post_fill_move(f, v, LOOK_HORIZON)[0])

@@ -278,6 +278,8 @@ def _load_market(path: Path, steps: int) -> _Market:
             last = float(row[i_v])
         except ValueError:
             raise InputError(f"{path}: bad fundamental {row[i_v]!r}") from None
+        if not math.isfinite(last):
+            raise InputError(f"{path} line {n + 1}: fundamental {row[i_v]!r} is not finite")
     if n != steps:
         raise InputError(f"{path}: {n} steps, expected {steps}")
     return _Market(
@@ -300,6 +302,8 @@ def _load_final_inventory(path: Path, steps: int, informed_ids: set[int]) -> int
             continue
         if _int(row[i_step], path, "step") != steps:
             continue
+        if row[i_agent] in found:
+            raise InputError(f"{path}: two final-step rows for informed account {row[i_agent]}")
         found.add(row[i_agent])
         total += _int(row[i_inv], path, "inventory")
     if found != wanted:
@@ -339,9 +343,12 @@ def _informed_ids(meta: dict[str, Any]) -> set[int]:
 
 def _opening(meta: dict[str, Any]) -> float:
     try:
-        return float(meta["config"]["market"]["opening_price_ticks"])
+        value = float(meta["config"]["market"]["opening_price_ticks"])
     except (KeyError, TypeError, ValueError):
         raise InputError("run_meta.json has no config.market.opening_price_ticks") from None
+    if not math.isfinite(value):
+        raise InputError(f"config.market.opening_price_ticks {value} is not finite")
+    return value
 
 
 def scan_batch(path: str | Path) -> Scan:
@@ -460,6 +467,8 @@ def _load_ref_error(path: Path, steps: int) -> tuple[np.ndarray, np.ndarray]:
             err.append(abs(float(row[i_ref]) - float(row[i_v])))
         except ValueError:
             raise InputError(f"{path} line {n + 1}: bad reference price or fundamental") from None
+        if not math.isfinite(err[-1]):
+            raise InputError(f"{path} line {n + 1}: reference price or fundamental is not finite")
         stressed.append(row[i_reg] == "stressed")
     if len(err) != steps:
         raise InputError(f"{path}: {len(err)} steps, expected {steps}")

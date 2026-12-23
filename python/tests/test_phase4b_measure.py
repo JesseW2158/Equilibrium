@@ -11,6 +11,7 @@ from statistics import NormalDist
 import numpy as np
 import pytest
 
+from equilibrium_analysis import phase4b_configs as pc
 from equilibrium_analysis import phase4b_measure as bm
 from equilibrium_analysis import seeds as seedrange
 
@@ -161,13 +162,14 @@ def make_dir(tmp_path: Path, *, off_seeds: list[int] | None = None) -> Path:
     on = []
     for s in SEEDS:
         x = rng.normal(size=40)
-        on.append(line(s, x=x, y=0.5 * x + rng.normal(scale=0.1, size=40)))
+        y = 0.5 * x + rng.normal(scale=0.1, size=40)
+        on.append(line(s, x=x, y=y, config_hash=bm.ARM_HASHES["B10"]))
     off = [
         line(
             s,
             burnin_value_shares=float(rng.normal(30, 5)),
             burnin_shares=100.0,
-            config_hash="off",
+            config_hash=bm.ARM_HASHES["B10-off"],
         )
         for s in (off_seeds or SEEDS)
     ]
@@ -291,10 +293,8 @@ class FakeLauncher:
 def write_cfg_dir(tmp_path: Path) -> Path:
     d = tmp_path / "cfgs"
     d.mkdir()
-    for name in ("B10", "B10-off"):
-        (d / f"{name}.json").write_text(
-            json.dumps({"seats": [{"type": "fixed_spread_maker"}]}), encoding="utf-8"
-        )
+    for name, cfg in (("B10", pc.b10()), ("B10-off", pc.b10_off())):
+        (d / f"{name}.json").write_text(json.dumps(cfg), encoding="utf-8")
     return d
 
 
@@ -360,6 +360,57 @@ def test_run_refuses_dealer_config_before_launching(tmp_path: Path) -> None:
             launcher=launcher,
         )
     assert launcher.calls == []
+
+
+@pytest.mark.parametrize("arm", ["B10", "B10-off"])
+def test_run_refuses_a_config_that_is_not_the_arms_canonical_one(tmp_path: Path, arm: str) -> None:
+    cfgs = write_cfg_dir(tmp_path)
+    other = pc.b10_off() if arm == "B10" else pc.b10()  # dealer-free, but the other arm's
+    (cfgs / f"{arm}.json").write_text(json.dumps(other), encoding="utf-8")
+    launcher = FakeLauncher()
+    with pytest.raises(bm.MeasureError, match="canonical"):
+        bm.run_measurement(
+            runner=["r"], tools=["t"], config_dir=cfgs, out=tmp_path / "o",
+            processes=1, launcher=launcher,
+        )  # fmt: skip
+    assert launcher.calls == []
+
+
+def rewrite(base: Path, arm: str, change) -> None:
+    path = base / arm / "measure.jsonl"
+    lines = bm.read_measure(path)
+    change(lines)
+    write_jsonl(path, lines)
+
+
+def test_analyze_refuses_swapped_arms(tmp_path: Path) -> None:
+    base = make_dir(tmp_path)
+    on, off = base / "B10" / "measure.jsonl", base / "B10-off" / "measure.jsonl"
+    a, b = on.read_bytes(), off.read_bytes()
+    on.write_bytes(b)
+    off.write_bytes(a)
+    with pytest.raises(bm.MeasureError, match="config_hash"):
+        bm.analyze(base)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("steps", 5_000), ("h", 20), ("w", 20), ("burn_in_from", 1), ("volume_memory", 500.0)],
+)
+@pytest.mark.parametrize("which", ["every line of one arm", "one line", "both arms"])
+def test_analyze_needs_the_preregistered_settings_on_every_line(
+    tmp_path: Path, key: str, value: float, which: str
+) -> None:
+    base = make_dir(tmp_path)
+
+    def change(lines: list[dict]) -> None:
+        for x in lines[:1] if which == "one line" else lines:
+            x[key] = value
+
+    for arm in ("B10", "B10-off") if which == "both arms" else ("B10-off",):
+        rewrite(base, arm, change)
+    with pytest.raises(bm.MeasureError, match=key):
+        bm.analyze(base)
 
 
 # ---------------------------------------------------------------- power
