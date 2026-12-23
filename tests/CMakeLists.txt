@@ -72,8 +72,8 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # own --list-tests, not of CTest's registrations; both come from the same list
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
-# 485 listed test cases (one more, hidden, in the sources).
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 485)
+# 497 listed test cases (one more, hidden, in the sources).
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 497)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
@@ -480,6 +480,54 @@ equilibrium_add_guard_selftest(NAME core_dependency_guard_agents_include_learn_s
 equilibrium_add_guard_selftest(NAME core_dependency_guard_dealer_include_learn_selftest
     DIR dep_guard_bad_learn_dealer
     VIOLATION [=[learn_include[.]hpp:4: dealer/ file may not include "equilibrium/learn/strategy_grid[.]hpp" [(]hard rule 3[)]]=])
+
+# A bare sibling include is resolved to equilibrium/<dir>/<file> before the agents/ and dealer/
+# allowlists are applied.
+equilibrium_add_guard_selftest(NAME core_dependency_guard_agents_sibling_selftest
+    DIR dep_guard_bad_sibling
+    VIOLATION [=[fixed_spread_maker[.]hpp:4: agents/ file may not include "equilibrium/agents/informed_trader[.]hpp"]=])
+
+equilibrium_add_guard_selftest(NAME core_dependency_guard_dealer_sibling_learn_selftest
+    DIR dep_guard_bad_sibling
+    VIOLATION [=[uses_learner[.]hpp:4: dealer/ file may not include "equilibrium/dealer/learn/regret_learner[.]hpp"]=])
+
+# An include the guard cannot parse is refused.
+equilibrium_add_guard_selftest(NAME core_dependency_guard_macro_include_selftest
+    DIR dep_guard_bad_macro
+    VIOLATION [=[macro_include[.]hpp:5: #include that the guard cannot parse]=])
+
+# Hard rule 5: spaced spellings, and the <random> engines, each pinned to its line.
+foreach(entry IN ITEMS
+        "spaced|5|std::normal_distribution"
+        "spaced|6|std::shuffle"
+        "engines|5|mt19937"
+        "engines|6|mt19937_64"
+        "engines|7|minstd_rand"
+        "engines|8|minstd_rand0"
+        "engines|9|ranlux24_base"
+        "engines|10|ranlux48"
+        "engines|11|knuth_b"
+        "engines|12|linear_congruential_engine"
+        "engines|13|seed_seq"
+        "engines|14|mt19937"
+        "equilibrium/rng|6|mt19937")
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 file)
+    list(GET parts 1 line)
+    list(GET parts 2 token)
+    string(REGEX REPLACE "[^A-Za-z0-9]" "_" label "${file}_${line}")
+    equilibrium_add_guard_selftest(NAME core_dependency_guard_random_${label}_selftest
+        DIR dep_guard_bad_random
+        VIOLATION "${file}[.]hpp:${line}: forbidden token '${token}'")
+endforeach()
+
+# The expected VIOLATION is matched against the violations only: "std::shuffle" is in the
+# report's introduction but in no violation of dep_guard_bad, so the self-test must fail.
+equilibrium_add_expect_test(NAME core_dependency_guard_introduction_selftest
+    COMMAND "${CMAKE_COMMAND}" EXIT 1
+    ARGS "-DSCAN_DIRS=${EQUILIBRIUM_GUARD_FIXTURES}/dep_guard_bad"
+         "-DEXPECT_VIOLATION=std::shuffle" -P "${EQUILIBRIUM_GUARD_SCRIPT}"
+    STDERR [=[self-test: expected a violation matching]=])
 
 add_test(NAME core_dependency_guard_dealer_ok
     COMMAND ${CMAKE_COMMAND}

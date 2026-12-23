@@ -368,8 +368,12 @@ TEST_CASE("shadow: refusals give exit code 2 and write nothing", "[dealer_shadow
         CHECK(!fs::exists(out_path));
     }
     SECTION("bad dealer params") {
-        writeFile(dealer_path, R"({"gamma": -1})");
-        CHECK(cli(config_path, "1900..1900", "4").code == 2);
+        std::string negative = kDealerJson;
+        negative.replace(negative.find("0.05"), 4, "-1");
+        writeFile(dealer_path, negative);
+        const Outcome o = cli(config_path, "1900..1900", "4");
+        CHECK(o.code == 2);
+        CHECK(o.err.find("gamma") != std::string::npos);
         CHECK(!fs::exists(out_path));
     }
 }
@@ -466,4 +470,56 @@ TEST_CASE("shadow: a bad --floors list is refused and nothing is written", "[dea
         CHECK(o.err.find("--floors") != std::string::npos);
     }
     CHECK(!fs::exists(out_path));
+}
+
+TEST_CASE("shadow: an existing --out is refused and left untouched", "[dealer_shadow]") {
+    TempDir dir("existing");
+    const Config config = loadRepoConfig("phase4a/TC_10.json");
+    writeFile(dir.path() / "config.json", equilibrium::io::toJson(config));
+    writeFile(dir.path() / "dealer.json", kDealerJson);
+    // An earlier result, and one of the inputs named again as the output.
+    writeFile(dir.path() / "earlier.jsonl", "earlier result\n");
+    for (const char* name : {"earlier.jsonl", "dealer.json", "config.json"}) {
+        const std::string before = readFile(dir.path() / name);
+        const Outcome o = shadowCli({"shadow", "--config", (dir.path() / "config.json").string(),
+                                     "--dealer-params", (dir.path() / "dealer.json").string(),
+                                     "--seeds", "1900..1900", "--steps", "20", "--out",
+                                     (dir.path() / name).string(), "--focal-seat", "4"});
+        CAPTURE(name, o.err);
+        CHECK(o.code == 2);
+        CHECK(o.err.find("already exists") != std::string::npos);
+        CHECK(readFile(dir.path() / name) == before);
+    }
+}
+
+// A ledger overflow cannot be provoked through a config in a test-sized run, so the last step
+// of the subcommand is tested on its own.
+TEST_CASE("shadow: a ledger overflow writes nothing and exits 3", "[dealer_shadow]") {
+    TempDir dir("overflow");
+    const fs::path out_path = dir.path() / "shadow.jsonl";
+    std::ostringstream err;
+    CHECK(dt::writeShadowOutput(out_path.string(), "{}\n", /*overflow=*/true, err) == 3);
+    CHECK(!fs::exists(out_path));
+    CHECK(err.str().find("overflow") != std::string::npos);
+
+    CHECK(dt::writeShadowOutput(out_path.string(), "{}\n", /*overflow=*/false, err) == 0);
+    CHECK(readFile(out_path) == "{}\n");
+}
+
+TEST_CASE("shadow: the dealer params must give the four calibration keys", "[dealer_shadow]") {
+    for (const char* key : {"gamma", "beta_ticks", "sigma_prior_ticks", "a_prior_ticks"}) {
+        nlohmann::json params = nlohmann::json::parse(kDealerJson);
+        params.erase(key);
+        CompetitiveDealerConfig d;
+        const std::string error = dt::parseDealerParams(params.dump(), d);
+        CAPTURE(key, error);
+        CHECK(error.find(key) != std::string::npos);
+    }
+    // A measured zero, given explicitly, is a value like any other.
+    nlohmann::json zeros = nlohmann::json::parse(kDealerJson);
+    zeros["gamma"] = 0;
+    zeros["beta_ticks"] = 0;
+    zeros["a_prior_ticks"] = 0;
+    CompetitiveDealerConfig d;
+    CHECK(dt::parseDealerParams(zeros.dump(), d).empty());
 }

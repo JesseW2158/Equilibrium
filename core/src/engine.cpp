@@ -189,10 +189,13 @@ struct SimulationEngine::State {
         // that the agents' state never depends on the sink.
         parent_scratch.clear();
         for (std::size_t i = 0; i < seats.size(); ++i) {
-            const std::size_t first = parent_scratch.size();
-            seats[i].agent->drainParentRecords(parent_scratch);
-            for (std::size_t k = first; k < parent_scratch.size(); ++k) {
-                parent_scratch[k].agent = AgentId{static_cast<std::uint32_t>(i + 1)};
+            // Each seat fills an empty vector of its own: it never sees, and cannot change,
+            // the records of the seats before it (ADR-003).
+            std::vector<ParentRecord> drained;
+            seats[i].agent->drainParentRecords(drained);
+            for (ParentRecord& record : drained) {
+                record.agent = AgentId{static_cast<std::uint32_t>(i + 1)};
+                parent_scratch.push_back(record);
             }
         }
         // 7. The snapshot. It only reads; nothing here depends on whether a sink exists.

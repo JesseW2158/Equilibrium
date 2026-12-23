@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from equilibrium_analysis import phase4a_sanity as sn
@@ -45,6 +46,16 @@ def test_check_range_accepts_inside() -> None:
 def test_check_range_refuses_outside_empty_or_repeated(got: list[int]) -> None:
     with pytest.raises(seeds.SeedRangeError):
         seeds.check_range(got, [(1_000, 1_199)])
+
+
+@pytest.mark.parametrize("got", [[5.0], [5.5], [True], [False], ["5"], [None], [[5]], [4, 5.0]])
+def test_check_range_refuses_non_integer_seeds(got: list) -> None:
+    with pytest.raises(seeds.SeedRangeError, match="integer"):
+        seeds.check_range(got, [(0, 10)])
+
+
+def test_check_range_accepts_numpy_integers() -> None:
+    seeds.check_range(np.arange(1_000, 1_005), [(1_000, 1_199)])
 
 
 def test_check_range_refuses_reserved_and_test_even_if_allowed() -> None:

@@ -18,12 +18,14 @@
 // and 276 pairs (4b), and 0,1 gives ADR-011 s1's 12 (index k = 4p + 2si + fi) and 66.
 //
 // --dealer-params is one CompetitiveDealerConfig object in the seat format of the config
-// ("type" optional). The seeds must lie in one interval of the shadow mode of
-// configs/seeds.json. One JSON line per seed goes to --out:
+// ("type" optional). It must give gamma, beta_ticks, sigma_prior_ticks and a_prior_ticks: a
+// missing one is an error, not a default. The seeds must lie in one interval of the shadow mode of
+// configs/seeds.json. --out must not exist. One JSON line per seed goes to it:
 //   {"seed":S,"config_hash":"...","steps":T,"acts":A,"strategies":[{"placement":..,"s":..,
 //    "f":..} x n],"q_lots":[-5,0,5],"differ":[[n(n-1)/2] x 3],"estimators_consistent":b}
 // Exit codes: 0 done, 2 usage, file, config, seed-range or refusal error (nothing is
-// written), 3 a ledger overflow in some seed.
+// written, except that a failed write of --out can leave a partial file), 3 a ledger overflow
+// in some seed (nothing is written).
 
 #include <array>
 #include <cstddef>
@@ -138,6 +140,12 @@ struct ShadowSeedResult {
 // Parses a dealer-params document (one CompetitiveDealerConfig object). Returns "" and sets
 // `out`, or the error text.
 [[nodiscard]] std::string parseDealerParams(std::string_view text, CompetitiveDealerConfig& out);
+
+// The last step of the subcommand: writes the JSON lines of every seed to `out_path` and
+// returns the exit code. With `overflow` (some seed halted with a ledger overflow) it writes
+// nothing and returns 3.
+[[nodiscard]] int writeShadowOutput(const std::string& out_path, const std::string& lines,
+                                    bool overflow, std::ostream& err);
 
 // The "shadow" subcommand; `args` exclude "shadow". Returns the exit code.
 int runShadowCommand(std::span<const std::string_view> args, std::ostream& out,
