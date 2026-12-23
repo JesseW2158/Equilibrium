@@ -16,6 +16,7 @@ namespace equilibrium::runner {
 
 inline constexpr int kExitUsage = 2;     // usage, config, directory or write error
 inline constexpr int kExitOverflow = 3;  // some seed halted with a ledger overflow
+inline constexpr int kExitDiverged = 4;  // 4c modes: some run diverged (ADR-011 s3)
 
 // What run_meta.json says about the binary.
 struct BuildInfo {
@@ -28,7 +29,8 @@ struct SeedResult {
     std::int64_t steps_completed = 0;
     std::int64_t trades = 0;
     bool io_ok = true;
-    std::vector<DealerSeatReport> dealers;  // empty without dealer seats
+    bool diverged = false;  // equilibrium::diverged() of this run (ADR-011 s3)
+    std::vector<DealerSeatReport> dealers;  // empty without dealer seats; moved into run_meta
 };
 
 // Runs config (its seed as it stands) and writes seed_dir: run_meta.json and, in full mode,

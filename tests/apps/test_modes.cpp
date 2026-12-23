@@ -25,6 +25,7 @@
 #include <variant>
 #include <vector>
 
+#include "../core/diverge_fixture.hpp"
 #include "../core/learn_test_config.hpp"
 #include "cli.hpp"
 #include "equilibrium/learn/frozen.hpp"
@@ -143,11 +144,21 @@ er::LearnRun learnRunOf(Harness& h, const std::string& out, std::int64_t episode
                         plumbing,   h.path(out),                        threads};
 }
 
+// Made-up mixes of the two learners of the small config.
+std::vector<std::vector<double>> smallMixes() {
+    std::vector<double> first(12, 0.0);
+    first[0] = 1.0;
+    first[7] = 3.0;
+    return {first, std::vector<double>(12, 1.0 / 12.0)};
+}
+
 // A final.json for the harness's config.
 std::string mixesText(const Harness& h, bool synthetic, double scale = 500.0,
-                      bool complete = true) {
+                      bool complete = true,
+                      const std::vector<std::size_t>& seats = kSeats,
+                      const std::vector<std::vector<double>>& mixes = smallMixes()) {
     er::Provenance p;
-    p.learning_seats = kSeats;
+    p.learning_seats = seats;
     p.config_hash = er::configHash(h.config);
     p.learn_hash = learnHash(learnConfig(100, scale));
     p.learning_seed = 11;
@@ -159,11 +170,7 @@ std::string mixesText(const Harness& h, bool synthetic, double scale = 500.0,
     er::FinalState state;
     state.complete = complete;
     state.episodes_run = 4;
-    std::vector<double> first(12, 0.0);
-    first[0] = 1.0;
-    first[7] = 3.0;
-    std::vector<double> second(12, 1.0 / 12.0);
-    state.average_mixes = {first, second};
+    state.average_mixes = mixes;
     state.played_frequencies = state.average_mixes;
     state.cumulative_regrets = state.average_mixes;
     return er::finalJson(p, state);
@@ -290,7 +297,8 @@ TEST_CASE("a learn run writes clip.json, episodes.jsonl, final.json and run_meta
     CHECK(keys(clip) == std::vector<std::string>{
                             "scale", "evaluations", "clipped_high", "clipped_low", "clip_rate",
                             "max_abs_u", "episodes_requested", "episodes_run", "voided_episodes",
-                            "reproduce_failures", "integrity", "conserved"});
+                            "reproduce_failures", "diverged_runs", "integrity", "conserved"});
+    CHECK(clip.at("diverged_runs") == 0);
     CHECK(clip.at("evaluations") == 3 * 24);
     CHECK(clip.at("max_abs_u") == max_abs_u);
     CHECK(clip.at("reproduce_failures") == 0);
@@ -351,8 +359,9 @@ TEST_CASE("a plumbing learn run writes timing, integrity and profiles only", "[m
           std::vector<std::string>{"learning_seats", "config_hash", "learn_hash",
                                    "episodes_requested", "git_commit", "complete",
                                    "wall_time_seconds", "engine_runs", "episodes_run",
-                                   "voided_episodes", "reproduce_failures", "integrity",
-                                   "conserved", "seeds", "profiles"});
+                                   "voided_episodes", "reproduce_failures", "diverged_runs",
+                                   "integrity", "conserved", "seeds", "profiles"});
+    CHECK(plumbing.at("diverged_runs") == 0);
     CHECK(plumbing.at("complete") == true);
     CHECK(plumbing.at("engine_runs") == 2 * 25);
     CHECK(plumbing.at("seeds") == Json{1950, 1951});
@@ -482,6 +491,7 @@ TEST_CASE("pilot mode writes the equilibrium-pilot-1 file and nothing about payo
                                          {"seeds", {1, 2, 3}}});
     CHECK(pilot.at("counts") == Json{{"halted", 0},
                                      {"reproduce_failures", 0},
+                                     {"diverged_runs", 0},
                                      {"maker_marketable", 0},
                                      {"rejected_orders", 0},
                                      {"rejected_cancels", 0},
@@ -548,7 +558,8 @@ TEST_CASE("pilot mode writes the equilibrium-pilot-1 file and nothing about payo
 
     const Json meta = Json::parse(files.at("run_meta.json"));
     CHECK(keys(meta) == std::vector<std::string>{"mode", "git_commit", "version", "config_hash",
-                                                 "seed_manifest_hash", "seeds"});
+                                                 "seed_manifest_hash", "seeds", "complete"});
+    CHECK(meta.at("complete") == true);
 
     REQUIRE(h.run({"--mode", "pilot", "--config", h.config_path(), "--learning-seats", "1,3",
                    "--eta", "0.25", "--seeds", "1..3", "--threads", "4", "--out",
@@ -658,6 +669,7 @@ TEST_CASE("evaluate mode runs the drawn profile of every seed with the full logs
     CHECK(meta.at("seed_manifest_hash") == er::hex16(er::fnv1a64(h.manifest.text)));
     CHECK(meta.at("thresholds_hash") == er::hex16(er::fnv1a64("thresholds\n")));
     CHECK(meta.at("seeds") == Json{{"first", 100}, {"last", 102}});
+    CHECK(meta.at("diverged_runs") == 0);
 
     REQUIRE(h.run({"--mode", "evaluate", "--plumbing", "--config", h.config_path(), "--mixes",
                    h.path("mixes.json"), "--seeds", "100..102", "--threads", "4", "--out",
@@ -818,7 +830,9 @@ TEST_CASE("frozen deviations hold the others fixed and write every paired payoff
         const Json& line = lines[s];
         CHECK(keys(line) == std::vector<std::string>{"seed", "profile", "source_episode",
                                                      "seats", "halted", "played_reproduced",
-                                                     "conserved", "integrity", "learners"});
+                                                     "conserved", "diverged_runs", "integrity",
+                                                     "learners"});
+        CHECK(line.at("diverged_runs") == 0);
         CHECK(line.at("seed") == seed);
         CHECK(line.at("profile") == Json(profile));
         CHECK(line.at("source_episode") == nullptr);
@@ -857,6 +871,7 @@ TEST_CASE("frozen deviations hold the others fixed and write every paired payoff
     CHECK(meta.at("input_hash") == er::hex16(er::fnv1a64(mixesText(h, true))));
     CHECK(meta.at("counts").at("reproduce_failures") == 0);
     CHECK(meta.at("counts").at("halted") == 0);
+    CHECK(meta.at("counts").at("diverged_runs") == 0);
 }
 
 TEST_CASE("joint deviations sample whole played profiles of non-voided episodes",
@@ -924,4 +939,207 @@ TEST_CASE("deviations counts reproduce failures and halted seeds", "[modes][devi
     REQUIRE(lines.size() == 2);
     CHECK(lines[0].at("halted") == true);
     CHECK(lines[0].at("learners") == nullptr);  // no payoff of a halted seed
+}
+
+// --- divergence (ADR-011 s3) ---------------------------------------------------------------
+
+namespace {
+
+namespace dt = equilibrium::diverge_test;
+
+const std::vector<std::size_t> kFixtureSeats{dt::kDealerSeat};
+
+// The diverging fixture as base config, with a manifest that allows its seeds.
+struct Diverging : Harness {
+    explicit Diverging(const std::string& name) : Harness(name, dt::base()) {
+        const auto parsed = er::parseSeedManifest(R"({
+            "reserved": [[50000, 50999], [51000, 59999]], "test_from": 1000000,
+            "modes": {"learn": [[60000, 99999]], "plumbing": [[1600, 1619]],
+                      "pilot": [[1600, 1619]], "shadow": [], "evaluate": [[1600, 1619]],
+                      "deviations": [[1600, 1619]]}})");
+        REQUIRE(parsed.error == "");
+        manifest = *parsed.manifest;
+        // All weight on strategy 7, which diverges on dt::kSeed.
+        std::vector<double> mix(12, 0.0);
+        mix[7] = 1.0;
+        spit(path("mixes.json"), mixesText(*this, true, 500.0, true, kFixtureSeats, {mix}));
+    }
+
+    er::LearnRun learnFrom(std::uint64_t first_seed, const std::string& name,
+                           bool plumbing = false) {
+        LearnConfig learn = learnConfig(first_seed);
+        learn.learning_seats = kFixtureSeats;
+        return er::LearnRun{config, learn, 3, plumbing, path(name), 1};
+    }
+
+    int pilot(const std::string& seeds, const std::string& name) {
+        return run({"--mode", "pilot", "--config", config_path(), "--learning-seats", "4",
+                    "--eta", "0", "--seeds", seeds, "--out", path(name)});
+    }
+
+    int deviations(const std::string& seeds, const std::string& name) {
+        return run({"--mode", "deviations", "--plumbing", "--source", "frozen", "--config",
+                    config_path(), "--mixes", path("mixes.json"), "--seeds", seeds, "--out",
+                    path(name)});
+    }
+};
+
+// The number of diverged runs among the 13 of `profile` on `seed`, from the core alone.
+int divergedRuns(const Config& base, const std::vector<std::size_t>& profile,
+                 std::uint64_t seed) {
+    int count = 0;
+    for (const Config& c : equilibrium::profileConfigs(base, kFixtureSeats, profile, seed)) {
+        count += equilibrium::diverged(equilibrium::runSummaries(c)) ? 1 : 0;
+    }
+    return count;
+}
+
+// run_batch that also breaks the reproduce check, halts every run, or both.
+auto tampered(bool not_reproduced, bool halted) {
+    return [not_reproduced, halted](std::span<const Config> configs, unsigned threads) {
+        auto runs = er::runAll(configs, threads);
+        if (not_reproduced) {
+            ++runs.front().stats.orders_submitted;
+        }
+        if (halted) {
+            for (RunOutcome& run : runs) {
+                run.status = EngineStatus::LedgerOverflow;
+            }
+        }
+        return runs;
+    };
+}
+
+// The stop message: the episode or seed, the run's index, the gap and the violations.
+void checkStopMessage(const std::string& message, const std::string& what) {
+    INFO(message);
+    for (const std::string& part :
+         {what, std::string("diverged"), std::string("run "), std::string("gap"),
+          std::string("violations")}) {
+        CHECK(message.find(part) != std::string::npos);
+    }
+}
+
+}  // namespace
+
+TEST_CASE("a learn run stops at the first episode with a diverged run", "[modes][divergence]") {
+    Diverging h("diverge_learn");
+    int calls = 0;
+    h.run_batch = [&calls](std::span<const Config> configs, unsigned threads) {
+        ++calls;
+        return er::runAll(configs, threads);
+    };
+    CHECK(er::learnRun(h.learnFrom(dt::kQuietSeed, "out"), h.context()) == 4);
+    CHECK(calls == 2);  // the third episode is never run
+    checkStopMessage(h.err.str(), "episode 1 (seed 1611)");
+
+    const auto files = snapshotDir(h.dir.path() / "out");
+    REQUIRE(files.size() == 4);
+    const Json clip = Json::parse(files.at("clip.json"));
+    CHECK(clip.at("diverged_runs").get<int>() >= 2);  // strategies 7 and 10
+    CHECK(clip.at("episodes_run") == 1);
+    CHECK(clip.at("evaluations") == 12);  // episode 0 only
+    CHECK(clip.at("voided_episodes") == 0);
+    CHECK(clip.at("reproduce_failures") == 0);
+    CHECK(Json::parse(files.at("final.json")).at("complete") == false);
+    const auto lines = jsonLines(files.at("episodes.jsonl"));
+    REQUIRE(lines.size() == 2);  // the header and episode 0
+    CHECK(lines[1].at("seed") == dt::kQuietSeed);
+    er::EpisodesFile episodes;
+    CHECK(er::parseEpisodesFile(files.at("episodes.jsonl"), episodes).find("incomplete") !=
+          std::string::npos);
+
+    // Plumbing too.
+    CHECK(er::learnRun(h.learnFrom(dt::kSeed, "plumbing", true), h.context()) == 4);
+    const Json plumbing = Json::parse(slurp(h.dir.path() / "plumbing" / "plumbing.json"));
+    CHECK(plumbing.at("diverged_runs").get<int>() >= 2);
+    CHECK(plumbing.at("episodes_run") == 0);
+    CHECK(plumbing.at("complete") == false);
+    checkStopMessage(h.err.str(), "episode 0 (seed 1611)");
+}
+
+TEST_CASE("learn exit codes: a reproduce failure, then divergence, then a halt",
+          "[modes][divergence]") {
+    Diverging h("diverge_learn_precedence");
+    h.run_batch = tampered(true, false);
+    CHECK(er::learnRun(h.learnFrom(dt::kSeed, "reproduce"), h.context()) == 2);
+    CHECK(Json::parse(slurp(h.dir.path() / "reproduce" / "clip.json"))
+              .at("diverged_runs")
+              .get<int>() >= 2);
+
+    h.run_batch = tampered(false, true);
+    CHECK(er::learnRun(h.learnFrom(dt::kSeed, "halted"), h.context()) == 4);
+    const Json clip = Json::parse(slurp(h.dir.path() / "halted" / "clip.json"));
+    CHECK(clip.at("voided_episodes") == 0);  // apply does nothing at all
+    CHECK(clip.at("episodes_run") == 0);
+}
+
+TEST_CASE("a pilot stops at the first seed with a diverged run and writes no pilot.json",
+          "[modes][divergence]") {
+    Diverging h("diverge_pilot");
+    int calls = 0;
+    h.run_batch = [&calls](std::span<const Config> configs, unsigned threads) {
+        ++calls;
+        return er::runAll(configs, threads);
+    };
+    CHECK(h.pilot("1610..1612", "out") == 4);
+    CHECK(calls == 2);  // seed 1612 is never run
+    checkStopMessage(h.err.str(), "seed 1611");
+
+    const auto files = snapshotDir(h.dir.path() / "out");
+    REQUIRE(files.size() == 1);
+    const Json meta = Json::parse(files.at("run_meta.json"));
+    CHECK(meta.at("complete") == false);
+    const std::vector<std::vector<double>> uniform{uniformMix()};
+    const auto profile = equilibrium::drawProfile(kFixtureSeats, uniform, dt::kSeed);
+    CHECK(meta.at("counts").at("diverged_runs") == divergedRuns(h.config, profile, dt::kSeed));
+    CHECK(meta.at("counts").at("halted") == 0);
+    CHECK(meta.at("counts").at("reproduce_failures") == 0);
+
+    h.run_batch = tampered(true, false);
+    CHECK(h.pilot("1611..1612", "reproduce") == 2);
+    h.run_batch = tampered(false, true);
+    CHECK(h.pilot("1611..1612", "halted") == 4);
+    CHECK_FALSE(fs::exists(h.dir.path() / "halted" / "pilot.json"));
+}
+
+TEST_CASE("deviations finish with diverged runs, count them and exit 4", "[modes][divergence]") {
+    Diverging h("diverge_deviations");
+    CHECK(h.deviations("1610..1612", "out") == 4);
+    const auto lines = jsonLines(slurp(h.dir.path() / "out" / "deviations.jsonl"));
+    REQUIRE(lines.size() == 3);  // it finishes
+    const int expected = divergedRuns(h.config, {7}, dt::kSeed);
+    CHECK(expected == 3);  // the played run, its repeat and strategy 10
+    CHECK(lines[0].at("diverged_runs") == 0);
+    CHECK(lines[1].at("diverged_runs") == expected);
+    const int third = divergedRuns(h.config, {7}, 1'612);
+    CHECK(lines[2].at("diverged_runs") == third);
+    CHECK(Json::parse(slurp(h.dir.path() / "out" / "run_meta.json"))
+              .at("counts")
+              .at("diverged_runs") == expected + third);
+
+    h.run_batch = tampered(true, false);
+    CHECK(h.deviations("1611..1611", "reproduce") == 2);
+    h.run_batch = tampered(false, true);
+    CHECK(h.deviations("1611..1611", "halted") == 4);
+}
+
+TEST_CASE("evaluate finishes with a diverged seed, counts it and exits 4",
+          "[modes][divergence]") {
+    Diverging h("diverge_evaluate");
+    for (const std::string log : {"full", "summary"}) {
+        INFO(log);
+        CHECK(h.run({"--mode", "evaluate", "--plumbing", "--config", h.config_path(), "--mixes",
+                     h.path("mixes.json"), "--seeds", "1610..1612", "--log", log, "--out",
+                     h.path(log)}) == 4);
+        const auto files = snapshotDir(h.dir.path() / log);
+        CHECK(files.contains("summary.csv"));
+        CHECK(files.contains("seed_1612/run_meta.json"));  // it finishes
+        const int expected =
+            1 + (equilibrium::diverged(equilibrium::runSummaries(dt::base(1'612))) ? 1 : 0);
+        CHECK(Json::parse(files.at("run_meta.json")).at("diverged_runs") == expected);
+    }
+    CHECK(h.run({"--mode", "evaluate", "--plumbing", "--config", h.config_path(), "--mixes",
+                 h.path("mixes.json"), "--seeds", "1610..1610", "--out", h.path("quiet")}) == 0);
+    CHECK(Json::parse(slurp(h.dir.path() / "quiet" / "run_meta.json")).at("diverged_runs") == 0);
 }

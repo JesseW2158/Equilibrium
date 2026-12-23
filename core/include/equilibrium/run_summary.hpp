@@ -50,9 +50,13 @@ public:
     // a trade named an account that is not in the snapshot (no edge or inventory term is
     // accumulated for that step). No out-of-range access, in any build.
     [[nodiscard]] bool consistent() const noexcept;
+    // Largest |reference_price - fundamental| over the snapshots accumulated; 0 before the
+    // first. A non-finite gap is returned as +infinity.
+    [[nodiscard]] double maxReferenceGap() const noexcept;
 
 private:
     bool consistent_ = true;
+    double max_reference_gap_ = 0.0;
     double previous_fundamental_ = 0.0;
     std::vector<Qty> previous_inventory_;
     std::int64_t steps_ = 0;

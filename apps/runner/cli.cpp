@@ -359,7 +359,9 @@ std::string usageText() {
            "\n"
            "Exit codes: 0 all seeds finished; 2 usage, config, directory or write error (4c\n"
            "modes: also any refusal, a reproduce failure or a worker error);\n"
-           "3 some seed halted with a ledger overflow (all files are still written).\n";
+           "3 some seed halted with a ledger overflow (all files are still written);\n"
+           "4 (4c modes) some run diverged: learn and pilot stop there, evaluate and\n"
+           "deviations finish. Where several apply, 2 comes before 4 and 4 before 3.\n";
 }
 
 }  // namespace equilibrium::runner
