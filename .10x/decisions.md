@@ -906,3 +906,9 @@ Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measure
 - The hashes the pilot, the learning runs and the evaluation must match: **FF 7ca7438b112d60dd, N4 61ce61a2c648785c, N2 3bfb012c2e2a64a8, N1 fd18eecf8f931559**. The first set (FF f3a40d3b36b5422d, N4 418523022f0c6bdc, N2 7af9bc957db16c18, N1 682ac3b1c3faabc9) was used for the first distinctness entry and is void.
 - The only difference is `sigma_half_life_steps`, 100 to 1,000,000, in every competitive-dealer seat (`phase4c_configs.py`). `configs/phase4b/` is unchanged. The ten synthetic plumbing inputs differ only in the config hash.
 - lambda = 0 and the learning seeds L (FF 1, N4 2, N2 3, N1 4) stand.
+
+### 2026-12-23 — REPRO passed; distinctness repeated with the new half-life, every required pair distinct
+- **REPRO:** 6fd9e51 (master, end of 4b) against d0446a0 (divergence checks merged), both gcc-release and clean; `phase3_f`, `T`, `TC_10` and `D`, seeds 1-10, 10,000 steps, `--log full`. All 164 CSV files are byte-identical, the file sets are the same, and `run_meta.json` differs only in `git_commit`. If core, io or apps change before the attempt, it is run again.
+- **Distinctness** (rule of 2026-12-17; B10, focal seat 4, seeds 1,400-1,499, 10,000 steps, floors 0,1): the dealer file is the first run's with `sigma_half_life_steps` = 1e6 and nothing else changed. 1,000,000 acts, no failing pair, no behavioural duplicate, estimators consistent. The closest pairs differ on 12.5% of acts at their best q, against the 10% rule: behind, f = 0 against f = 1, at s = 1 and at s = 4.
+- The q = 0 rows match the first run exactly on all 100 seeds, as they must: the skew is zero there, so sigma does not enter. The rows at q = -5 and +5 differ from the first run.
+- The 4c grid stands. Output: `data/sim_results/phase4c_distinct_hl1e6/` (gitignored); the first run's directory is kept.
