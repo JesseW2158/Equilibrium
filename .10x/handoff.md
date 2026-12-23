@@ -11,7 +11,11 @@
 - **ADR-011 is Accepted (draft 9)**: the plumbing-pilot rule plus advisor review 4 (5 blocking items, all applied). See the review record. It also served as the 4c header review.
 - Steps 1-3 of "Next steps" are done by the commit that contains this block.
 - **Spec 4.11** now lists the modes pilot, evaluate and deviations (user approval, 2026-12-22).
-- **Codebase review (step 4):** the user chose the 4-part Codex review, after midnight (2026-12-23). Step 5 (implementation) starts after its findings are fixed.
+- **Codebase review (step 4):** done 2026-12-23; triage in `.10x/reviews/phase-4c-codex-codebase-review.md`. C++ fixes merged. Python fixes: branch `phase-4c-review-py`, in progress.
+- **Implementation (step 5):** merged on `phase-4c`: learner core, seed manifest, 4c configs, `pilot_select`, runner modes learn, pilot, evaluate and deviations. In progress: the evaluation analysis (checks 1-6 and the rehearsal), branch `phase-4c-analysis`; it needs an advisor review.
+- **Run order (step 6):** lambda, L and the expected config hashes are recorded; distinctness (1,400-1,499) is done and every required pair is distinct (decisions.md, 2026-12-23). Next is the pilot, which waits for the user's decision on delta (5,000 proposed, `.10x/sanity/phase-4c-thresholds-DRAFT.md`).
+- **Timing:** measure learning throughput on a quiet machine before E is fixed; the figures so far were taken with other builds running.
+- Do not create `.10x/sanity/phase-4c-thresholds.md` early: it unlocks evaluate and deviations.
 
 ### Where things stand
 - **master 6fd9e51** (the 4b merge): CI run 50196022226 green on all 7 jobs, checked 2026-12-17.

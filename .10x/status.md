@@ -1,9 +1,9 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 4c (the regret learner), branch `phase-4c`: design done (ADR-011), no 4c code yet. Phase 4b is merged to master (6fd9e51; gate FAIL on A-NULL reported as found).
-**Last Updated:** 2026-12-22 by orchestrator (Opus)
-**Health:** On Track. Next: the Codex codebase review (after midnight, 2026-12-23), fixes, then implementation per ADR-011 s8 and s9.
+**Current Phase:** Phase 4c (the regret learner), branch `phase-4c`: ADR-011 accepted; learner core, seed manifest and runner modes merged; distinctness done; evaluation analysis in progress. Phase 4b is merged to master (6fd9e51; gate FAIL on A-NULL reported as found).
+**Last Updated:** 2026-12-23 by orchestrator (Opus)
+**Health:** On Track. Next: the Python fixes of the Codex codebase review (`.10x/reviews/phase-4c-codex-codebase-review.md`), the evaluation analysis, then the pilots once the user has decided delta.
 
 ## Progress
 
