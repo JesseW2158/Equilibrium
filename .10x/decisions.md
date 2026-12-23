@@ -921,3 +921,11 @@ Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measure
 - It covers 80 seeds shared by all cells. It bounds a cell's divergence rate at about 3.7% (95%), so the check in every mode stays on.
 - No payoff was read. Output: `data/sim_results/phase4c_stability/` (gitignored).
 - **Next:** the four pilots on seeds 1,500-1,599 at d0446a0, with the hashes recorded above and eta = 0, then `pilot_select` once.
+
+### 2026-12-23 — Pilots and pilot_select: the learners train on pnl_fund; S per run
+- Four pilots (FF, N4, N2, N1), seeds 1,500-1,599, 10,000 steps, eta = 0, build d0446a0 (gcc-release, clean), 10,000 engine runs. Halted, diverged, reproduce, integrity and conservation counts are 0 in all four.
+- `pilot_select` ran once: pooled median of log(sd_Edge) - log(sd_PnlFund) = **+0.0717** over 528 pairs, no ties. By the U3 rule (ADR-011 s2, below 0 selects Edge) the estimator is **pnl_fund** for every learning run. The margin is small (sd_Edge about 7% larger at the median), and the choice is not revisited.
+- **S** (2 x max abs(u) under pnl_fund): FF 282196.4119825292, N4 178777.82355361435, N2 134321.17772765877, N1 218809.7984820021. Copied from `pilot_select.json` into each `learn.json` without rounding.
+- As ADR-011 s6 (ii) requires: 4b's fixed-spread baseline was selected on E, and this is stated beside every comparison with it.
+- No mean payoff was written or read. The extrema of u in the pilot files are the only payoff figures there. Output: `data/sim_results/phase4c_pilot/` (gitignored).
+- **Next:** plumbing timing on a quiet machine (learning 1,950-1,999, evaluation 1,600-1,699), then the user's wall-clock budget, which fixes E.
