@@ -19,8 +19,9 @@ from equilibrium_analysis import phase4a_metrics as pm
 # Constants fixed by the draft thresholds file (the only place a number is written)
 # ======================================================================================
 
-DELTA = 5_000.0  # the tolerance in u units; proposed, the user still confirms it
+DELTA = 5_000.0  # the tolerance in u units; confirmed by the user on 2026-12-23
 STEPS = 10_000
+MAX_REFERENCE_GAP = 1_000.0  # ticks of |reference - fundamental|; above it a run diverged
 WINDOW = (1_001, 10_000)  # checks 4 to 6, inclusive steps
 ATTEMPT_BLOCKS = {"1": (51_200, 51_399), "rerun": (51_400, 51_599)}
 REHEARSAL_BLOCK = (1_600, 1_699)

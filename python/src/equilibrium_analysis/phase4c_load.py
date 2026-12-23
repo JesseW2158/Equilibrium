@@ -271,10 +271,32 @@ def load_episodes(path: Path, run: LearningRun) -> None:
     run.commits.add(_commit(header))
 
 
+def _diverged(doc: Any) -> int:
+    """The recorded ``diverged_runs``: required, an integer (TypeError or KeyError otherwise)."""
+    value = doc["diverged_runs"]
+    if type(value) is not int:
+        raise TypeError("diverged_runs is not an integer")
+    return value
+
+
+def reference_gap(seed_dir: Path) -> tuple[float, int]:
+    """(largest |reference_price - fundamental| over market.csv, its number of rows); a gap that
+    is not finite is infinity (ADR-011 s3). Only these two columns are read."""
+    path = Path(seed_dir) / "market.csv"
+    rows = ps._read_table(path, ps.MARKET_HEADER)
+    ref, v = (
+        np.array(ps._column(rows, ps.MARKET_HEADER, name, ps._float_or_nan, path))
+        for name in ("reference_price", "fundamental")
+    )
+    gaps = np.abs(ref - v)
+    return (float(gaps.max()) if np.isfinite(gaps).all() else math.inf), len(rows)
+
+
 def _count_problems(doc: Mapping[str, Any], where: str) -> list[str]:
     """The non-zero integrity counts of a clip.json (read from the file: exit 0 is not clean)."""
     counts = {**doc["integrity"], "reproduce_failures": doc["reproduce_failures"]}
     counts["voided_episodes (halted runs)"] = doc["voided_episodes"]
+    counts["diverged_runs"] = _diverged(doc)
     out = [f"{where}: {k} = {v}" for k, v in counts.items() if v != 0]
     if doc["conserved"] is not True:
         out.append(f"{where}: CONS-T failed (conserved is false)")
@@ -352,6 +374,10 @@ def frozen_meta(
     seeds = meta.get("seeds")
     if not isinstance(seeds, dict) or not all(type(seeds.get(k)) is int for k in ("first", "last")):
         raise Refusal(f"{path}: no seed range")
+    try:
+        _diverged(meta if mode == "evaluate" else meta["counts"])
+    except (KeyError, TypeError):
+        raise Refusal(f"incomplete input: {path} lacks an integer diverged_runs") from None
     return meta
 
 
@@ -401,6 +427,7 @@ def load_deviations(
     good: dict[int, tuple[list[int], dict[str, np.ndarray]]] = {}
     problems: dict[int, list[str]] = {}
     seen: set[int] = set()
+    diverged_in_lines = 0
     for text in raw.split(b"\n"):
         if not text:
             continue
@@ -417,6 +444,15 @@ def load_deviations(
         if line.get("seats") != run.seats:
             raise Refusal(f"{path}: seed {seed} has other seats than the input's")
         mine: list[str] = []
+        try:
+            diverged = _diverged(line)
+        except (KeyError, TypeError):
+            raise Refusal(
+                f"incomplete input: {path}: seed {seed} lacks an integer diverged_runs"
+            ) from None
+        diverged_in_lines += diverged
+        if diverged != 0:
+            mine.append(f"seed {seed}: diverged_runs = {diverged}")
         integrity = line.get("integrity")
         for key in INTEGRITY_KEYS:
             if not isinstance(integrity, dict) or integrity.get(key) != 0:
@@ -439,8 +475,13 @@ def load_deviations(
     for seed in block:
         if seed not in seen:
             problems[seed] = [f"seed {seed}: no readable line"]
-    counts = meta.get("counts")
-    if not problems and (not isinstance(counts, dict) or any(v != 0 for v in counts.values())):
+    counts = meta["counts"]  # a dict with diverged_runs: frozen_meta
+    if counts["diverged_runs"] != diverged_in_lines:
+        problems[-1] = [
+            f"{where}: run_meta diverged_runs = {counts['diverged_runs']}, "
+            f"the lines add up to {diverged_in_lines}"
+        ]
+    if not problems and any(v != 0 for v in counts.values()):
         problems[-1] = [f"{where}: run_meta counts are not all 0"]
     seeds = sorted(good)
     n = len(run.seats)
@@ -486,7 +527,7 @@ class SeedStats:
 
 
 CHECK_IDS = ("MK4", "CONS", "CONS-T", "BOOK", "CAP", "INF-PX", "PAR", "ACCT",
-             "DL-POST", "DL-FLOOR", "DL-EST")  # fmt: skip
+             "DL-POST", "DL-FLOOR", "DL-EST", "DIVERGED")  # fmt: skip
 
 
 @dataclass
@@ -502,6 +543,7 @@ class EvaluateRun:
         default_factory=lambda: {k: {} for k in CHECK_IDS}
     )
     damaged: dict[int, str] = field(default_factory=dict)
+    gaps: dict[int, float] = field(default_factory=dict)  # seeds with a readable market.csv
     has_parents: bool = False
 
     @property
@@ -666,6 +708,31 @@ def _load_eval_seed(
         out.stats[seed] = stats
 
 
+def _check_diverged(out: EvaluateRun, seed: int, directory: Path, meta: Mapping[str, Any]) -> None:
+    """Recompute whether one evaluate run diverged (ADR-011 s3), from market.csv and the dealers
+    entries. An unreadable part is left to the OUTPUT item, which then voids."""
+    try:
+        gap, _ = reference_gap(directory)
+    except UNREADABLE:
+        return
+    out.gaps[seed] = gap
+    found = []
+    if not gap <= c.MAX_REFERENCE_GAP:
+        found.append(
+            f"seed {seed}: largest |reference_price - fundamental| is {gap:g} ticks, above "
+            f"{c.MAX_REFERENCE_GAP:g}"
+        )
+    try:
+        dealers = meta["dealers"]
+        if any(d["builder_violations"] != 0 for d in dealers):
+            found.append(f"seed {seed}: a builder violation")
+        if any(d["estimators_consistent"] is not True for d in dealers):
+            found.append(f"seed {seed}: an inconsistent estimator")
+    except (KeyError, TypeError):
+        pass
+    out.checks["DIVERGED"][seed] = found
+
+
 def load_evaluate(
     directory: Path, run: LearningRun, meta: Mapping[str, Any], settings: Settings, *, clean: bool
 ) -> EvaluateRun:
@@ -692,10 +759,17 @@ def load_evaluate(
     except UNREADABLE:
         rows = {}
     for seed, seed_dir, seed_meta in scan:
+        _check_diverged(out, seed, seed_dir, seed_meta)
         try:
             _load_eval_seed(out, seed, seed_dir, seed_meta, rows, run.seats, settings)
         except UNREADABLE as exc:
             out.damaged[seed] = f"missing or unreadable output ({type(exc).__name__})"
+    recorded = meta["diverged_runs"]
+    recomputed = sum(1 for found in out.checks["DIVERGED"].values() if found)
+    if recorded != recomputed:
+        out.checks["DIVERGED"][-1] = [
+            f"run_meta diverged_runs = {recorded}, the analysis recomputed {recomputed}"
+        ]
     return out
 
 
@@ -856,6 +930,8 @@ _CHECK_TEXT = {
     "DL-POST": "trades whose incoming account is a dealer",
     "DL-FLOOR": "floor_violations and builder_violations of every dealer",
     "DL-EST": "estimators_consistent of every dealer",
+    "DIVERGED": "runs with |reference - fundamental| above 1,000 ticks or not finite, a builder "
+    "violation or an inconsistent estimator, and agreement with the recorded diverged_runs",
 }
 
 
@@ -876,7 +952,8 @@ def learning_item(run: LearningRun) -> sn.Item:
     return sn._count_item(
         "LEARNING",
         run.pop,
-        "halts, reproduce failures, integrity counts and CONS-T over every learning run",
+        "halts, reproduce failures, diverged runs, integrity counts and CONS-T over every "
+        "learning run",
         "all 0",
         run.problems,
     )
@@ -894,7 +971,7 @@ def integrity_items(attempt: Attempt) -> list[sn.Item]:
                 _seed_item(
                     "DEVIATIONS",
                     f"{pop} {source}",
-                    "halted, reproduce, integrity counts, CONS-T and missing lines",
+                    "halted, reproduce, integrity counts, CONS-T, diverged runs and missing lines",
                     run.problems,
                     run.n_block,
                     counts_only,
@@ -911,9 +988,6 @@ def integrity_items(attempt: Attempt) -> list[sn.Item]:
         for id_ in CHECK_IDS:
             if id_ == "PAR" and not run.has_parents:
                 continue
-            items.append(
-                _seed_item(
-                    id_, config, _CHECK_TEXT[id_], run.checks[id_], len(run.seeds), counts_only
-                )
-            )
+            n = len(run.gaps) if id_ == "DIVERGED" else len(run.seeds)
+            items.append(_seed_item(id_, config, _CHECK_TEXT[id_], run.checks[id_], n, counts_only))
     return items

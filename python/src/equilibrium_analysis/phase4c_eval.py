@@ -51,7 +51,9 @@ COARSE_F = (
     "price-matching rules; strategies cannot condition on rivals' history, so 'collusion' means a "
     "supra-competitive outcome only"
 )
-DELTA_NOTE = "delta is proposed in the draft thresholds file and not yet confirmed by the user"
+DELTA_NOTE = (
+    "delta = 5,000 was confirmed by the user on 2026-12-23, before any pilot or learning run"
+)
 READING_NOTES = (
     "The field is not an equilibrium (carry-forward i).",
     "The dealer's a is a market-wide average over all aggressor volume, not conditioned on the "
@@ -487,6 +489,18 @@ def dealers_item(attempt: ld.Attempt, pop: str) -> sn.Item:
     )  # fmt: skip
 
 
+def max_gap_item(attempt: ld.Attempt, pop: str) -> sn.Item:
+    gaps = attempt.evaluate[pop].gaps
+    if not gaps:
+        raise Unevaluable(f"{pop}: no readable market.csv")
+    largest = max(gaps.values())
+    return sn.Item(
+        "MAX-GAP", pop, "largest |reference_price - fundamental| over every step of every seed",
+        sn.NONE, "info", False, "ticks", estimate=largest,
+        note=f"largest {largest:g} ticks over {len(gaps)} seeds",
+    )  # fmt: skip
+
+
 def population_item(attempt: ld.Attempt, id_: str, pop: str, settings: ld.Settings) -> sn.Item:
     """ANCHOR, CAPSHARE and ST3 by the Phase 3 definitions, reported."""
     _evaluate(attempt, pop)  # every seed complete
@@ -583,6 +597,7 @@ def reported_items(attempt: ld.Attempt, settings: ld.Settings, rec: Recorder) ->
         add("GRID-MASS", pop, lambda pop=pop: grid_mass_item(attempt, pop))
         add("INVENTORY-FUND", pop, lambda pop=pop: inventory_fund_item(attempt, pop, settings))
         add("DEALERS", pop, lambda pop=pop: dealers_item(attempt, pop))
+        add("MAX-GAP", pop, lambda pop=pop: max_gap_item(attempt, pop))
         for id_ in ("ANCHOR", "CAPSHARE", "ST3"):
             add(id_, pop, lambda id_=id_, pop=pop: population_item(attempt, id_, pop, settings))
     return out

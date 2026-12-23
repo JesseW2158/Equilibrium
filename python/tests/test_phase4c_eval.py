@@ -156,6 +156,7 @@ def write_learning(root: Path, pop: str, synthetic: bool, tweaks: dict) -> Path:
         "episodes_run": 10,
         "voided_episodes": 0,
         "reproduce_failures": 0,
+        "diverged_runs": 0,
         "integrity": {"maker_marketable": 0, "rejected_orders": 0, "rejected_cancels": 0},
         "conserved": True,
     }
@@ -244,6 +245,7 @@ def write_evaluate(
     write_summary(d, rows)
     meta = frozen_meta(pop, "evaluate", seeds, input_hash, thresholds_hash, plumbing)
     meta["log"] = "full"
+    meta["diverged_runs"] = 0
     if "eval_meta" in tweaks:
         tweaks["eval_meta"](pop, meta)
     dump(d / "run_meta.json", meta)
@@ -287,6 +289,7 @@ def write_deviations(
             "halted": False,
             "played_reproduced": True,
             "conserved": True,
+            "diverged_runs": 0,
             "integrity": {"maker_marketable": 0, "rejected_orders": 0, "rejected_cancels": 0},
             "learners": [
                 {
@@ -316,6 +319,7 @@ def write_deviations(
         "rejected_orders": 0,
         "rejected_cancels": 0,
         "conservation_failures": 0,
+        "diverged_runs": 0,
     }
     if "dev_meta" in tweaks:
         tweaks["dev_meta"](pop, source, meta)
@@ -427,6 +431,9 @@ def test_the_good_world_passes_every_gated_item(good):
     assert "approximate CCE of the 12-strategy game" in report["claim"]
     assert len(report["thresholds_sha256"]) == 64
     assert report["delta"] == 5_000.0
+    assert report["delta_note"] == (
+        "delta = 5,000 was confirmed by the user on 2026-12-23, before any pilot or learning run"
+    )
     assert all(i["status"] == "pass" for i in integrity["items"] if i["gated"])
     assert integrity["held_for_advisor"] == []
 
@@ -558,7 +565,37 @@ def second_commit(pop, seed, data, tr, parents, quotes):
         data.meta["git_commit"] = "f" * 40
 
 
+def drop_in(name, key, pop="n2"):
+    def fn(p, doc):
+        if p == pop:
+            del doc[key]
+
+    return {name: fn}
+
+
+def drop_count(p, s, meta):
+    if (p, s) == ("n4", "joint"):
+        del meta["counts"]["diverged_runs"]
+
+
+def drop_line_key(p, s, seed, line):
+    if (p, s) == ("ff", "frozen") and seed == SEEDS[1]:
+        del line["diverged_runs"]
+
+
+def text_count(p, s, meta):
+    if (p, s) == ("n2", "frozen"):
+        meta["counts"]["diverged_runs"] = "0"
+
+
 BUILD_REFUSALS = {
+    "clip without diverged_runs": drop_in("clip", "diverged_runs"),
+    "clip diverged_runs not an integer": set_in("clip", "diverged_runs", False),
+    "evaluate without diverged_runs": drop_in("eval_meta", "diverged_runs"),
+    "evaluate diverged_runs not an integer": set_in("eval_meta", "diverged_runs", 0.0),
+    "deviations counts without diverged_runs": {"dev_meta": drop_count},
+    "deviations counts diverged_runs not an integer": {"dev_meta": text_count},
+    "deviation line without diverged_runs": {"dev_line": drop_line_key},
     "incomplete final": set_in("final", "complete", False),
     "episodes short": {"episodes": truncate_episodes},
     "learning synthetic": set_in("final", "synthetic", True),
@@ -746,7 +783,41 @@ def quote_not_a_price(pop, seed, data, tr, parents, quotes):
         quotes[0][2] = "inf"
 
 
+def gap_at(pop_, seed_, gap, recorded=None):
+    """|reference - fundamental| of ``gap`` at step 20 of one evaluate seed."""
+
+    def seed_fn(pop, seed, data, tr, parents, quotes):
+        if (pop, seed) == (pop_, seed_):
+            data.market["reference_price"][19] = data.market["fundamental"][19] - gap
+
+    def meta_fn(pop, meta):
+        if pop == pop_ and recorded is not None:
+            meta["diverged_runs"] = recorded
+
+    return {"eval_seed": seed_fn, "eval_meta": meta_fn}
+
+
+def diverged_line(count, counts):
+    def line_fn(pop, source, seed, line):
+        if (pop, source, seed) == ("n4", "joint", SEEDS[0]):
+            line["diverged_runs"] = count
+
+    def meta_fn(pop, source, meta):
+        if (pop, source) == ("n4", "joint"):
+            meta["counts"]["diverged_runs"] = counts
+
+    return {"dev_line": line_fn, "dev_meta": meta_fn}
+
+
 INTEGRITY = {
+    "learning recorded diverged": (set_in("clip", "diverged_runs", 1, pop="n2"), "LEARNING"),
+    "evaluate gap": (gap_at("n4", SEEDS[1], 1_001.0, recorded=1), "DIVERGED"),
+    "evaluate gap not recorded": (gap_at("n1", SEEDS[0], 1_001.0), "DIVERGED"),
+    "evaluate gap not finite": (gap_at("ff", SEEDS[0], float("nan"), recorded=1), "DIVERGED"),
+    "evaluate recorded only": (set_in("eval_meta", "diverged_runs", 1, pop="n2"), "DIVERGED"),
+    "deviation diverged": (diverged_line(1, 1), "DEVIATIONS"),
+    "deviation line without counts": (diverged_line(2, 0), "DEVIATIONS"),
+    "deviation counts without line": (diverged_line(0, 1), "DEVIATIONS"),
     "rejected order": (rejected("n1", SEEDS[1]), "MK4"),
     "lost account row": ({"rows": account_row_lost}, "OUTPUT"),
     "non-finite summary": ({"rows": not_finite}, "OUTPUT"),
@@ -777,6 +848,53 @@ def test_an_integrity_failure_voids_every_population(tmp_path, name):
         if i["gated"] and i["id"] in ("FF-BR", "CCE-4", "CCE-2", "HS-4"):
             assert "VOID" in i["note"]
     assert "approximate CCE" not in report["claim"]
+
+
+def test_a_gap_of_exactly_1000_ticks_is_not_diverged(tmp_path):
+    world = build(tmp_path, tweaks=gap_at("n4", SEEDS[1], 1_000.0))
+    out = tmp_path / "out"
+    assert run(world, out) == 0
+    report = report_of(out)
+    assert one(report, "DIVERGED", "n4 evaluate")["status"] == "pass"
+    assert one(report, "MAX-GAP", "n4")["estimate"] == 1_000.0
+    assert one(report, "MAX-GAP", "ff")["estimate"] == 1.0  # ref = V + 1 in the made world
+    assert not one(report, "MAX-GAP", "n2")["gated"]
+
+
+def test_the_largest_gap_is_reported_when_it_is_not_finite(tmp_path):
+    world = build(tmp_path, tweaks=gap_at("ff", SEEDS[0], float("inf"), recorded=1))
+    out = tmp_path / "out"
+    assert run(world, out) == 1
+    report = report_of(out)
+    assert report["verdict"] == "VOID"
+    item = one(report, "MAX-GAP", "ff")
+    assert item["estimate"] is None and "inf" in item["note"]
+
+
+def test_recorded_and_recomputed_divergence_must_agree(tmp_path):
+    """A builder violation is a diverged run: recorded 0 disagrees, recorded 1 agrees."""
+
+    def violation(recorded):
+        def seed_fn(pop, seed, data, tr, parents, quotes):
+            if (pop, seed) == ("n2", SEEDS[0]):
+                data.meta["dealers"][0]["builder_violations"] = 1
+
+        def meta_fn(pop, meta):
+            if pop == "n2":
+                meta["diverged_runs"] = recorded
+
+        return {"eval_seed": seed_fn, "eval_meta": meta_fn}
+
+    for recorded in (0, 1):
+        root = tmp_path / str(recorded)
+        root.mkdir()
+        world = build(root, tweaks=violation(recorded))
+        assert run(world, root / "out") == 1
+        report = report_of(root / "out")
+        item = one(report, "DIVERGED", "n2 evaluate")
+        assert item["status"] == "fail"
+        assert ("recomputed 1" in item["note"]) == (recorded == 0)
+        assert one(report, "DL-FLOOR", "n2 evaluate")["status"] == "fail"
 
 
 def test_the_numbers_are_still_reported_when_void(tmp_path):
@@ -907,7 +1025,11 @@ def test_rehearsal_runs_end_to_end_and_writes_counts_and_timings_only(tmp_path, 
     assert all(row["state"] == "completed" for row in doc["completion"])
     done = {row["id"] for row in doc["completion"]}
     assert {"FF-BR", "CCE-4", "CCE-2", "HS-4", "CHECK3", "CHECK5-SPREAD", "CHECK6",
-            "ANCHOR", "CAPSHARE", "ST3", "LOOK", "TOO-GOOD", "INVENTORY-FUND"} <= done  # fmt: skip
+            "ANCHOR", "CAPSHARE", "ST3", "LOOK", "TOO-GOOD", "INVENTORY-FUND",
+            "MAX-GAP"} <= done  # fmt: skip
+    assert {"n4 evaluate", "ff evaluate"} <= {
+        row["config"] for row in doc["integrity"] if row["id"] == "DIVERGED"
+    }
     for word in ("supports", "against", "inconclusive", "PASS", "FAIL", "gamma", "epsilon"):
         assert word not in text and word not in files["rehearsal.json"]
 
