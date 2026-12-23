@@ -65,6 +65,6 @@ int64 limit), 23 (parent_qty 0, refused by validate()).
 
 ## Status
 
-Python fixes: branch phase-4c-review-py. Core, io and apps fixes, and LIB 6 and 12: after the
-learner-core and seed-manifest branches merge, because they share files. No threshold, statistic or
+Core, io and apps fixes, and LIB 6 and 12: merged 2026-12-23 (84b4bbd). Python fixes: branch
+phase-4c-review-py, in progress. No threshold, statistic or
 verdict rule changes; the four gates are re-read on their recorded data before and after.

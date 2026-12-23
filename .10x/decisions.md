@@ -857,3 +857,15 @@ Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measure
 
 ### 2026-12-22 — User: other work proceeds before the Codex review
 - The user asked for other work to go ahead instead of waiting for midnight. The learner core, the seed manifest with the shadow grid, and the 4c configs with the pilot aggregator start in worktrees. The Codex review covers the code as of f3dcb3f; its findings are checked against the merged code.
+
+### 2026-12-23 — Codex codebase review: outcome; learner core, seed manifest and runner modes merged
+- The review (four parts, 89 findings, 57 to fix) and its triage are in `.10x/reviews/phase-4c-codex-codebase-review.md`. No finding affects a recorded result. The C++ fixes are merged; the stricter `dealer_tools measure` reproduces all 1,000 recorded 4b lines exactly.
+- Guard exception (orchestrator): `std::mt19937_64` is allowed in `equilibrium/rng.hpp` only, because `equilibrium::Rng` is built on it (ADR-004).
+- Runner conventions: a reproduce failure exits 2, a halted run exits 3, and non-zero integrity counts exit 0 with a warning, so the analysis must refuse them from the files.
+
+### 2026-12-23 — Phase 4c: lambda, L and the expected config hashes (before any 4c run)
+- **lambda = 0, eta = 0** in every learning run (U1).
+- **Learning seeds, one per run, never repeated with another L:** fixed field L = 1, N = 4 L = 2, N = 2 L = 3, N = 1 L = 4. Counting numbers, chosen without any run.
+- **Config hashes for pilot_select** (configs/phase4c, 10,000 steps): FF f3a40d3b36b5422d, N4 418523022f0c6bdc, N2 7af9bc957db16c18, N1 682ac3b1c3faabc9. Learning seats: FF 4; N4 4,5,6,7; N2 4,5; N1 4.
+- **Next run:** distinctness by the rule of 2026-12-17 (B10, focal seat 4, seeds 1,400-1,499, 10,000 steps, floors 0,1, dealer parameters of configs/phase4b/D.json seat 4). A failing pair goes to the user.
+- The pilot waits for the user's decision on delta.
