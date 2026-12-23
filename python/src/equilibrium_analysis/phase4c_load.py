@@ -41,7 +41,7 @@ DEALER_TYPE = gate.DEALER_TYPE
 QUOTES_HEADER = ["step", "agent", "bid", "ask", "inventory_before_act"]
 INTEGRITY_KEYS = ("maker_marketable", "rejected_orders", "rejected_cancels")
 DEVIATION_KEYS = ("edge", "pnl_fund", "edge_eta_b", "pnl_fund_eta_b")
-UNREADABLE = gate.UNREADABLE + (TypeError, AttributeError)
+UNREADABLE = gate.UNREADABLE + (TypeError, AttributeError, OverflowError, csv.Error)
 
 
 class Refusal(InputError):
@@ -96,6 +96,16 @@ def git_head(repo: Path) -> str:
     return done.stdout.strip() if done.returncode == 0 else "unknown"
 
 
+def uncommitted(repo: Path, path: str) -> str | None:
+    """Why ``path`` (from the root of ``repo``) is not as committed, or None."""
+    if _git(repo, "ls-files", "--error-unmatch", "--", path).returncode != 0:
+        return "is not committed"
+    status = _git(repo, "status", "--porcelain", "--", path)
+    if status.returncode != 0 or status.stdout.strip():
+        return "has uncommitted changes"
+    return None
+
+
 @dataclass(frozen=True)
 class Thresholds:
     path: str
@@ -110,11 +120,9 @@ def check_thresholds(settings: Settings) -> Thresholds:
         raw = path.read_bytes()
     except OSError:
         raise Refusal(f"the thresholds file {path} is missing") from None
-    if _git(settings.repo, "ls-files", "--error-unmatch", "--", THRESHOLDS).returncode != 0:
-        raise Refusal(f"the thresholds file {path} is not committed")
-    status = _git(settings.repo, "status", "--porcelain", "--", THRESHOLDS)
-    if status.returncode != 0 or status.stdout.strip():
-        raise Refusal(f"the thresholds file {path} has uncommitted changes")
+    problem = uncommitted(settings.repo, THRESHOLDS)
+    if problem is not None:
+        raise Refusal(f"the thresholds file {path} {problem}")
     return Thresholds(str(path), hashlib.sha256(raw).hexdigest(), fnv1a64(raw))
 
 

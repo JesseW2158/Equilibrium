@@ -5,8 +5,8 @@ Part 1 sets every competitive-dealer seat to strategy k, for each of the 12 stra
 populations, on seeds 1,620-1,699 (plain mode, --log full, in chunks). Of each run it reads only
 status, steps, the dealers' builder_violations, estimator consistency, kappa_q95 and
 raw_markout_mean_after_burnin from run_meta.json, and the reference and fundamental columns of
-market.csv; then it deletes that seed's CSVs. No payoff is read or printed. Part 2 is one
-plumbing learn run per population (50 episodes), read from plumbing.json.
+market.csv; then it deletes that seed's CSVs, unless the run failed a limit. No payoff is read or
+printed. Part 2 is one plumbing learn run per population (50 episodes), read from plumbing.json.
 
 The limits ST-VIOL, ST-EST, ST-GAP, ST-KAPPA and ST-LEARN are those of the thresholds file;
 ST-RUN is its rule that a missing or unreadable output, or a run that does not reach step 10,000,
@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import copy
-import csv
 import dataclasses
 import hashlib
 import json
@@ -54,7 +53,7 @@ REPORT_GAP = 250.0  # ticks, reported
 MARKOUT_FLAG = 20.0  # ticks at f = 1: to the advisor, not a failure
 SEED_CSVS = ("market.csv", "agents.csv", "trades.csv", "parents.csv")
 BUILD = "gcc-release"
-UNREADABLE = (*ld.UNREADABLE, csv.Error)
+UNREADABLE = ld.UNREADABLE
 
 LIMITS = {
     "ST-VIOL": "builder_violations = 0 for every dealer",
@@ -78,6 +77,7 @@ class Settings:
     steps: int = c.STEPS
     chunk: int = 10  # seeds per runner call of part 1; full logs are large
     small: bool = False
+    committed: bool = True  # the configs must be committed and unmodified (unit tests: False)
 
 
 REAL = Settings()
@@ -185,7 +185,7 @@ def _read_meta(run: Run, meta: dict[str, Any], seats: list[int], steps: int) -> 
 def read_run(
     directory: Path, run: Run, seats: list[int], settings: Settings, commits: _Commits
 ) -> Run:
-    """Read one seed directory of part 1, then delete its CSVs (kept if anything was unreadable)."""
+    """Read one seed directory of part 1, then delete its CSVs (kept as evidence if it failed)."""
     read_meta = read_market = False
     try:
         meta = ps._load_meta(directory)
@@ -204,7 +204,7 @@ def read_run(
     except UNREADABLE as exc:
         run.fail("ST-RUN", f"market.csv: {type(exc).__name__}: {exc}")
     run.read = read_meta and read_market
-    if run.read:
+    if run.read and not run.failures:
         for name in SEED_CSVS:
             (directory / name).unlink(missing_ok=True)
     return run
@@ -444,7 +444,22 @@ def _load_config(path: Path, pop: str, settings: Settings) -> pc.Config:
         raise Refused(f"{path}: {pop} needs {DEALERS[pop]} competitive_dealer seats")
     if not settings.small and steps != settings.steps:
         raise Refused(f"{path}: run.steps is {steps}, not {settings.steps}")
+    if not settings.small:
+        want = cfg4c.configs()[pop]
+        want["run"]["steps"] = settings.steps
+        if not _same(cfg, want):
+            raise Refused(f"{path} is not the {pop} config of phase4c_configs")
+        if settings.committed:
+            _check_committed(path)
     return cfg
+
+
+def _check_committed(path: Path) -> None:
+    if not path.is_relative_to(ld.REPO):
+        raise Refused(f"{path} is not a committed config of {ld.REPO}")
+    problem = ld.uncommitted(ld.REPO, path.relative_to(ld.REPO).as_posix())
+    if problem is not None:
+        raise Refused(f"{path} {problem}, and the test needs the committed configs")
 
 
 def _sha256(path: Path) -> str:

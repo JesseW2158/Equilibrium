@@ -7,14 +7,17 @@ Payoff files are written as junk: the module must never parse them.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
+import subprocess
 from pathlib import Path
 
 import pytest
 
 from equilibrium_analysis import phase2_sanity as ps
 from equilibrium_analysis import phase4c_configs as cfg4c
+from equilibrium_analysis import phase4c_load as ld
 from equilibrium_analysis import phase4c_stability as st
 
 STEPS = 5
@@ -23,7 +26,7 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 POPS = ("FF", "N4", "N2", "N1")
 SEATS = {"FF": [4], "N4": [4, 5, 6, 7], "N2": [4, 5], "N1": [4]}
 CSVS = ("market.csv", "agents.csv", "trades.csv", "parents.csv")
-REAL_LIKE = st.Settings(seeds=SEEDS, episodes=3, steps=STEPS, chunk=2)
+REAL_LIKE = st.Settings(seeds=SEEDS, episodes=3, steps=STEPS, chunk=2, committed=False)
 
 
 def config_dir(root: Path, steps: int = STEPS) -> Path:
@@ -240,6 +243,47 @@ def test_the_csvs_of_a_read_seed_are_deleted_and_nothing_else(tmp_path):
     assert bystander.read_text(encoding="utf-8") == "mine"
 
 
+def test_the_csvs_of_a_seed_that_fails_a_limit_are_kept(tmp_path):
+    fake = Fake(seed_tweak=one_run(gap(1_000.5), "N4", 6, 1_621))
+    code, out = run(tmp_path, fake)
+    assert code == 1
+    part = out / "part1" / "N4" / "k06" / "part_0"
+    assert (part / "seed_1621" / "market.csv").is_file()
+    assert not (part / "seed_1620" / "market.csv").exists()
+
+
+def test_a_config_that_is_not_the_generated_one_is_refused(tmp_path, capsys):
+    configs = config_dir(tmp_path / "other")
+    doc = json.loads((configs / "N1.json").read_text(encoding="utf-8"))
+    doc["seats"][4]["sigma_half_life_steps"] = 100.0
+    (configs / "N1.json").write_text(json.dumps(doc), encoding="utf-8")
+    fake = Fake()
+    assert_refused(tmp_path, fake, capsys, "phase4c_configs", configs=configs)
+    assert fake.calls == []
+
+
+def test_configs_must_be_committed_and_unmodified(tmp_path):
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    path = tmp_path / "N1.json"
+    path.write_text("{}", encoding="utf-8")
+    assert ld.uncommitted(tmp_path, "N1.json") == "is not committed"
+    git("add", "N1.json")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "x")
+    assert ld.uncommitted(tmp_path, "N1.json") is None
+    path.write_text("{ }", encoding="utf-8")
+    assert ld.uncommitted(tmp_path, "N1.json") == "has uncommitted changes"
+
+
+def test_the_real_test_refuses_uncommitted_configs(tmp_path, capsys):
+    settings = dataclasses.replace(REAL_LIKE, committed=True)
+    fake = Fake()
+    assert_refused(tmp_path, fake, capsys, "committed", settings=settings)
+    assert fake.calls == []
+
+
 def test_the_csvs_of_an_unreadable_seed_are_kept(tmp_path):
     def junk(pop, k, seed, files):
         if (pop, k, seed) == ("N2", 3, 1_621):
@@ -289,8 +333,10 @@ RUN_FAILURES = {
     "short run": (meta("steps_completed", STEPS - 1), "ST-RUN"),
     "short market": (lambda f: f["market"].pop(), "ST-RUN"),
     "empty market": (lambda f: f["market"].clear(), "ST-RUN"),
-    "unreadable market": (gap("junk") if False else lambda f: f["market"][0].__setitem__(
-        "fundamental", "junk"), "ST-RUN"),
+    "unreadable market": (
+        lambda f: f["market"][0].__setitem__("fundamental", "junk"),
+        "ST-RUN",
+    ),
     "no run_meta": (lambda f: f.__setitem__("meta", None), "ST-RUN"),
     "no dealers": (lambda f: f["meta"].pop("dealers"), "ST-RUN"),
     "a dealer missing": (lambda f: f["meta"]["dealers"].pop(), "ST-RUN"),
