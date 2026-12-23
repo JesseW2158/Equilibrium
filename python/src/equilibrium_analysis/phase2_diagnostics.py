@@ -21,6 +21,7 @@ excluded from that statistic and the count is printed. No value is filled in.
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -144,7 +145,8 @@ def d1_identity(seeds: Sequence[SeedData], agent: int) -> tuple[list[int], float
         ref_t = float(seed.market["reference_price"][-1])
         pnl_fund = float(seed.pnl_fund[-1, agent])
         residual = abs(pnl_fund - float(seed.pnl_mid[-1, agent]) - q_t * (v_t - ref_t))
-        relative = residual / max(1.0, abs(pnl_fund))
+        # a NaN would compare False against the tolerance and pass
+        relative = residual / max(1.0, abs(pnl_fund)) if math.isfinite(residual) else math.inf
         worst = max(worst, relative)
         if relative > D1_TOLERANCE:
             failing.append(seed.seed)

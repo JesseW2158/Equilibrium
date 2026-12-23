@@ -29,12 +29,21 @@ from typing import Any
 
 import numpy as np
 
+from equilibrium_analysis import phase4b_configs as configs
 from equilibrium_analysis import seeds as seedrange
 
 MEASURE_SEEDS = (1_000, 1_199)
 STEPS = 10_000
+# The preregistered estimator settings (ADR-010 s5): every measure line carries these.
+MEASURE_H = 10
+MEASURE_W = 10
+MEASURE_BURN_IN = 501
+MEASURE_VOLUME_MEMORY = 1000.0
 ARM_ON = "B10"
 ARM_OFF = "B10-off"
+CANONICAL = {ARM_ON: configs.b10, ARM_OFF: configs.b10_off}
+# run_meta config_hash of each arm's canonical config at STEPS
+ARM_HASHES = {ARM_ON: "244d9613af5306e2", ARM_OFF: "80c2aafb885e0ccd"}
 MEASURE_FILE = "measure.jsonl"
 ALPHA = 0.05
 FAMILY = 3
@@ -68,11 +77,14 @@ def check_run_seeds(got: Sequence[int]) -> None:
     seedrange.check_range(got, [MEASURE_SEEDS])
 
 
-def check_run_config(path: Path) -> None:
-    """Only configs with no dealer seat may be measured."""
+def check_run_config(path: Path, arm: str | None = None) -> None:
+    """Only configs with no dealer seat may be measured; with ``arm``, only that arm's
+    canonical config."""
     cfg = json.loads(Path(path).read_text(encoding="utf-8"))
     if any(seat.get("type") == DEALER_TYPE for seat in cfg.get("seats", [])):
         raise MeasureError(f"{path}: contains a {DEALER_TYPE} seat; measurement is dealer-free")
+    if arm is not None and cfg != CANONICAL[arm]():
+        raise MeasureError(f"{path}: not the canonical {arm} config")
 
 
 # --------------------------------------------------------------------------------------
@@ -194,10 +206,20 @@ class Analysis:
 
 def _check_lines(lines: list[Line], arm: str) -> None:
     check_run_seeds([x["seed"] for x in lines])
-    if len({x["config_hash"] for x in lines}) != 1:
-        raise MeasureError(f"{arm}: the seeds were not run on one config")
-    if len({(x["h"], x["w"], x["burn_in_from"], x["volume_memory"]) for x in lines}) != 1:
-        raise MeasureError(f"{arm}: the seeds were measured with different settings")
+    want = {
+        "config_hash": ARM_HASHES[arm],
+        "steps": STEPS,
+        "h": MEASURE_H,
+        "w": MEASURE_W,
+        "burn_in_from": MEASURE_BURN_IN,
+        "volume_memory": MEASURE_VOLUME_MEMORY,
+    }
+    for x in lines:
+        for key, value in want.items():
+            if x[key] != value:
+                raise MeasureError(
+                    f"{arm}: seed {x['seed']} has {key} {x[key]!r}, expected {value!r}"
+                )
 
 
 def analyze(base: Path) -> Analysis:
@@ -207,8 +229,6 @@ def analyze(base: Path) -> Analysis:
     off = read_measure(base / ARM_OFF / MEASURE_FILE)
     _check_lines(on, ARM_ON)
     _check_lines(off, ARM_OFF)
-    if on[0]["config_hash"] == off[0]["config_hash"]:
-        raise MeasureError("B10 and B10-off have the same config hash")
     h = int(on[0]["h"])
     sigma = sigma_prior(on)
     return Analysis(
@@ -283,8 +303,8 @@ def run_measurement(
     seeds = list(range(MEASURE_SEEDS[0], MEASURE_SEEDS[1] + 1))
     check_run_seeds(seeds)
     arms = {arm: Path(config_dir) / f"{arm}.json" for arm in (ARM_ON, ARM_OFF)}
-    for path in arms.values():
-        check_run_config(path)  # every config is checked before anything runs
+    for arm, path in arms.items():
+        check_run_config(path, arm)  # every config is checked before anything runs
     out = Path(out)
     pool_size = max(1, processes)
 

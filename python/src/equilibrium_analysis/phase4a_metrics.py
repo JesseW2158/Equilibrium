@@ -27,6 +27,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -205,13 +206,32 @@ def acct_tolerance(final_cash: float, q_v: float, e: float, h: float) -> float:
 def acct_account_ok(
     lhs: float, rhs: float, final_cash: float, q_v: float, e: float, h: float
 ) -> bool:
+    # an infinite term would make the tolerance infinite, and inf <= inf is true
+    if not math.isfinite(_scale(final_cash, q_v, e, h)):
+        return False
     return abs(lhs - rhs) <= acct_tolerance(final_cash, q_v, e, h)
 
 
 def acct_sum_ok(values: np.ndarray, terms: np.ndarray) -> bool:
     """``|sum values| <= 1e-6 * max(1, sum terms)``, ``terms`` the per-account scales
     ``|final_cash| + |q_T V_T| + |E| + |H|``."""
-    return abs(float(np.sum(values))) <= ACCT_REL_TOL * max(1.0, float(np.sum(terms)))
+    total = float(np.sum(terms))
+    if not math.isfinite(total):
+        return False
+    return abs(float(np.sum(values))) <= ACCT_REL_TOL * max(1.0, total)
+
+
+def account_set_problem(rows: Sequence[Mapping[str, float]], meta: Mapping[str, Any]) -> str | None:
+    """None when ``rows`` (one seed of ``summary.csv``) is exactly one row for each account
+    ``0..len(seats)`` of ``run_meta.json``, else what is wrong."""
+    seats = meta.get("seats")
+    if not isinstance(seats, list):
+        return "run_meta.json has no seats list"
+    got = sorted(float(r["agent"]) for r in rows)
+    if got == list(range(len(seats) + 1)):
+        return None
+    found = ", ".join(f"{a:g}" for a in got) or "none"
+    return f"summary rows for accounts {found}, not exactly one for each of 0..{len(seats)}"
 
 
 def acct_problems_summary(rows: Sequence[Mapping[str, float]], seed: int) -> list[str]:
@@ -324,7 +344,7 @@ def cluster_bootstrap(
 ) -> Boot:
     """Percentile bootstrap over seed indices. ``arrays`` are aligned per seed; every resample
     draws n indices once and applies them to every array, then calls ``statistic(*resampled)``.
-    A NaN statistic is a dropped resample."""
+    A NaN statistic is a dropped resample; an infinite one makes the result unevaluable."""
     if len(arrays) == 0:
         raise ValueError("arrays must contain at least one array")
     data = [_array(a, f"arrays[{i}]") for i, a in enumerate(arrays)]
@@ -346,7 +366,10 @@ def cluster_bootstrap(
     ok = values[~np.isnan(values)]
     dropped = n_resamples - int(ok.size)
     unevaluable = bool(
-        math.isnan(estimate) or ok.size == 0 or dropped > max_dropped_fraction * n_resamples
+        not math.isfinite(estimate)
+        or ok.size == 0
+        or np.isinf(ok).any()
+        or dropped > max_dropped_fraction * n_resamples
     )
     if unevaluable:
         low = high = math.nan

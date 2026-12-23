@@ -318,3 +318,48 @@ def test_bootstrap_input_checks() -> None:
 def test_default_resamples_and_seed_constants() -> None:
     assert pm.BOOTSTRAP_SEED == 20261113
     assert pm.BOOTSTRAP_RESAMPLES == 10_000
+
+
+@pytest.mark.parametrize("bad", [math.inf, -math.inf, math.nan])
+def test_acct_checks_fail_on_nonfinite_values(bad) -> None:
+    # inf <= inf is true: an infinite tolerance must not pass anything
+    assert not pm.acct_account_ok(bad, bad, 0.0, bad, 0.0, 0.0)
+    assert not pm.acct_account_ok(bad, 0.0, 0.0, 0.0, bad, 0.0)
+    assert not pm.acct_sum_ok(np.array([bad, 0.0]), np.array([abs(bad), 0.0]))
+    assert not pm.acct_sum_ok(np.array([0.0, 0.0]), np.array([abs(bad), 0.0]))
+    row = {"agent": 1, "final_cash": 0.0, "final_pnl_fund": 0.0, "edge_fund": bad,
+           "inventory_fund": 0.0}  # fmt: skip
+    assert pm.acct_problems_summary([row], seed=1)
+
+
+META = {"seats": [{"agent": 1}, {"agent": 2}]}  # accounts 0, 1, 2
+
+
+def test_account_set_is_one_row_for_each_account() -> None:
+    rows = [{"agent": 2.0}, {"agent": 0.0}, {"agent": 1.0}]
+    assert pm.account_set_problem(rows, META) is None
+
+
+@pytest.mark.parametrize(
+    "agents", [[1, 2], [0, 1], [0, 1, 1, 2], [0, 1, 3], [0, 1, 1.5], [0, 1, 2, 3], []]
+)
+def test_account_set_problem_names_missing_extra_and_repeated_accounts(agents) -> None:
+    problem = pm.account_set_problem([{"agent": float(a)} for a in agents], META)
+    assert problem is not None and "0..2" in problem
+
+
+def test_account_set_problem_without_a_seat_list() -> None:
+    assert "seats" in pm.account_set_problem([{"agent": 0.0}], {})
+
+
+@pytest.mark.parametrize("bad", [math.inf, -math.inf])
+def test_cluster_bootstrap_with_an_infinite_statistic_is_unevaluable(bad) -> None:
+    b = pm.cluster_bootstrap([[1.0, 2.0, 3.0]], lambda x: bad, n_resamples=50)
+    assert b.unevaluable and math.isnan(b.low) and math.isnan(b.high)
+    # finite estimate, infinite resamples only
+    b = pm.cluster_bootstrap(
+        [[1.0, 2.0, 3.0]],
+        lambda x: bad if len(set(x.tolist())) == 1 else float(x.mean()),
+        n_resamples=1_000,
+    )
+    assert b.unevaluable

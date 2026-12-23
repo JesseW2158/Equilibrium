@@ -829,3 +829,53 @@ def test_guard_dx_reach_no_maker_function(monkeypatch, tmp_path, capsys):
     assert d.main(["dx3", "--f", str(f)], settings=gate_settings(3)) == 0
     assert d.main(["dx2", "--batch", f"b={b}"], settings=SMALL) == 0
     capsys.readouterr()
+
+
+# ---- damaged input ---------------------------------------------------------------------
+
+
+def set_cell(path: Path, line: int, column: str, value: str) -> None:
+    """Overwrite one cell of a CSV; ``line`` is the 1-based data row (-1: the last)."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    i = line if line > 0 else len(lines) + line
+    cells = lines[i].split(",")
+    cells[lines[0].split(",").index(column)] = value
+    lines[i] = ",".join(cells)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_a_repeated_final_inventory_row_is_refused(tmp_path):
+    seed_dir = write_seed(tmp_path, 401, inf_final=(100, 0, 0))
+    path = seed_dir / "agents.csv"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    repeated = next(x for x in lines if x.startswith("20,2,"))  # account 2 is informed
+    path.write_text("\n".join([*lines, repeated]) + "\n", encoding="utf-8")
+    with pytest.raises(ps.InputError, match="final-step"):
+        d._load_final_inventory(path, 20, {2, 3, 4})
+
+
+@pytest.mark.parametrize("bad", ["nan", "inf", "-inf"])
+@pytest.mark.parametrize("column", ["fundamental", "reference_price"])
+def test_nonfinite_market_values_are_refused(tmp_path, column, bad):
+    path = write_seed(tmp_path, 401, ref_default=1.0) / "market.csv"
+    set_cell(path, -1, column, bad)
+    with pytest.raises(ps.InputError, match="finite"):
+        d._load_ref_error(path, 20)
+    if column == "fundamental":
+        with pytest.raises(ps.InputError, match="finite"):
+            d._load_market(path, 20)
+
+
+@pytest.mark.parametrize("bad", ["nan", "inf"])
+def test_a_nonfinite_opening_price_is_refused(bad):
+    with pytest.raises(ps.InputError, match="opening_price_ticks"):
+        d._opening({"config": {"market": {"opening_price_ticks": float(bad)}}})
+
+
+def test_cli_nonfinite_fundamental_exits_2(tmp_path, capsys):
+    root = tmp_path / "b"
+    write_seed(root, 401, inf_final=(5, 0, 0), v_t=101.0)
+    write_seed(root, 402, inf_final=(9, 0, 0), v_t=103.0)
+    set_cell(root / "seed_401" / "market.csv", -1, "fundamental", "nan")
+    assert d.main(["--batch", f"a={root}"], settings=SMALL) == 2
+    assert "finite" in capsys.readouterr().err

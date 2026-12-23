@@ -412,3 +412,24 @@ def test_estimates_are_finite_numbers_in_json(
     est = js["a"]["1"]["all"]["total"]["estimate"]
     assert math.isfinite(est)
     assert est == pytest.approx(-1 / 11)
+
+
+def test_a_rotation_must_hold_its_own_seat_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ph, "SEED_RANGE", (1, 2))
+    root = tmp_path / "data"
+    for label in ("H", "H-r1"):  # H-r1 is a copy of H under the rotation's name
+        for seed in (1, 2):
+            write_seed(root, label, seed)
+    kw = {"seeds": [1, 2], "labels": ("H", "H-r1"), "widths": (1, 2), "cap_window": (2, 5),
+          "n_resamples": 50}  # fmt: skip
+    with pytest.raises(InputError, match="maker widths"):
+        ph.run(root, tmp_path / "out", **kw)
+    for seed in (1, 2):  # the real rotation: the wider maker sits first
+        path = root / "H-r1" / f"seed_{seed}" / "run_meta.json"
+        meta = json.loads(path.read_text(encoding="utf-8"))
+        seats = meta["config"]["seats"]
+        seats[2], seats[3] = seats[3], seats[2]
+        path.write_text(json.dumps(meta), encoding="utf-8")
+    ph.run(root, tmp_path / "out", **kw)

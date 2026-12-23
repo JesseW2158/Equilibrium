@@ -1868,3 +1868,279 @@ def test_a_run_meta_without_config_or_seed_is_damage_not_a_keyerror(tmp_path, da
     path.write_text(json.dumps(meta), encoding="utf-8")
     rep = g.run_gate(g.load_manifest(manifest), SET)
     assert rep.verdict == "VOID" and get(rep, "MK4", "B10").status == "fail"
+
+
+# --------------------------------------------------------------------------------------
+# Damaged input can never read as a pass
+# --------------------------------------------------------------------------------------
+
+
+def arm_dir(manifest: Path, arm: str) -> Path:
+    return Path(json.loads(manifest.read_text(encoding="utf-8"))["arms"][arm]["dir"])
+
+
+def void_on_mk4(manifest: Path, arm: str) -> g.Report:
+    rep = g.run_gate(g.load_manifest(manifest), SET)
+    assert rep.verdict == "VOID" and "MK4" in rep.void_reasons
+    assert get(rep, "MK4", arm).status == "fail"
+    return rep
+
+
+def drop_column(path: Path, column: str) -> None:
+    rows = [line.split(",") for line in path.read_text(encoding="utf-8").splitlines()]
+    i = rows[0].index(column)
+    path.write_text("".join(",".join(r[:i] + r[i + 1 :]) + "\n" for r in rows), encoding="utf-8")
+
+
+def truncate_to_header(path: Path) -> None:
+    header = path.read_text(encoding="utf-8").splitlines()[0]
+    path.write_text(header + "\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("arm", "relative"),
+    [("B10", f"seed_{PLUMB_SEEDS[0]}/agents.csv"), ("B12", "summary.csv")],
+)
+def test_plumbing_refuses_unreadable_output(tmp_path, arm, relative):
+    manifest = plumb_world(tmp_path)
+    (arm_dir(manifest, arm) / relative).unlink()
+    with pytest.raises(InputError, match=f"{arm}: unreadable"):
+        g.run_plumbing(g.load_manifest(manifest), PLUMB)
+
+
+def runner_failure(arm, seeds):
+    text = f"seeds {seeds[0]}..{seeds[-1]}: exit 3 from ['R', '--config']: boom"
+    return lambda doc: doc.update(failures={arm: [text]})
+
+
+@pytest.mark.parametrize("arm", ["B10", "B12", "D"])
+def test_a_failed_runner_chunk_voids_even_when_its_files_survive(tmp_path, arm):
+    manifest = build_world(tmp_path, extra_manifest=runner_failure(arm, GATE_SEEDS[:4]))
+    rep = void_on_mk4(manifest, arm)
+    note = get(rep, "MK4", arm).note
+    assert f"{GATE_SEEDS[0]} (its runner chunk failed)" in note and "boom" in note
+
+
+def test_a_measure_failure_does_not_damage_a_seed_by_itself(tmp_path, base):
+    add = lambda doc: doc.update(failures={"D": [f"measure seed {GATE_SEEDS[0]}: exit 4"]})  # noqa: E731
+    rep = g.run_gate(g.load_manifest(build_world(tmp_path, extra_manifest=add)), SET)
+    assert rep.verdict == base[1].verdict and get(rep, "MK4", "D").status == "pass"
+
+
+def test_replicate_refuses_a_failed_runner_chunk(tmp_path):
+    manifest = build_world(
+        tmp_path, seeds=REP_SEEDS, arms=("D",), extra_manifest=runner_failure("D", REP_SEEDS[:4])
+    )
+    with pytest.raises(InputError, match="missing or unreadable"):
+        g.run_replicate(g.load_manifest(manifest), [FLAG_D], SET, trigger_hashes=REP_HASHES)
+
+
+def test_run_arms_records_the_seed_range_of_a_failed_chunk(tmp_path):
+    inner = Fake()
+    state = {}
+
+    def writes_then_fails(cmd):
+        out = inner(cmd)
+        if "--out" in cmd and not state and "/D/" in Path(cmd[cmd.index("--out") + 1]).as_posix():
+            state["part"] = cmd[cmd.index("--seeds") + 1]
+            return 3, "", "died after writing"
+        return out
+
+    kw = {**run_args(tmp_path, "gate", list(GATE_SEEDS)), "settings": SET}
+    manifest = g.run_arms(**kw, decisions=decisions_file(tmp_path), launcher=writes_then_fails)
+    lo, hi = (int(x) for x in state["part"].split(".."))
+    assert g.runner_failed_seeds(g.load_manifest(manifest).failures["D"], GATE_SEEDS) == set(
+        range(lo, hi + 1)
+    )
+
+
+def test_a_truncated_trade_log_fails_mk4(tmp_path):
+    manifest = build_world(tmp_path)
+    truncate_to_header(arm_dir(manifest, "D") / f"seed_{GATE_SEEDS[1]}" / "trades.csv")
+    void_on_mk4(manifest, "D")
+
+
+def test_replication_refuses_a_truncated_trade_log(tmp_path):
+    manifest = build_world(tmp_path, seeds=REP_SEEDS, arms=("D",), leak=("D",))
+    for seed in REP_SEEDS:
+        truncate_to_header(arm_dir(manifest, "D") / f"seed_{seed}" / "trades.csv")
+    with pytest.raises(InputError, match="trades"):
+        g.run_replicate(g.load_manifest(manifest), [FLAG_D], SET, trigger_hashes=REP_HASHES)
+
+
+@pytest.mark.parametrize("account", [1, 5])  # one with nothing to sum, and the focal seat
+@pytest.mark.parametrize("arm", ["B10", "B12"])
+def test_a_summary_without_every_account_fails_mk4(tmp_path, arm, account):
+    def tweak(a, seed, data, tr, rows, parents):
+        if a == arm and seed == GATE_SEEDS[0]:
+            del rows[account]
+
+    void_on_mk4(build_world(tmp_path, tweak=tweak), arm)
+
+
+@pytest.mark.parametrize("column", ["mean_sq_inventory", "steps"])
+@pytest.mark.parametrize("arm", ["B10", "B12"])
+def test_a_summary_without_a_needed_column_fails_mk4(tmp_path, arm, column):
+    manifest = build_world(tmp_path)
+    drop_column(arm_dir(manifest, arm) / "summary.csv", column)
+    void_on_mk4(manifest, arm)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("burnin_sum_shares", math.nan),
+        ("burnin_sum_shares", -1.0),
+        ("burnin_sum_shares", math.inf),
+        ("burnin_sum_value_shares", math.nan),
+    ],
+)
+def test_an_invalid_a_null_observation_is_refused_not_excluded(tmp_path, key, value):
+    manifest = build_world(tmp_path)
+    path = Path(json.loads(manifest.read_text())["arms"]["D-off"]["measure"])
+    lines = [json.loads(x) for x in path.read_text().splitlines()]
+    lines[0]["a"][key] = value
+    path.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    with pytest.raises(InputError, match="A-NULL"):
+        g.run_gate(g.load_manifest(manifest), SET)
+
+
+@pytest.mark.parametrize(("x", "y"), [(math.inf, math.inf), (1.0, math.inf), (math.inf, 1.0)])
+def test_tie_rule_fails_nonfinite_values(x, y):
+    assert not g.tie_ok(x, y)
+
+
+FULL_BLOCK = tuple(range(51_000, 51_200))
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        dataclasses.replace(g.REAL, gate_seeds=FULL_BLOCK, n_resamples=1),
+        dataclasses.replace(g.REAL, gate_seeds=FULL_BLOCK[::-1], check_hashes=False),
+        dataclasses.replace(g.REAL, gate_seeds=()),
+    ],
+)
+def test_an_override_cannot_loosen_a_gate_on_the_real_block(settings):
+    with pytest.raises(InputError, match="real|empty"):
+        g.check_real_settings("gate", settings)
+
+
+def test_an_override_cannot_loosen_a_replication_on_the_real_block():
+    bad = dataclasses.replace(g.REAL, replicate_seeds=tuple(range(1_300, 1_400)), n_resamples=1)
+    with pytest.raises(InputError, match="real"):
+        g.check_real_settings("replicate", bad)
+    g.check_real_settings("gate", dataclasses.replace(g.REAL, gate_seeds=FULL_BLOCK))
+
+
+def test_two_directories_for_one_seed_are_refused(tmp_path):
+    manifest = build_world(tmp_path)
+    (arm_dir(manifest, "D") / f"seed_0{GATE_SEEDS[0]}").mkdir()
+    with pytest.raises(InputError, match="same seed"):
+        g.run_gate(g.load_manifest(manifest), SET)
+
+
+@pytest.mark.parametrize(
+    ("arms", "commit"),
+    [
+        (("B10",), "def"),
+        (ARMS, "abc-dirty"),
+        (ARMS, ""),
+        (ARMS, "unknown"),
+    ],
+)
+def test_the_gate_needs_one_clean_commit_over_all_arms(tmp_path, arms, commit):
+    def tweak(arm, seed, data, tr, rows, parents):
+        if arm in arms:
+            data.meta["git_commit"] = commit
+
+    manifest = build_world(tmp_path, tweak=tweak)
+    with pytest.raises(InputError, match="git_commit"):
+        g.run_gate(g.load_manifest(manifest), SET)
+
+
+def test_dl_cross_fails_with_the_damaged_mk4(tmp_path):
+    import shutil
+
+    manifest = build_world(tmp_path)
+    shutil.rmtree(arm_dir(manifest, "D") / f"seed_{GATE_SEEDS[0]}")
+    rep = void_on_mk4(manifest, "D")
+    assert get(rep, "DL-CROSS", "D").status == "fail"
+    assert get(rep, "DL-CROSS", "D0").status == "pass"
+
+
+@pytest.mark.parametrize("text", ["", "not a header\n", "seed,agent\nxx,1\n"])
+@pytest.mark.parametrize("code", [0, 3])
+def test_a_malformed_chunk_summary_is_a_recorded_failure(tmp_path, text, code):
+    inner = Fake()
+    state = {}
+
+    def launcher(cmd):
+        out = inner(cmd)
+        if "--out" in cmd and not state and "/D/" in Path(cmd[cmd.index("--out") + 1]).as_posix():
+            state["part"] = cmd[cmd.index("--seeds") + 1]
+            part = Path(cmd[cmd.index("--out") + 1])
+            (part / "summary.csv").write_text(text, encoding="utf-8")
+            return code, "", "stopped" if code else ""
+        return out
+
+    kw = {**run_args(tmp_path, "gate", list(GATE_SEEDS)), "settings": SET}
+    manifest = g.run_arms(**kw, decisions=decisions_file(tmp_path), launcher=launcher)
+    failures = g.load_manifest(manifest).failures["D"]
+    assert any("summary.csv" in f for f in failures)
+    lo = int(state["part"].split("..")[0])
+    assert lo in g.runner_failed_seeds(failures, GATE_SEEDS)
+
+
+def test_plumbing_stops_on_a_malformed_chunk_summary(tmp_path):
+    inner = Fake()
+
+    def launcher(cmd):
+        out = inner(cmd)
+        if "--out" in cmd:
+            (Path(cmd[cmd.index("--out") + 1]) / "summary.csv").write_text("", encoding="utf-8")
+        return out
+
+    with pytest.raises(g.GateError, match="summary.csv"):
+        g.run_arms(**run_args(tmp_path, "plumbing", list(PLUMB_SEEDS)), launcher=launcher)
+
+
+@pytest.mark.parametrize("arm", ["D", "B10", "B12"])
+def test_too_little_maker_volume_makes_only_the_volume_share_unavailable(tmp_path, base, arm):
+    def tweak(a, seed, data, tr, rows, parents):
+        if a == arm and seed != GATE_SEEDS[0]:
+            data.volume[:, 5:9] = 0
+            for row in rows[5:9]:
+                row["volume"] = 0
+
+    rep = g.run_gate(g.load_manifest(build_world(tmp_path, tweak=tweak)), SET)
+    assert rep.verdict == base[1].verdict
+    for id_ in ("INV-SKEW", "INV-BASE", "A-NULL"):
+        assert get(rep, id_).status == get(base[1], id_).status
+    assert get(rep, "VOLUME-SHARE", arm).status == "unevaluable"
+    if arm != "B12":
+        assert "volume share unavailable" in get(rep, "INV-BASE").note
+
+
+def test_welch_is_unavailable_for_a_nonfinite_historical_value(base, tmp_path):
+    manifest, _ = base
+    s = dataclasses.replace(SET, tc10_seeds=(50_300, 50_315))
+    pnl = [math.nan] + [1.0] * 15
+    d = write_tc10(tmp_path, range(50_300, 50_316), pnl, [1.0] * 16)
+    rep = g.run_gate(g.load_manifest(manifest), s, tc10=d)
+    assert "unavailable" in get(rep, "WELCH", unit="pnl_fund").note
+    assert rep.welch_flag is False
+
+
+def test_welch_degenerate_branch_is_only_for_zero_variance():
+    b = np.arange(12.0)
+    assert g.welch(np.ones(12), np.ones(12), 0.95)[1:3] == (0.0, 0.0)
+    with pytest.raises(ValueError):
+        g.welch(np.array([math.nan, *range(11)]), b, 0.95)
+
+
+def test_run_replicate_mode_without_a_trigger_is_an_input_error(tmp_path, capsys):
+    argv = ["run", "--mode", "replicate", "--runner", "r", "--dealer-tools", "t",
+            "--out", str(tmp_path / "o"), "--seeds", "1300..1399", "--processes", "1"]  # fmt: skip
+    assert g.main(argv) == 2
+    assert "--trigger" in capsys.readouterr().err

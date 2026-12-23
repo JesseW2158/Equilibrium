@@ -26,7 +26,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -157,16 +157,26 @@ def load_cell(
     if not seeds:
         raise RefusedError(f"{path}: no rows")
     check_seed_range(use, seeds[0], seeds[-1])
+    made = {int(d.name[5:]) for d in root.glob("seed_*") if d.is_dir() and d.name[5:].isdigit()}
+    if made - set(seeds):
+        raise RefusedError(
+            f"{path}: seed directories with no summary rows: {sorted(made - set(seeds))[:5]}"
+        )
     want = None if expected_config is None else _strip_run(expected_config)
     problems: list[str] = []
     edge, pnl = [], []
     for seed in seeds:
         meta_path = root / f"seed_{seed}" / "run_meta.json"
+        meta = None
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             problems.append(f"seed {seed}: cannot read {meta_path}")
         else:
+            if meta.get("seed") != seed:
+                raise RefusedError(
+                    f"{meta_path}: run_meta.json says seed {meta.get('seed')!r}, summary.csv {seed}"
+                )
             problems += mk4_problems(meta, seed)
             if steps is not None and meta.get("steps_requested") != steps:
                 problems.append(
@@ -180,6 +190,10 @@ def load_cell(
         mine = [r for r in rows[seed] if int(r["agent"]) == maker_agent]
         if len(mine) != 1:
             raise RefusedError(f"{path}: seed {seed} has {len(mine)} rows for agent {maker_agent}")
+        if meta is not None:
+            problem = pm.account_set_problem(rows[seed], meta)
+            if problem is not None:
+                raise RefusedError(f"{path}: seed {seed}: {problem}")
         edge.append(mine[0]["edge_fund"])
         pnl.append(mine[0]["final_pnl_fund"])
     return CellResult(np.array(seeds), np.array(edge), np.array(pnl), problems)
@@ -400,12 +414,23 @@ def run_jobs(
     existing = [j.name for j in jobs if j.out_dir.exists()]
     if existing:
         raise RefusedError(f"output directories already exist: {existing[:3]}")
+    todo = iter(jobs)
+    failure: BaseException | None = None
     with ThreadPoolExecutor(max_workers=processes) as pool:
-        futures = [pool.submit(_run_one, runner, job, seeds) for job in jobs]
-        errors = [f.exception() for f in futures]
-    failures = [e for e in errors if e is not None]
-    if failures:
-        raise failures[0]
+        running: set[Future[None]] = set()
+        while True:
+            while failure is None and len(running) < processes:
+                job = next(todo, None)
+                if job is None:
+                    break
+                running.add(pool.submit(_run_one, runner, job, seeds))
+            if not running:
+                break
+            done, running = wait(running, return_when=FIRST_COMPLETED)
+            for future in done:
+                failure = failure or future.exception()
+    if failure is not None:
+        raise failure
 
 
 # --------------------------------------------------------------------------------------

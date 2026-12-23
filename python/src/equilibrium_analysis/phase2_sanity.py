@@ -28,13 +28,14 @@ import csv
 import json
 import math
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from equilibrium_analysis import seeds as seedrange
 from equilibrium_analysis.metrics import Interval, bootstrap_ci, bootstrap_mean_ci
 
 # --------------------------------------------------------------------------------------
@@ -57,6 +58,7 @@ MK3_BAND = 0.25  # MK3: 95% CI of mean(I)/mean(S) inside [-0.25, +0.25]
 MK2_MARGIN = 0.5  # MK2 bound is half_spread_ticks + 0.5
 EXPLORE_TRADES_TARGET = 0.2  # exploration target for config N (trades per step)
 EXPLORE_SEED_RANGE = (1, 999)  # exploration uses seeds 1 to 999 only
+GATE_BLOCK = (50_000, 50_099)  # the seed block of the gate (attempt 1)
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,7 @@ class Settings:
     min_seeds: int = MIN_SEEDS
     n_resamples: int = BOOTSTRAP_RESAMPLES
     act_mean_fills_min: float = ACT_MEAN_FILLS_MIN
+    gate_block: tuple[int, int] = GATE_BLOCK
 
 
 REAL = Settings()
@@ -277,20 +280,35 @@ def load_seed_dir(directory: str | Path) -> SeedData:
     )
 
 
-def load_batch(directory: str | Path) -> list[SeedData]:
-    """Load every ``seed_<n>`` directory under ``directory``, sorted by seed."""
+def _check_explore_seeds(seeds: Iterable[int]) -> None:
+    low, high = EXPLORE_SEED_RANGE
+    outside = sorted({x for x in seeds if not low <= x <= high})
+    if outside:
+        raise InputError(f"explore uses seeds {low}-{high} only; found {outside[:5]}")
+
+
+def load_batch(directory: str | Path, *, explore: bool = False) -> list[SeedData]:
+    """Load every ``seed_<n>`` directory under ``directory``, sorted by seed.
+
+    With ``explore``, a seed outside the exploration range is refused from its directory name
+    and its ``run_meta.json``, before any log of the batch is read."""
     root = Path(directory)
     if not root.is_dir():
         raise InputError(f"{root} is not a directory")
     seed_dirs = sorted(p for p in root.iterdir() if p.is_dir() and p.name.startswith("seed_"))
     if not seed_dirs:
         raise InputError(f"{root}: no seed_<n> directories found")
-    seeds: list[SeedData] = []
+    named_dirs: list[tuple[int, Path]] = []
     for seed_dir in seed_dirs:
         try:
-            named = int(seed_dir.name[len("seed_") :])
+            named_dirs.append((int(seed_dir.name[len("seed_") :]), seed_dir))
         except ValueError:
             raise InputError(f"{seed_dir}: directory name is not seed_<integer>") from None
+    if explore:
+        _check_explore_seeds(named for named, _ in named_dirs)
+        _check_explore_seeds(_load_meta(seed_dir)["seed"] for _, seed_dir in named_dirs)
+    seeds: list[SeedData] = []
+    for named, seed_dir in named_dirs:
         data = load_seed_dir(seed_dir)
         if data.seed != named:
             raise InputError(f"{seed_dir}: run_meta.json says seed {data.seed}")
@@ -310,8 +328,11 @@ def maker_agent(seed: SeedData) -> int:
             f"seed {seed.seed}: expected exactly one {MAKER_TYPE} seat, found {len(makers)}"
         )
     agent = int(makers[0]["agent"])
-    if not 0 <= agent < seed.n_accounts:
-        raise InputError(f"seed {seed.seed}: maker agent {agent} is not an account")
+    account = seed.meta["seats"].index(makers[0]) + 1  # seat i holds account i + 1
+    if agent != account:
+        raise InputError(
+            f"seed {seed.seed}: maker agent {agent} is not the account of its seat, {account}"
+        )
     return agent
 
 
@@ -893,6 +914,18 @@ def batch_problems(
     return problems
 
 
+def commit_problems(commits: Iterable[str]) -> list[str]:
+    """One attempt, one clean build: every run of every config from the same commit."""
+    got = sorted(set(commits))
+    problems = [] if len(got) == 1 else [f"the runs have different git_commit values {got}"]
+    problems += [
+        f"git_commit {c!r} is not a clean build (empty, unknown or dirty)"
+        for c in got
+        if c in ("", "unknown") or c.endswith("-dirty")
+    ]
+    return problems
+
+
 # --------------------------------------------------------------------------------------
 # Reports
 # --------------------------------------------------------------------------------------
@@ -947,6 +980,16 @@ def run_gate(
     problems += batch_problems(maker, "M", settings, expect_maker=True, count=True)
     if [s.seed for s in noise] != [s.seed for s in maker]:
         problems.append("configs N and M do not have the same seed set")
+    runs = [*noise, *maker]
+    used = sorted({s.seed for s in runs})
+    low, high = settings.gate_block
+    test = [x for x in used if seedrange.is_test(x)]
+    if test:
+        problems.append(f"a test seed is never used: {test[:5]}")
+    outside = [x for x in used if not low <= x <= high]
+    if outside:
+        problems.append(f"the gate uses seeds {low}-{high} only; found {outside[:5]}")
+    problems += commit_problems(str(s.meta["git_commit"]) for s in runs)
     if problems:
         raise InputError("; ".join(problems))
     results = []
@@ -983,6 +1026,10 @@ def run_explore(
     batches = {"N": list(noise)}
     if maker is not None:
         batches["M"] = list(maker)
+    for label, batch in batches.items():
+        _check_explore_seeds(s.seed for s in batch)
+        if len(batch) < 2:
+            raise InputError(f"explore needs at least 2 seeds; config {label} has {len(batch)}")
     warnings: list[str] = []
     results: list[CheckResult] = []
     for label, batch in batches.items():
@@ -1091,16 +1138,11 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings = REAL) -> int
     """
     args = _parser().parse_args(argv)
     try:
-        noise = load_batch(args.noise)
         if args.command == "gate":
-            report = run_gate(noise, load_batch(args.maker), settings)
+            report = run_gate(load_batch(args.noise), load_batch(args.maker), settings)
         else:
-            maker = load_batch(args.maker) if args.maker else None
-            low, high = EXPLORE_SEED_RANGE
-            used = [s.seed for s in noise] + [s.seed for s in maker or []]
-            outside = sorted({x for x in used if not low <= x <= high})
-            if outside:
-                raise InputError(f"explore uses seeds {low}-{high} only; found {outside[:5]}")
+            noise = load_batch(args.noise, explore=True)
+            maker = load_batch(args.maker, explore=True) if args.maker else None
             report = run_explore(noise, maker, settings)
     except InputError as exc:
         print(f"error: {exc}", file=sys.stderr)

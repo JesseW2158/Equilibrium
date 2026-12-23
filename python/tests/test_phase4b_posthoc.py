@@ -560,3 +560,82 @@ def test_replay_exit_code_is_1_on_a_failed_seed(tmp_path, capsys):
 
 def test_refuses_test_seed_directories_in_plumbing_arguments(capsys):
     assert ph.main(["replay", "--plumbing", "--seeds", "1000000-1000001"]) == 2
+
+
+# --------------------------------------------------------------------------------------
+# Damaged input and undefined resamples
+# --------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
+def test_rel_diff_of_a_nonfinite_value_is_infinite(bad):
+    for a, b in ((1.0, bad), (bad, 1.0), (bad, bad)):
+        assert ph.rel_diff(a, b) == math.inf
+
+
+@pytest.mark.parametrize("step", [0, -1, 6, 7])
+def test_step_volumes_refuses_a_trade_outside_the_run(step):
+    with pytest.raises(ph.PosthocError, match="step"):
+        ph.step_volumes(np.array([1, step]), np.array([True, False]), np.array([1, 1]), 5)
+
+
+def split_of(sd):
+    sd = np.asarray(sd, float)
+    sb = np.full(sd.size, 100.0)
+    return ph._split(sd, 3.0 * sd, sb, 2.0 * sb, 10_000)
+
+
+def test_split_drops_the_rare_undefined_resample():
+    f = split_of([0.0, 0.0, 10.0, 20.0, 30.0, 40.0])  # all-zero draws: (1/3)^6 of them
+    for part in (f.eps_d, f.per_share_part):
+        assert 0 < part.dropped <= 100 and not part.unevaluable
+        assert math.isfinite(part.low) and math.isfinite(part.high)
+    assert f.eps_d.low == pytest.approx(3.0) and f.eps_d.high == pytest.approx(3.0)
+
+
+def test_split_is_unevaluable_and_says_so_when_too_many_resamples_are_undefined():
+    f = split_of([0.0, 10.0])
+    assert f.eps_d.unevaluable and math.isnan(f.eps_d.low)
+    assert "unevaluable" in ph._ci(f.eps_d)
+
+
+def test_split_of_a_class_with_no_volume_renders_as_it_always_did():
+    # the recorded report has such rows (maker, own aggression): no number exists to annotate
+    f = split_of([0.0, 0.0])
+    assert ph._ci(f.eps_d) == "+nan [+nan, +nan]"
+
+
+def test_split_intervals_are_those_of_the_plain_bootstrap():
+    from equilibrium_analysis import metrics
+
+    sd = np.array([150.0, 151.0, 152.0, 153.0, 170.0])
+    f = split_of(sd)
+    want = metrics.bootstrap_ci([sd], np.mean, n_resamples=10_000, seed=ph.BOOTSTRAP_SEED)
+    assert (f.shares_d.low, f.shares_d.high) == (want.low, want.high)
+
+
+def plumbing(tmp_path, seeds, n_steps):
+    def launcher(cmd):
+        out = Path(cmd[cmd.index("--out") + 1])
+        for s in seeds:
+            write_seed(
+                out, s, focal="dealer", trades=hand_rows(), fundamental=[100.0] * 5, ref=REF,
+                inventory=HAND_INV, dealers=dealer_export(),
+            )  # fmt: skip
+        return 0, "", ""
+
+    return ph.replay_plumbing(
+        ["runner"], Path(ph.DEFAULT_CONFIG), [1_900, 1_901], PARAMS,
+        launcher=launcher, work_root=tmp_path, steps=n_steps, check_config=False,
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("seeds", [[1_900], [1_900, 1_901, 1_902]])
+def test_plumbing_refuses_other_seeds_than_the_requested_ones(tmp_path, seeds):
+    with pytest.raises(ph.PosthocError, match="seed"):
+        plumbing(tmp_path, seeds, 5)
+
+
+def test_plumbing_refuses_a_run_that_stopped_early(tmp_path):
+    with pytest.raises(ph.PosthocError, match="steps"):
+        plumbing(tmp_path, [1_900, 1_901], 6)
