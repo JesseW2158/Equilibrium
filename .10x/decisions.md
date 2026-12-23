@@ -869,3 +869,8 @@ Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measure
 - **Config hashes for pilot_select** (configs/phase4c, 10,000 steps): FF f3a40d3b36b5422d, N4 418523022f0c6bdc, N2 7af9bc957db16c18, N1 682ac3b1c3faabc9. Learning seats: FF 4; N4 4,5,6,7; N2 4,5; N1 4.
 - **Next run:** distinctness by the rule of 2026-12-17 (B10, focal seat 4, seeds 1,400-1,499, 10,000 steps, floors 0,1, dealer parameters of configs/phase4b/D.json seat 4). A failing pair goes to the user.
 - The pilot waits for the user's decision on delta.
+
+### 2026-12-23 — Phase 4c distinctness (ADR-011 s1), seeds 1,400-1,499: every required pair distinct
+- Run as stated in the entry above, on the build at 9c88ead (gcc-release): 100 seeds, 1,000,000 acts pooled. Config hash 244d9613af5306e2.
+- **grid_not_fully_distinct = false.** No required pair fails, no pair among the 12 strategies is a behavioural duplicate, and the estimator flags are ok. The 4c grid stands as decided on 2026-12-17.
+- Output: `data/sim_results/phase4c_distinct/` (gitignored).
