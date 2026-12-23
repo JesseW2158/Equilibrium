@@ -60,3 +60,18 @@ CHANGES REQUIRED: 4 blocking (B1 mechanical U3 rule; B2 order of steps and L fix
 - (B6) Record every lever tried; do not describe the dealer as 4b's; do not revisit 1e6 after a payoff is seen.
 - Costs of A: the skew no longer responds to volatility; 4b's D against B10 does not carry over; Phase 6 must decide its volatility grid separately; 1e6 steps holds the estimate only for short runs (the prior keeps 99.3% of the weight at step 10,000).
 - Not measured: the loop through `a` at f = 1, which has no bound in the code.
+
+## Advisor review 7 (Opus 5.6): the evaluation analysis and the stability module, 2026-12-23
+
+**Verdict: CHANGES REQUIRED** (7 blocking, 7 non-blocking), by reading only, on commit 7a4a20f. The core statistics are right (t and bootstrap bounds, multiplicity, zero variance, structural zeros, Ho-Stoll, the CHECK5 window, LOOK, both triggers, checks 1 and 2).
+
+- (B1) The CCE claim must need both CCE items to pass **and** discriminate; a pass that uniform play would also get supports no claim.
+- (B2) A held attempt writes and prints the integrity section only; the gated numbers need an explicit release that cites the advisor's decision.
+- (B3) The analysis commit is enforced: `python/` clean and equal to the named commit's `python/` (not HEAD, which moves when predictions are committed).
+- (B4) E, one estimator for all populations, and the seat layout of each population are checked; without that, swapped FF and N1 inputs would have been read.
+- (B5) Three damaged-file paths that crashed or slipped through.
+- (B6) The stability test runs only on the committed, generated configs. **Applied before the test runs**, with the `UNREADABLE` part of B5.
+- (B7) CHECK6-SPREAD's `a` is the V-based adverse component on the dealers' window fills (ADR-007, ADR-010 s11, s7 check 6 here), not the dealers' raw estimate. In 4b they were 1.89 and 3.48, so the raw one would have set the benchmark about 3.2 ticks too high and hidden a supra-competitive spread. Raw `a` stays in the detail.
+- Rulings confirmed: any rejected order is an integrity failure; a halted learning episode voids the attempt (s3 now says so); trigger (a) on the whole-run edge, (b) and LOOK on all fills; LOOK two-sided at 1 - 0.05/4; a trigger leaves the verdict unchanged; one clean commit across learning, evaluate and deviations for attempt 1.
+- Rehearsal alone does not test the attempt path: `min_eligible` scales with the block, golden files from the C++ runner are read in a test, and the `learning` subcommand must succeed on all four real learning runs before anything runs on 51,200.
+- B1 to B5, B7 and the test list are applied before the final thresholds file names the analysis commit.
