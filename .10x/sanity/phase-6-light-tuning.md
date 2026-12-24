@@ -86,3 +86,8 @@ Four makers at 20 against T, seeds 3,300-3,499, 400 runs, every integrity item p
 
 - **C, reported only:** 536,719 against T's 445,246, ratio 1.21 [1.19, 1.22]. By lag 0, 5 and 20: 335,038, 188,391 and 13,290, against 329,317, 190,663 and -74,734. Here the whole rise is the lag-20 trader's; the two fresher traders earn the same as in T.
 - **Prediction:** passes (75%) and C above 1 (95%), both right.
+
+## Step 2, before the run (2026-12-24)
+
+- Arm: focal seat at 19, three makers at 20, seeds 2,400-2,599. Runner and `dealer_tools` built from 89a316f (`C:/eqb/p5r`); on 4 plumbing seeds its output equals the 4c build's byte for byte apart from `git_commit`.
+- **Predictions, against the frequent regime's values:** a_prior higher, by a factor of 1.2 to 2.5 (75%); sigma_prior within 20% (75%); beta within 30% (60%).
