@@ -824,3 +824,14 @@ def test_informed_cost_takes_the_recheck_block_only(tmp_path: Path) -> None:
     cost_runs(tmp_path, {"T": (t, {1: 1.0}), "recheck": (t, {1: 1.0})}, seeds=(2200, 2201))
     with pytest.raises(pt.SeedRangeError):
         pt.informed_cost(tmp_path, t)
+
+
+@pytest.mark.parametrize(
+    "use, low, high", [("field7", 2_900, 3_299), ("field7_plumbing", 1_600, 1_699)]
+)
+def test_seed_guard_step_7_uses(use: str, low: int, high: int) -> None:
+    for regime in ("heavy", "light"):
+        pt.check_seed_range(use, low, high, regime)
+        for lo, hi in ((low - 1, high), (low, high + 1)):
+            with pytest.raises(pt.SeedRangeError):
+                pt.check_seed_range(use, lo, hi, regime)

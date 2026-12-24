@@ -730,3 +730,271 @@ def test_recheck_analyze_cli(tmp_path, capsys) -> None:
     assert pl.main(args, settings=SET) == 0
     assert "**re-check: passes**" in capsys.readouterr().out
     assert json.loads((tmp_path / "rep.json").read_text(encoding="utf-8"))["round"] == "recheck"
+
+
+# --------------------------------------------------------------------------------------
+# The re-check of the two dealer populations (ADR-012 Decision 2, step 8)
+# --------------------------------------------------------------------------------------
+
+POP_CONFIGS = {
+    pop: (
+        REPO / "configs" / "phase4c" / f"{pop}.json",
+        REPO / "configs" / "phase6" / f"selective_{pop}.json",
+    )
+    for pop in ("FF", "N4")
+}
+DRAWN = {"placement": "improve", "skew_multiplier": 4.0, "floor_multiplier": 0.0}
+HASH = "0123456789abcdef"
+
+
+def evaluate_root(arm: str, **changes) -> dict:
+    meta = {
+        "mode": "evaluate",
+        "plumbing": False,
+        "git_commit": "abc",
+        "config_hash": f"config-{arm}",
+        "learn_hash": f"learn-{arm}",
+        "input_hash": f"mixes-{arm}",
+        "seeds": {"first": SEEDS[0], "last": SEEDS[-1]},
+        "log": "full",
+        "diverged_runs": 0,
+        **changes,
+    }
+    return {k: v for k, v in meta.items() if v is not None}
+
+
+def population_batch(
+    root: Path, pop: str = "N4", *, qty: int = 10, root_meta=None, seed_meta=None, tweak=None
+) -> Path:
+    """Evaluate-mode output for the two arms: each seed's config is the population's with other
+    drawn strategies on the dealer seats, so its config_hash differs from seed to seed."""
+    for arm, q, path in zip(("T", "recheck"), (20, qty), POP_CONFIGS[pop], strict=True):
+        (root / arm).mkdir(parents=True)
+        for seed in SEEDS:
+            data, trades, parents = make_item("L5", seed, qty=q + seed % 2, tweak=tweak)
+            cfg = json.loads(path.read_text(encoding="utf-8"))
+            for seat in cfg["seats"]:
+                if seat["type"] == "competitive_dealer" and seed % 2:
+                    seat.update(DRAWN)
+            cfg["run"] = {"seed": seed, "steps": T}
+            data.meta["config"] = cfg
+            data.meta["seats"] = [
+                {"agent": i + 1, "type": s["type"]} for i, s in enumerate(cfg["seats"])
+            ]
+            data.meta["config_hash"] = f"hash-{arm}-{seed}"
+            if seed_meta is not None:
+                seed_meta(arm, data.meta)
+            write_item(root / arm, (data, trades, parents))
+        meta = evaluate_root(arm, **(root_meta or {}).get(arm, {}))
+        (root / arm / "run_meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    return root
+
+
+def pop_settings(pop: str = "N4") -> pl.Settings:
+    return dataclasses.replace(SET, population=pop)
+
+
+@pytest.mark.parametrize("pop", ["FF", "N4"])
+def test_population_recheck_passes_or_goes_to_the_user(tmp_path, pop) -> None:
+    good = pl.analyze(population_batch(tmp_path / "good", pop), settings=pop_settings(pop))
+    assert good.selection == "passes" and good.selected == "recheck"
+    assert good.integrity_failures == []
+    assert [c.id for c in good.arms["recheck"].integrity] == [
+        "CONS",
+        "MK4",
+        "CAP",
+        "INF-PX",
+        "PAR",
+    ]
+    assert sorted(good.arms["recheck"].conditions) == [1, 2, 3, 4]
+    assert set(good.arms["T"].conditions) == {2, 4}
+    assert [good.arms[a].config_hash for a in ("T", "recheck")] == ["config-T", "config-recheck"]
+    md = pl.report_markdown(good)
+    assert "**re-check: passes**" in md
+    assert f"step 8, {pop}" in md and f"configs/phase4c/{pop}.json" in md
+    assert f"configs/phase6/selective_{pop}.json" in md and "mixes-recheck" in md
+    doc = json.loads(pl.report_json(good))
+    assert doc["round"] == "recheck" and doc["population"] == pop
+    assert doc["arms"]["recheck"]["mixes_hash"] == "mixes-recheck"
+    assert doc["arms"]["recheck"]["learn_hash"] == "learn-recheck"
+
+    bad = pl.analyze(population_batch(tmp_path / "bad", pop, qty=19), settings=pop_settings(pop))
+    assert bad.selection == "fails: goes to the user" and bad.selected is None
+
+
+def test_the_step_1b_report_names_no_population(tmp_path) -> None:
+    report = pl.analyze(recheck_batch(tmp_path, refitted()), settings=recheck_settings(tmp_path))
+    assert "step 8" not in pl.report_markdown(report)
+    assert "population" not in json.loads(pl.report_json(report))
+
+
+def test_population_recheck_with_an_integrity_failure_does_not_pass(tmp_path) -> None:
+    def break_cons(data, trades):
+        if data.seed == SEEDS[0]:
+            data.cash[4, MAKER] += 1
+
+    report = pl.analyze(population_batch(tmp_path, tweak=break_cons), settings=pop_settings())
+    assert report.selected is None and "integrity failure" in report.selection
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        ({"mode": "learn"}, "mode"),
+        ({"mode": None}, "mode"),
+        ({"plumbing": True}, "plumbing"),
+        ({"swap": {"seat": 4, "half_spread_ticks": 2, "quote_qty": 10}}, "swap"),
+        ({"seeds": {"first": 2000, "last": 2004}}, "seeds"),
+        ({"log": "summary"}, "log"),
+        ({"diverged_runs": 1}, "diverged"),
+        ({"diverged_runs": None}, "diverged"),
+        ({"git_commit": "def"}, "git_commit"),
+        ({"config_hash": None}, "config_hash"),
+        ({"learn_hash": None}, "learn_hash"),
+        ({"input_hash": None}, "input_hash"),
+    ],
+)
+def test_population_recheck_refuses_another_kind_of_run(tmp_path, change, message) -> None:
+    root = population_batch(tmp_path, root_meta={"recheck": change})
+    with pytest.raises(InputError, match=message):
+        pl.analyze(root, settings=pop_settings())
+
+
+def test_population_recheck_refuses_an_arm_without_its_root_run_meta(tmp_path) -> None:
+    root = population_batch(tmp_path)
+    (root / "T" / "run_meta.json").unlink()
+    with pytest.raises(InputError, match="run_meta.json"):
+        pl.analyze(root, settings=pop_settings())
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda cfg: cfg["seats"][4].update(gamma=0.5),
+        lambda cfg: cfg["seats"][4].pop("placement"),
+        lambda cfg: cfg["seats"][0].update(entry_threshold_ticks=9.0),
+        lambda cfg: cfg["noise"].update(arrival_rate=3.0),
+    ],
+)
+def test_population_recheck_refuses_more_than_drawn_strategies(tmp_path, change) -> None:
+    def alter(arm, meta):
+        if arm == "recheck" and meta["seed"] == SEEDS[1]:
+            change(meta["config"])
+
+    with pytest.raises(InputError, match="config"):
+        pl.analyze(population_batch(tmp_path, seed_meta=alter), settings=pop_settings())
+
+
+def test_population_recheck_refuses_the_other_populations_runs(tmp_path) -> None:
+    with pytest.raises(InputError, match="config"):
+        pl.analyze(population_batch(tmp_path, "FF"), settings=pop_settings("N4"))
+
+
+def test_population_recheck_reads_no_maker_or_dealer_number(tmp_path, monkeypatch) -> None:
+    def scramble(data, trades):
+        rng = np.random.default_rng(data.seed)
+        for array in (data.pnl_mid, data.pnl_fund, data.volume, data.fills):
+            array[:, MAKER:] = rng.integers(1, 1000, size=array[:, MAKER:].shape)
+
+    def dealers(arm, meta):
+        meta["dealers"] = [{"raw_markout_mean_after_burnin": 123456.789}]
+
+    plain = pl.analyze(population_batch(tmp_path / "a"), settings=pop_settings())
+
+    def boom(*_a, **_k):
+        raise AssertionError("the re-check reached a maker function")
+
+    for module, names in (
+        (p3, ("maker_stats", "check_mk2_config", "report_maker_rows", "report_corr", "_maker")),
+        (pr, ("maker_stats_agent", "maker_stats_by_agent", "decompose_agent", "check_mk2_agent")),
+        (pm, ("markout_parts", "post_fill_move", "ref_markout_parts", "decomposition_parts")),
+        (pm, ("agent_fills", "edge")),
+    ):
+        for name in names:
+            monkeypatch.setattr(module, name, boom)
+    other = population_batch(tmp_path / "b", tweak=scramble, seed_meta=dealers)
+    text = pl.report_json(pl.analyze(other, settings=pop_settings()))
+    assert text == pl.report_json(plain)
+    for word in ("pnl", "edge_fund", "markout", "123456"):
+        assert word not in text.lower(), word
+
+
+def mixes_args(tmp_path: Path, *, hashes: bool = True) -> list[str]:
+    args = []
+    for name in ("reference", "light"):
+        path = tmp_path / f"{name}.mixes.json"
+        path.write_text("{}", encoding="utf-8")
+        args += [f"--{name}-mixes", str(path)]
+        if hashes:
+            args += [f"--{name}-learn-hash", HASH]
+    return args
+
+
+@pytest.mark.parametrize("pop", ["FF", "N4"])
+def test_population_run_evaluates_both_arms_on_3300_to_3499(exe, tmp_path, pop) -> None:
+    code, fake = run(
+        exe, tmp_path / "out", "--population", pop, "--threads", "3", *mixes_args(tmp_path)
+    )
+    assert code == 0 and len(fake.runs) == 2
+    by_arm = {Path(c[c.index("--out") + 1]).name: c for c in fake.runs}
+    for arm, config, name in zip(
+        ("T", "recheck"), POP_CONFIGS[pop], ("reference", "light"), strict=True
+    ):
+        assert by_arm[arm][1:] == [
+            "--config", str(config),
+            "--mode", "evaluate",
+            "--mixes", str((tmp_path / f"{name}.mixes.json").resolve()),
+            "--seeds", "3300..3499",
+            "--log", "full",
+            "--threads", "3",
+            "--out", str(tmp_path.resolve() / "out" / arm),
+            "--expect-learn-hash", HASH,
+        ]  # fmt: skip
+    record = json.loads((tmp_path / "out" / "run.json").read_text(encoding="utf-8"))
+    assert record["round"] == "recheck" and record["population"] == pop
+    assert record["seeds"] == [3300, 3499]
+
+
+def test_population_plumbing_runs_on_1600_to_1699(exe, tmp_path) -> None:
+    args = ["--population", "N4", "--plumbing", *mixes_args(tmp_path, hashes=False)]
+    code, fake = run(exe, tmp_path / "out", "--seeds", "1600..1603", *args)
+    assert code == 0 and len(fake.runs) == 2
+    assert all(c[-1] == "--plumbing" and "--expect-learn-hash" not in c for c in fake.runs)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--seeds", "3300..3399"],
+        ["--seeds", "2900..3099"],
+        ["--seeds", "1600..1603"],
+        ["--plumbing", "--seeds", "1900..1903"],
+        ["--plumbing", "--seeds", "3300..3499"],
+        ["--plumbing"],
+    ],
+)
+def test_population_run_refuses_other_seeds(exe, tmp_path, extra) -> None:
+    code, fake = run(exe, tmp_path / "out", "--population", "N4", *mixes_args(tmp_path), *extra)
+    assert code == 2 and fake.commands == [] and not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("drop", ["--reference-mixes", "--light-mixes", "--light-learn-hash"])
+def test_population_run_needs_both_mixes_and_their_learn_hashes(exe, tmp_path, drop) -> None:
+    args = mixes_args(tmp_path)
+    at = args.index(drop)
+    del args[at : at + 2]
+    code, fake = run(exe, tmp_path / "out", "--population", "N4", *args)
+    assert code == 2 and fake.commands == [] and not (tmp_path / "out").exists()
+
+
+def test_mixes_are_only_for_a_population(exe, tmp_path) -> None:
+    code, fake = run(exe, tmp_path / "out", *mixes_args(tmp_path))
+    assert code == 2 and fake.commands == []
+
+
+def test_population_analyze_cli(tmp_path, capsys) -> None:
+    root = population_batch(tmp_path / "batch")
+    args = ["analyze", "--dir", str(root), "--population", "N4", "--out", str(tmp_path / "rep")]
+    assert pl.main(args, settings=SET) == 0
+    assert "step 8, N4" in capsys.readouterr().out
+    assert json.loads((tmp_path / "rep.json").read_text(encoding="utf-8"))["population"] == "N4"

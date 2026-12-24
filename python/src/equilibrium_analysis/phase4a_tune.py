@@ -49,6 +49,8 @@ TUNE_SEEDS = (701, 900)
 LIGHT_TUNE_SEEDS = (2_200, 2_399)
 RECHECK_SEEDS = (3_300, 3_499)  # ADR-012 step 1b
 PLUMBING_SEEDS = (901, 999)
+FIELD7_SEEDS = (2_900, 3_299)  # ADR-012 step 7, both regimes' blocks
+FIELD7_PLUMBING_SEEDS = (1_600, 1_699)  # evaluate --plumbing
 TEST_SEEDS_FROM = seedrange.TEST_FROM
 FIRST_MAKER_AGENT = 5  # four trader seats (indices 0-3) are accounts 1-4; maker seat 4 is account 5
 TUNE_STEPS = 10_000
@@ -62,6 +64,8 @@ _USES = {
     "matrix": TUNE_SEEDS,
     "n1": TUNE_SEEDS,
     "recheck": RECHECK_SEEDS,
+    "field7": FIELD7_SEEDS,
+    "field7_plumbing": FIELD7_PLUMBING_SEEDS,
     "timing": PLUMBING_SEEDS,
     "plumbing": PLUMBING_SEEDS,
 }
@@ -650,6 +654,18 @@ def analyze_focal_dir(root: str | Path, w_star: int, *, regime: str) -> dict[str
     }
 
 
+def width_table(edge: Mapping[int, Mapping[str, float]]) -> list[str]:
+    """One row per width: mean E and its interval."""
+    return [
+        "| w' | mean E | 95% CI |",
+        "|---|---|---|",
+        *(
+            f"| {w} | {e['estimate']:.6g} | [{e['low']:.6g}, {e['high']:.6g}] |"
+            for w, e in edge.items()
+        ),
+    ]
+
+
 def focal_markdown(report: Mapping[str, Any]) -> str:
     lines = [
         f"# ADR-012 step 1c: focal baseline against three makers at {report['w_star']} "
@@ -657,11 +673,8 @@ def focal_markdown(report: Mapping[str, Any]) -> str:
         "",
         f"focal baseline = {report['focal']}",
         "",
-        "| w' | mean E | 95% CI |",
-        "|---|---|---|",
+        *width_table(report["edge"]),
     ]
-    for w, e in report["edge"].items():
-        lines.append(f"| {w} | {e['estimate']:.6g} | [{e['low']:.6g}, {e['high']:.6g}] |")
     return "\n".join(lines) + "\n"
 
 

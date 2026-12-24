@@ -1745,13 +1745,17 @@ def _config_consistency(first: dict[str, dict[str, Any]]) -> list[str]:
     return problems
 
 
-def _batch_problems(label: str, scan: Scan, settings: Settings, *, count: int) -> list[str]:
+def _batch_problems(
+    label: str, scan: Scan, settings: Settings, *, count: int, one_hash: bool = True
+) -> list[str]:
+    """``one_hash=False``: the seeds' configs differ by design (ADR-011 evaluate mode draws each
+    seed's dealer strategies), so their hashes are not compared."""
     problems: list[str] = []
     metas = [m for _, _, m in scan]
     if len(scan) < count:
         problems.append(f"config {label}: {len(scan)} seeds, at least {count} are needed")
     hashes = sorted({str(m["config_hash"]) for m in metas})
-    if len(hashes) != 1:
+    if one_hash and len(hashes) != 1:
         problems.append(f"config {label}: seeds have different config_hash values {hashes}")
     commits = sorted({str(m["git_commit"]) for m in metas})
     if len(commits) != 1:

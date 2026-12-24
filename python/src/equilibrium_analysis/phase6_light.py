@@ -20,6 +20,11 @@ the round's seeds, or 1,900-1,949 with ``--plumbing``) and ``analyze``. Round 1 
 ADR-012 Decision 2 step 1b uses the same conditions on the refitted fixed field: ``run`` and
 ``analyze`` with ``--config PATH`` check that one light-regime config (``light_L5.json`` with any
 four maker widths) against T on seeds 3,300-3,499. It passes, or it fails and goes to the user.
+
+Decision 2 step 8 is the same re-check of a dealer population, ``--population FF`` or ``N4``:
+the light one (``configs/phase6/selective_<p>.json``) against 4c's (``configs/phase4c/<p>.json``),
+which takes T's place, both run by the runner's evaluate mode with frozen mixes and no swap on
+seeds 3,300-3,499 (plumbing: 1,600-1,699). No dealer number is read either.
 """
 
 from __future__ import annotations
@@ -45,6 +50,7 @@ from equilibrium_analysis import phase4a_configs as pc
 from equilibrium_analysis import phase4a_roles as pr
 from equilibrium_analysis import phase4a_tune as pt
 from equilibrium_analysis import phase4b_measure as meas
+from equilibrium_analysis import phase4c_load as c4c
 from equilibrium_analysis import seeds as seedrange
 from equilibrium_analysis.phase2_sanity import CheckResult, InputError
 
@@ -71,6 +77,9 @@ ROUNDS: dict[int, tuple[tuple[str, ...], tuple[int, int]]] = {
 PLUMBING_SEEDS = (1_900, 1_949)
 RECHECK = "recheck"  # the arm and the report's "round" of the re-check (--config)
 RECHECK_SEEDS = (3_300, 3_499)
+POPULATIONS = ("FF", "N4")  # step 8
+POPULATION_PLUMBING_SEEDS = (1_600, 1_699)  # evaluate --plumbing takes no seed below these
+DRAWN_KEYS = ("placement", "skew_multiplier", "floor_multiplier")  # a dealer's drawn strategy
 STEPS = 10_000
 PROBE_STEPS = 100  # the runner refuses run.steps below the largest informed lag (20)
 SHARES_MAX_RATIO = 0.6  # condition 1: upper end of the CI of the informed shares ratio
@@ -90,18 +99,27 @@ class Settings:
     seeds: tuple[int, ...] | None = None  # unit tests only: in place of the round's seeds
     round: int = 1  # this and ``config`` are all the command line sets
     config: str | Path | None = None  # the re-check's light config, in place of a round
+    population: str | None = None  # step 8's population, in place of a round
+
+    @property
+    def is_recheck(self) -> bool:
+        return self.config is not None or self.population is not None
 
     @property
     def round_id(self) -> int | str:
-        return self.round if self.config is None else RECHECK
+        return RECHECK if self.is_recheck else self.round
 
     @property
     def arms(self) -> tuple[str, ...]:
-        return (REFERENCE, *(ROUNDS[self.round][0] if self.config is None else (RECHECK,)))
+        return (REFERENCE, *((RECHECK,) if self.is_recheck else ROUNDS[self.round][0]))
 
     @property
     def block(self) -> tuple[int, int]:
-        return ROUNDS[self.round][1] if self.config is None else RECHECK_SEEDS
+        return RECHECK_SEEDS if self.is_recheck else ROUNDS[self.round][1]
+
+    @property
+    def plumbing_block(self) -> tuple[int, int]:
+        return PLUMBING_SEEDS if self.population is None else POPULATION_PLUMBING_SEEDS
 
     def p3(self) -> p3.Settings:
         return p3.Settings(
@@ -154,8 +172,60 @@ def recheck_config(path: str | Path) -> pc.Config:
     return cfg
 
 
+def population_paths(population: str) -> dict[str, Path]:
+    """Step 8's two configs: 4c's population in T's place, and the light one."""
+    return {
+        REFERENCE: REPO / "configs" / "phase4c" / f"{population}.json",
+        RECHECK: LIGHT_DIR / f"selective_{population}.json",
+    }
+
+
+def matches_frozen(config: Mapping[str, Any], base: pc.Config) -> bool:
+    """Is one seed's evaluate-mode config ``base`` with, at most, other drawn strategies on the
+    dealer seats?"""
+    got = pt._strip_run(config)
+    for seat, want in zip(got.get("seats", []), base["seats"], strict=False):
+        if want["type"] == c4c.DEALER_TYPE:
+            for key in DRAWN_KEYS:
+                if key in seat:
+                    seat[key] = want[key]
+    return got == pt._strip_run(base)
+
+
+def evaluate_meta(
+    directory: Path,
+    *,
+    plumbing: bool,
+    seeds: tuple[int, int],
+    swap: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The top-level run_meta.json of one evaluate run (written last, so its absence means the
+    run did not finish), refused unless it is of ``seeds``, has exactly this ``swap`` (none: no
+    such key), names its build and hashes, and no run of it diverged."""
+    path = Path(directory) / "run_meta.json"
+    meta = c4c._object(c4c._read(path), path)
+    c4c._expect(meta, "mode", "evaluate", path)
+    c4c._expect(meta, "plumbing", plumbing, path)
+    c4c._expect(meta, "seeds", {"first": seeds[0], "last": seeds[1]}, path)
+    if meta.get("swap") != swap:
+        raise InputError(f"{path}: swap is {meta.get('swap')!r}, expected {swap!r}")
+    for key in ("git_commit", "config_hash", "learn_hash", "input_hash"):
+        if not isinstance(meta.get(key), str) or not meta[key]:
+            raise InputError(f"{path}: no {key}")
+    try:
+        diverged = c4c._diverged(meta)
+    except (KeyError, TypeError):
+        raise InputError(f"{path}: no integer diverged_runs") from None
+    if diverged != 0:
+        raise InputError(f"{path}: {diverged} diverged run(s)")
+    return meta
+
+
 def expected_configs(settings: Settings) -> dict[str, pc.Config]:
     """What each arm's runs must have used."""
+    if settings.population is not None:
+        paths = population_paths(settings.population)
+        return {arm: pc.load_base(path) for arm, path in paths.items()}
     if settings.config is None:
         return arm_configs()
     return {REFERENCE: base_config(), RECHECK: recheck_config(settings.config)}
@@ -175,20 +245,22 @@ def write_light_configs(out_dir: str | Path) -> list[Path]:
 
 
 def check_seeds(seeds: Sequence[int], *, plumbing: bool, settings: Settings = REAL) -> None:
-    """Exactly the round's (or re-check's) seeds; with ``plumbing``, two or more of 1,900-1,949."""
+    """Exactly the round's (or re-check's) seeds; with ``plumbing``, two or more of 1,900-1,949
+    (step 8: of 1,600-1,699)."""
     got = sorted(seeds)
+    low_p, high_p = settings.plumbing_block
     if plumbing:
-        seedrange.check_range(got, [PLUMBING_SEEDS])
+        seedrange.check_range(got, [(low_p, high_p)])
         if len(got) < 2:
             raise seedrange.SeedRangeError("a plumbing run needs at least 2 seeds")
         return
     low, high = settings.block
     want = sorted(settings.seeds) if settings.seeds is not None else list(range(low, high + 1))
     if got != want:
-        name = "the re-check" if settings.config is not None else f"round {settings.round}"
+        name = "the re-check" if settings.is_recheck else f"round {settings.round}"
         raise seedrange.SeedRangeError(
             f"{name} uses seeds {want[0]}-{want[-1]} ({len(want)} seeds) only; "
-            f"other seeds need --plumbing ({PLUMBING_SEEDS[0]}-{PLUMBING_SEEDS[1]})"
+            f"other seeds need --plumbing ({low_p}-{high_p})"
         )
 
 
@@ -229,9 +301,13 @@ def run_arms(
     settings: Settings = REAL,
     processes: int = 5,
     light_dir: str | Path = LIGHT_DIR,
+    mixes: Mapping[str, tuple[str | Path, str | None]] | None = None,
+    threads: int = 1,
     launcher: meas.Launcher = meas.default_launcher,
 ) -> Path:
-    """Run every arm with ``--log full`` into ``out/<arm>/`` and write ``out/run.json``."""
+    """Run every arm with ``--log full`` into ``out/<arm>/`` and write ``out/run.json``. Step 8
+    runs evaluate mode on ``threads`` threads per arm, ``mixes[arm]`` being the arm's mixes file
+    and its expected learn hash (optional only with ``plumbing``)."""
     lo, hi = seeds
     check_seeds(range(lo, hi + 1), plumbing=plumbing, settings=settings)
     runner, out = Path(runner).resolve(), Path(out).resolve()
@@ -239,10 +315,19 @@ def run_arms(
         raise InputError(f"no runner at {runner}")
     if out.exists():
         raise InputError(f"output directory {out} already exists")
-    if processes < 1:
-        raise InputError("--processes must be >= 1")
+    if processes < 1 or threads < 1:
+        raise InputError("--processes and --threads must be >= 1")
+    if (mixes is None) != (settings.population is None):
+        raise InputError("mixes files are needed by --population and by nothing else")
+    for arm, (path, learn_hash) in (mixes or {}).items():
+        if path is None or not Path(path).is_file():
+            raise InputError(f"{arm}: no mixes file at {path}")
+        if learn_hash is None and not plumbing:
+            raise InputError(f"{arm}: the mixes file's expected learn hash is required")
     expected = expected_configs(settings)  # refuses an unusable re-check config
-    if settings.config is not None:
+    if settings.population is not None:
+        configs = population_paths(settings.population)
+    elif settings.config is not None:
         configs = {REFERENCE: T_CONFIG, RECHECK: Path(settings.config).resolve()}
     else:
         configs = {arm: config_path(arm, Path(light_dir).resolve()) for arm in settings.arms}
@@ -264,6 +349,12 @@ def run_arms(
         "plumbing": plumbing,
         "configs": {arm: str(path) for arm, path in configs.items()},
     }
+    if mixes is not None:
+        record["population"] = settings.population
+        record["mixes"] = {
+            arm: {"path": str(Path(path).resolve()), "learn_hash": learn_hash}
+            for arm, (path, learn_hash) in mixes.items()
+        }
     (out / "run.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     commands = {
         arm: [
@@ -281,6 +372,20 @@ def run_arms(
         ]  # fmt: skip
         for arm in settings.arms
     }
+    if mixes is not None:
+        for arm, (path, learn_hash) in mixes.items():
+            commands[arm] = [
+                str(runner),
+                "--config", str(configs[arm]),
+                "--mode", "evaluate",
+                "--mixes", str(Path(path).resolve()),
+                "--seeds", f"{lo}..{hi}",
+                "--log", "full",
+                "--threads", str(threads),
+                "--out", str(out / arm),
+                *(["--expect-learn-hash", learn_hash] if learn_hash is not None else []),
+                *(["--plumbing"] if plumbing else []),
+            ]  # fmt: skip
     with ThreadPoolExecutor(max_workers=processes) as pool:
         results = dict(zip(commands, pool.map(launcher, commands.values()), strict=True))
     failed = [
@@ -476,6 +581,8 @@ class ArmReport:
     qualifies: bool | None  # None for T, which is not a candidate
     reported: dict[str, Any]
     config_hash: str
+    learn_hash: str | None = None  # step 8 only, as is mixes_hash
+    mixes_hash: str | None = None
 
 
 @dataclass
@@ -488,6 +595,7 @@ class Report:
     git_commit: str
     plumbing: bool
     round: int | str
+    population: str | None = None  # step 8 only
 
 
 # --------------------------------------------------------------------------------------
@@ -495,9 +603,11 @@ class Report:
 # --------------------------------------------------------------------------------------
 
 
-def _scans(run_dir: Path, plumbing: bool, settings: Settings) -> dict[str, list]:
+def _scans(
+    run_dir: Path, plumbing: bool, settings: Settings
+) -> tuple[dict[str, list], dict[str, dict[str, Any]]]:
     """Every arm's (seed, directory, run_meta), refused unless the seeds, configs, log mode,
-    step count and commit are as the rule needs."""
+    step count and commit are as the rule needs; and, for step 8, each arm's root run_meta."""
     scans = {arm: lh._scan(run_dir / arm) for arm in settings.arms}
     block = [s for s, _, _ in scans[REFERENCE]]
     try:
@@ -505,26 +615,40 @@ def _scans(run_dir: Path, plumbing: bool, settings: Settings) -> dict[str, list]
     except seedrange.SeedRangeError as exc:
         raise InputError(str(exc)) from None
     expected = expected_configs(settings)
+    drawn = settings.population is not None
+    roots: dict[str, dict[str, Any]] = {}
+    if drawn:
+        for arm in settings.arms:
+            roots[arm] = evaluate_meta(
+                run_dir / arm, plumbing=plumbing, seeds=(block[0], block[-1])
+            )
+            c4c._expect(roots[arm], "log", "full", run_dir / arm)
     problems: list[str] = []
     for arm, scan in scans.items():
         problems += p3.seed_set_problems(arm, [s for s, _, _ in scan], block)
-        problems += p3._batch_problems(arm, scan, settings.p3(), count=2)
+        problems += p3._batch_problems(arm, scan, settings.p3(), count=2, one_hash=not drawn)
         metas = [m for _, _, m in scan]
         if any(m.get("log") != "full" for m in metas):
             problems.append(f"{arm}: every run needs --log full")
-        want = pt._strip_run(expected[arm])
-        if any(pt._strip_run(m.get("config", {})) != want for m in metas):
+        configs = [m.get("config", {}) for m in metas]
+        if drawn:
+            same = all(matches_frozen(c, expected[arm]) for c in configs)
+        else:
+            want = pt._strip_run(expected[arm])
+            same = all(pt._strip_run(c) == want for c in configs)
+        if not same:
             problems.append(f"{arm}: run_meta config differs from the arm's config")
-    commits = sorted({str(m["git_commit"]) for scan in scans.values() for _, _, m in scan})
+    commits = {str(m["git_commit"]) for scan in scans.values() for _, _, m in scan}
+    commits = sorted(commits | {root["git_commit"] for root in roots.values()})
     if len(commits) != 1:
         problems.append(f"the arms have different git_commit values {commits}")
     if problems:
         raise InputError("; ".join(problems))
-    return scans
+    return scans, roots
 
 
 def analyze(run_dir: str | Path, *, plumbing: bool = False, settings: Settings = REAL) -> Report:
-    scans = _scans(Path(run_dir).resolve(), plumbing, settings)
+    scans, roots = _scans(Path(run_dir).resolve(), plumbing, settings)
     reduced = {arm: _reduce(scan, settings) for arm, scan in scans.items()}
     ref = reduced[REFERENCE]
     arms: dict[str, ArmReport] = {}
@@ -538,14 +662,17 @@ def analyze(run_dir: str | Path, *, plumbing: bool = False, settings: Settings =
         else:
             qualifies = all(r.passed is True for rows in conditions.values() for r in rows)
             ratio = conditions[1][0].estimate
+        root = roots.get(arm)
         arms[arm] = ArmReport(
             integrity,
             conditions,
             qualifies,
             _reported(reduced[arm], ratio),
-            str(scans[arm][0][2]["config_hash"]),
+            str((root or scans[arm][0][2])["config_hash"]),
+            root and root["learn_hash"],
+            root and root["input_hash"],
         )
-    if settings.config is None:
+    if not settings.is_recheck:
         selected, text = select({a: bool(arms[a].qualifies) for a in settings.arms[1:]}, failures)
     else:
         selected, text = recheck_verdict(bool(arms[RECHECK].qualifies), failures)
@@ -558,6 +685,7 @@ def analyze(run_dir: str | Path, *, plumbing: bool = False, settings: Settings =
         str(scans[REFERENCE][0][2]["git_commit"]),
         plumbing,
         settings.round_id,
+        settings.population,
     )
 
 
@@ -601,6 +729,10 @@ def report_json(report: Report) -> str:
             for arm, a in report.arms.items()
         },
     }
+    if report.population is not None:
+        doc["population"] = report.population
+        for arm, a in report.arms.items():
+            doc["arms"][arm].update(learn_hash=a.learn_hash, mixes_hash=a.mixes_hash)
     return json.dumps(pt._jsonable(doc), indent=2) + "\n"
 
 
@@ -624,6 +756,17 @@ def report_markdown(report: Report) -> str:
         lines += ["**PLUMBING RUN: not a result.**", ""]
     name = "re-check" if report.round == RECHECK else f"round {report.round}"
     lines += [f"**{name}: {report.selection}**", ""]
+    if report.population is not None:
+        paths = {
+            a: p.relative_to(REPO).as_posix()
+            for a, p in population_paths(report.population).items()
+        }
+        lines += [
+            f"**ADR-012 step 8, {report.population}: T below is 4c's population "
+            f"({paths[REFERENCE]}), not configs/phase4a/T.json; recheck is {paths[RECHECK]}. "
+            "Evaluate mode, frozen mixes, no swap.**",
+            "",
+        ]
 
     summary = []
     for arm, a in report.arms.items():
@@ -704,8 +847,12 @@ def report_markdown(report: Report) -> str:
         f"- seeds: {report.seeds[0]}..{report.seeds[-1]} ({len(report.seeds)})",
         f"- git_commit: {report.git_commit}",
         f"- config_hash: {hashes}",
-        "",
     ]
+    if report.population is not None:
+        for key in ("learn_hash", "mixes_hash"):
+            values = ", ".join(f"{arm} {getattr(a, key)}" for arm, a in report.arms.items())
+            lines.append(f"- {key}: {values}")
+    lines.append("")
     return "\n".join(lines)
 
 
@@ -731,11 +878,18 @@ def _parser() -> argparse.ArgumentParser:
     analysis.add_argument("--dir", required=True)
     analysis.add_argument("--out", help="path prefix; writes .md and .json")
     analysis.add_argument("--plumbing", action="store_true")
+    for name, label in (("reference", "4c's"), ("light", "the light")):
+        run.add_argument(f"--{name}-mixes", help=f"--population only: {label} mixes (final.json)")
+        run.add_argument(f"--{name}-learn-hash", help="its expected learn hash")
+    run.add_argument("--threads", type=int, default=6, help="--population only, per arm")
     for command in (run, analysis):
         which = command.add_mutually_exclusive_group()
         which.add_argument("--round", type=int, choices=sorted(ROUNDS), help="default: 1")
         which.add_argument(
             "--config", help="re-check this light-regime config against T (seeds 3300-3499)"
+        )
+        which.add_argument(
+            "--population", choices=POPULATIONS, help="step 8: re-check a dealer population"
         )
     return parser
 
@@ -753,6 +907,7 @@ def main(
         settings,
         round=getattr(args, "round", None) or 1,
         config=getattr(args, "config", None),
+        population=getattr(args, "population", None),
     )
     try:
         if args.command == "configs":
@@ -762,6 +917,11 @@ def main(
             if args.seeds is None and args.plumbing:
                 raise InputError("--plumbing needs --seeds")
             seeds = settings.block if args.seeds is None else pt._seed_pair(args.seeds)
+            given = {
+                REFERENCE: (args.reference_mixes, args.reference_learn_hash),
+                RECHECK: (args.light_mixes, args.light_learn_hash),
+            }
+            none = all(value is None for pair in given.values() for value in pair)
             run_arms(
                 args.runner,
                 args.out,
@@ -769,6 +929,8 @@ def main(
                 plumbing=args.plumbing,
                 settings=settings,
                 processes=args.processes,
+                mixes=None if none and settings.population is None else given,
+                threads=args.threads,
                 launcher=launcher,
             )
             return 0
