@@ -19,4 +19,25 @@ The rule is in ADR-012. This file holds what was expected before the run, and th
 
 Most likely outcomes: L2 is selected (about half), or no candidate qualifies (about a third).
 
+## Result (2026-12-23, 23:12): no candidate qualifies
+
+One run, 1,000 simulations, every integrity item passes in all five arms. Raw output and the full report: `data/sim_results/phase6_light/` (gitignored), `selection.md` and `.json`.
+
+| Arm | Informed shares, ratio to T | 1 | ANCHOR | mean abs(ref - V), ticks (T: 8.92) | 2, 3, 4 | Informed share of volume (T: 47.9%) |
+|---|---|---|---|---|---|---|
+| L1, entry 6 | 0.773 [0.770, 0.776] | **FAIL** | -0.016 [-0.048, 0.015] | 9.59 | pass | 41.2% |
+| L2, entry 9 | 0.633 [0.629, 0.637] | **FAIL** | -0.015 [-0.043, 0.012] | 10.55 | pass | 36.3% |
+| L3, participation 0.25 | 0.877 [0.875, 0.878] | **FAIL** | -0.019 [-0.053, 0.014] | 9.41 | pass | 44.4% |
+| L4, order size 5 | 0.778 [0.775, 0.781] | **FAIL** | -0.021 [-0.059, 0.016] | 10.34 | pass | 41.5% |
+
+- **All four fail only condition 1:** none cuts informed trading to 0.6 of T's. None comes near the bounds on anchoring or level (at most 1.19 times T's level, against a bound of 2).
+- L2 misses by 0.033 and its interval excludes 0.6. More seeds would not change that.
+- **Predictions:** all four ratios fell in the predicted ranges. "No candidate qualifies" had been given about a third. ST passed for L4, which had been called uncertain.
+- **Status:** ADR-012 allows no new candidate and no change to the rule without the user's decision. Nothing further was run.
+
+**Options for the user:**
+1. **One more candidate, L5: entry 12 ticks,** same rule and bounds, on fresh seeds 3,500-3,699, run once. Extrapolating L1 and L2 suggests a ratio of about 0.55. The candidate is chosen after seeing this table, and the report must say so; no maker number was read. If it fails, the light regime is dropped or comes back to the user. Recommended.
+2. Accept L2 by moving the bound to 0.65 after the result. Cheaper, but it changes a threshold to fit a known number.
+3. Drop the light regime: two cells, and the spec's definition of done changes.
+
 **A note on the report:** it prints informed shares and the informed share of volume, as the ADR asks. Together they give the market's total volume, which is close to what all four makers trade together. It is not a payoff and no condition uses it.

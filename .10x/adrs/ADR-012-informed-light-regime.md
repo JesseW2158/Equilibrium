@@ -1,6 +1,7 @@
 # ADR-012: The informed-light regime for Phase 6
 
-**Status:** Proposed (draft 3, 2026-12-23; advisor reviews 1 and 2 applied; the user has not yet decided on the number of cells). Written while 4c's learning runs were going, before any 4c payoff, mix or regret was read.
+**Status:** Proposed (draft 3, 2026-12-23; advisor reviews 1 and 2 applied; the user has not yet decided on the number of cells).
+**Decision 1 was run on 2026-12-23: no candidate qualifies,** all four fail condition 1 only. It is with the user; see `.10x/sanity/phase-6-light-selection.md`. Written while 4c's learning runs were going, before any 4c payoff, mix or regret was read.
 **Spec:** sections 1 (done means, 1), 2 (C10), 6. **Closes:** the open item of ADR-006 (note of 2026-11-26) and ADR-009.
 
 **Already known when this was written:** two of the candidates below use trader parameters from Phase 3's path-B grid (seeds 601-700, one maker at half-spread 2). L3 is b05: ANCHOR 0.049 [-0.044, 0.141], a pass. L4 is b03: 0.056 [-0.040, 0.153], a fail at n = 100. The candidate order was chosen knowing this. L1 and L2 have never been run, and none has been run with four makers.
