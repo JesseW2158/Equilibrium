@@ -1,0 +1,553 @@
+"""Tests for equilibrium_analysis.phase6_light (ADR-012 Decision 1, the informed-light market)."""
+
+from __future__ import annotations
+
+import json
+import math
+import subprocess
+from pathlib import Path
+
+import numpy as np
+import pytest
+from test_phase3_sanity import build_seed, write_item
+from test_phase4a_configs import find_runner
+
+from equilibrium_analysis import phase2_sanity as ps
+from equilibrium_analysis import phase3_sanity as p3
+from equilibrium_analysis import phase4a_metrics as pm
+from equilibrium_analysis import phase4a_roles as pr
+from equilibrium_analysis import phase6_light as pl
+from equilibrium_analysis.phase2_sanity import InputError
+
+REPO = Path(__file__).resolve().parents[2]
+T_PATH = REPO / "configs" / "phase4a" / "T.json"
+T = 20
+SEEDS = (2000, 2001, 2002, 2003)
+SET = pl.Settings(
+    steps=T,
+    window_a=(3, 8),
+    window_b=(13, 18),
+    window_full=(3, 20),
+    n_resamples=200,
+    seeds=SEEDS,
+)
+ARMS = ("T", "L1", "L2", "L3", "L4")
+MAKER = 5  # first maker account; accounts 1-3 are informed, 4 institutional
+
+
+# --------------------------------------------------------------------------------------
+# Configs
+# --------------------------------------------------------------------------------------
+
+
+EXPECTED_LEVERS = {
+    "L1": ("entry_threshold_ticks", 3.0, 6.0),
+    "L2": ("entry_threshold_ticks", 3.0, 9.0),
+    "L3": ("max_participation", 0.5, 0.25),
+    "L4": ("order_qty", 10, 5),
+}
+
+
+@pytest.mark.parametrize("arm", ["L1", "L2", "L3", "L4"])
+def test_candidate_differs_from_t_in_one_field_of_the_three_informed_seats(arm) -> None:
+    base = json.loads(T_PATH.read_text(encoding="utf-8"))
+    cfg = pl.light_config(arm)
+    key, old, new = EXPECTED_LEVERS[arm]
+    assert list(cfg) == list(base)
+    for block in ("run", "market", "noise"):
+        assert cfg[block] == base[block]
+    assert len(cfg["seats"]) == len(base["seats"])
+    changed = []
+    for i, (a, b) in enumerate(zip(cfg["seats"], base["seats"], strict=True)):
+        assert list(a) == list(b)
+        for k in a:
+            if a[k] != b[k]:
+                changed.append((i, k, b[k], a[k]))
+    assert changed == [(i, key, old, new) for i in (0, 1, 2)]
+    assert [s["type"] for s in base["seats"][:3]] == ["informed_trader"] * 3
+    assert all(type(s[key]) is type(new) for s in cfg["seats"][:3])
+
+
+@pytest.mark.parametrize("arm", ["L1", "L2", "L3", "L4"])
+def test_committed_config_equals_the_generated_one(arm) -> None:
+    path = REPO / "configs" / "phase6" / f"light_{arm}.json"
+    assert path.read_bytes() == pl.pc.canonical_text(pl.light_config(arm)).encode("utf-8")
+
+
+def test_configs_subcommand_writes_the_four_files(tmp_path) -> None:
+    assert pl.main(["configs", "--out", str(tmp_path)]) == 0
+    assert sorted(p.name for p in tmp_path.iterdir()) == [f"light_L{i}.json" for i in (1, 2, 3, 4)]
+    for i in (1, 2, 3, 4):
+        got = (tmp_path / f"light_L{i}.json").read_bytes()
+        assert got == (REPO / "configs" / "phase6" / f"light_L{i}.json").read_bytes()
+
+
+def test_candidates_validate_through_the_runner_when_built(tmp_path) -> None:
+    runner = find_runner()
+    if runner is None:
+        pytest.skip("no built runner")
+    for arm in ARMS[1:]:
+        path = REPO / "configs" / "phase6" / f"light_{arm}.json"
+        done = subprocess.run(
+            [str(runner), "--config", str(path)], capture_output=True, text=True, check=False
+        )
+        assert done.returncode == 0, done.stderr
+        assert json.loads(done.stdout) == json.loads(path.read_text(encoding="utf-8"))
+
+
+# --------------------------------------------------------------------------------------
+# Bounds and selection
+# --------------------------------------------------------------------------------------
+
+
+def test_shares_ratio_of_exactly_0_6_passes_and_just_above_fails() -> None:
+    ref = np.full(4, 100.0)
+    at = pl.shares_check("L1", np.full(4, 60.0), ref, SET)
+    assert (at.estimate, at.high, at.passed) == (0.6, 0.6, True)
+    above = pl.shares_check("L1", np.full(4, 60.001), ref, SET)
+    assert above.passed is False
+
+
+def test_shares_ratio_is_of_means_recomputed_in_each_paired_resample() -> None:
+    cand = np.array([1.0, 50.0, 2.0, 40.0])
+    ref = np.array([10.0, 100.0, 40.0, 50.0])
+    got = pl.shares_check("L1", cand, ref, SET)
+    want = ps._bootstrap_ratio(cand, ref, SET.p3().ps())
+    assert (got.estimate, got.low, got.high) == (want.estimate, want.low, want.high)
+    assert got.estimate == pytest.approx(93.0 / 200.0)
+
+
+def test_shares_ratio_with_a_silent_reference_is_unevaluable_and_failed() -> None:
+    got = pl.shares_check("L1", np.full(4, 1.0), np.zeros(4), SET)
+    assert got.passed is False and got.high is None and "not evaluable" in got.note
+
+
+def test_level_log_ratio_of_exactly_ln_2_passes_and_just_above_fails() -> None:
+    ref = np.full(4, 1.0)
+    at = pl.level_check("L1", np.full(4, 2.0), ref, SET)
+    assert (at.estimate, at.high, at.passed) == (math.log(2.0), math.log(2.0), True)
+    assert pl.level_check("L1", np.full(4, 2.001), ref, SET).passed is False
+
+
+def test_level_log_ratio_is_the_paired_mean_not_a_ratio_of_means() -> None:
+    got = pl.level_check("L1", np.array([2.0, 100.0]), np.array([1.0, 200.0]), SET)
+    assert got.estimate == pytest.approx((math.log(2.0) + math.log(0.5)) / 2)
+
+
+def test_level_with_a_zero_error_is_unevaluable_and_failed() -> None:
+    got = pl.level_check("L1", np.zeros(4), np.ones(4), SET)
+    assert got.passed is False and got.high is None
+
+
+def test_first_passing_candidate_in_order_is_selected() -> None:
+    ok = {"L1": False, "L2": True, "L3": False, "L4": True}
+    assert pl.select(ok, []) == ("L2", "selected: L2")
+    assert pl.select({**ok, "L1": True}, [])[0] == "L1"
+    assert pl.select({"L4": True, "L3": False, "L2": False, "L1": False}, [])[0] == "L4"
+
+
+def test_none_qualifies_goes_to_the_user() -> None:
+    chosen, text = pl.select(dict.fromkeys(ARMS[1:], False), [])
+    assert chosen is None and text == "none qualifies: goes to the user"
+
+
+def test_integrity_failure_blocks_the_selection() -> None:
+    chosen, text = pl.select(dict.fromkeys(ARMS[1:], True), ["T: CONS"])
+    assert chosen is None and "no selection" in text and "T: CONS" in text
+
+
+def test_a_trade_between_two_informed_seats_is_counted_once() -> None:
+    trades = p3.Trades.from_rows(
+        [
+            (1, 100, 7, "buy", MAKER, 1),  # outside the window
+            (3, 100, 4, "buy", MAKER, 1),
+            (4, 100, 5, "buy", 2, 3),  # informed against informed
+            (5, 100, 6, "sell", MAKER, 0),  # no informed side
+        ]
+    )
+    once, total, by_seat = pl.informed_shares(trades, [1, 2, 3], (3, 20))
+    assert (once, total) == (9, 15)
+    assert by_seat == {1: 4, 2: 5, 3: 5}
+
+
+# --------------------------------------------------------------------------------------
+# Synthetic batches
+# --------------------------------------------------------------------------------------
+
+
+def make_item(
+    arm: str,
+    seed: int,
+    *,
+    qty: int,
+    err: float = 2.0,
+    err_late: float | None = None,
+    commit: str = "abc",
+    tweak=None,
+):
+    """One seed of one arm: the arm's real config, V flat at 10,000, each informed seat buying
+    ``qty`` from the first maker in the window, and a reference ``err`` ticks from V."""
+    cfg = pl.arm_configs()[arm]
+    cfg["run"] = {"seed": seed, "steps": T}
+    v = np.full(T, 10_000.0)
+    ref = v + err
+    if err_late is not None:
+        ref[12:] = v[12:] + err_late
+    trades = [(21 - 4 * a, 10_000, qty, "buy", MAKER, a) for a in (1, 2, 3)]
+    trades.append((9, 10_002, 30, "buy", MAKER, 0))  # noise volume, the same in every arm
+    data, tr, parents = build_seed(
+        seed,
+        cfg["seats"],
+        trades,
+        T=T,
+        V=v,
+        ref=ref,
+        bid=v - 2.0,
+        ask=v + 2.0,
+        opening=10_000.0,
+        config_hash=f"hash-{arm}",
+        commit=commit,
+    )
+    data.meta["config"] = cfg
+    if tweak is not None:
+        tweak(data, tr)
+    return data, tr, parents
+
+
+# L1 is not lighter, L2 passes, L3 is lighter but too far from V, L4 passes.
+QTY = {"T": 20, "L1": 18, "L2": 10, "L3": 10, "L4": 8}
+ERR = {"T": 2.0, "L1": 2.0, "L2": 2.0, "L3": 9.0, "L4": 2.0}
+
+
+def write_batch(root: Path, *, seeds=SEEDS, qty=None, per_arm=None, tweak=None) -> Path:
+    qty = {**QTY, **(qty or {})}
+    for arm in ARMS:
+        (root / arm).mkdir(parents=True)
+        for seed in seeds:
+            kw = {"qty": qty[arm] + seed % 2, "err": ERR[arm], **(per_arm or {}).get(arm, {})}
+            if tweak is not None:
+                kw["tweak"] = lambda d, t, arm=arm: tweak(arm, d, t)
+            write_item(root / arm, make_item(arm, seed, **kw))
+    return root
+
+
+@pytest.fixture(scope="module")
+def batch(tmp_path_factory) -> Path:
+    return write_batch(tmp_path_factory.mktemp("light") / "run")
+
+
+def cond(report, arm, number):
+    return report.arms[arm].conditions[number]
+
+
+def test_the_table_has_every_condition_for_every_arm_and_first_pass_wins(batch) -> None:
+    report = pl.analyze(batch, settings=SET)
+    assert report.selected == "L2"
+    assert report.integrity_failures == []
+    for arm in ARMS:
+        assert [c.id for c in report.arms[arm].integrity] == [
+            "CONS",
+            "MK4",
+            "CAP",
+            "INF-PX",
+            "PAR",
+        ]
+    for arm in ARMS[1:]:
+        assert {n: [c.id for c in v] for n, v in report.arms[arm].conditions.items()} == {
+            1: ["SHARES"],
+            2: ["ANCHOR", "CAPSHARE"],
+            3: ["LEVEL"],
+            4: ["ST1", "ST2", "ST3"],
+        }
+    assert cond(report, "L1", 1)[0].passed is False
+    assert [report.arms[a].qualifies for a in ARMS[1:]] == [False, True, False, True]
+    assert cond(report, "L3", 3)[0].passed is False
+    # T is the reference row, not a candidate
+    assert report.arms["T"].qualifies is None
+    assert set(report.arms["T"].conditions) == {2, 4}
+
+
+def test_reported_rows(batch) -> None:
+    report = pl.analyze(batch, settings=SET)
+    t, l2 = report.arms["T"].reported, report.arms["L2"].reported
+    # qty per seat: T 20, 21, 20, 21; three seats
+    assert t["informed_shares_per_seed"] == pytest.approx(61.5)
+    assert t["informed_share_of_volume"] == pytest.approx(61.5 / 91.5)
+    assert t["shares_by_seat"] == {1: 20.5, 2: 20.5, 3: 20.5}
+    assert t["achieved_ratio"] == 1.0
+    assert l2["achieved_ratio"] == pytest.approx(31.5 / 61.5)
+    assert t["mean_abs_ref_v_quiet"] == 2.0
+    assert t["mean_abs_ref_v_stressed"] is None
+
+
+def test_quiet_and_stressed_errors_are_split_by_regime(tmp_path) -> None:
+    def stressed(arm, data, trades):
+        data.market["regime"] = data.market["regime"].astype("U8")
+        data.market["regime"][14:] = "stressed"
+        data.market["reference_price"] = data.market["fundamental"] + 2.0
+        data.market["reference_price"][14:] += 3.0
+
+    report = pl.analyze(write_batch(tmp_path / "r", tweak=stressed), settings=SET)
+    reported = report.arms["T"].reported
+    assert reported["mean_abs_ref_v_quiet"] == 2.0
+    assert reported["mean_abs_ref_v_stressed"] == 5.0
+
+
+def test_none_qualifying_batch_goes_to_the_user(tmp_path) -> None:
+    root = write_batch(tmp_path / "r", qty={"L2": 19, "L4": 19})
+    report = pl.analyze(root, settings=SET)
+    assert report.selected is None
+    assert report.selection == "none qualifies: goes to the user"
+    assert [report.arms[a].qualifies for a in ARMS[1:]] == [False] * 4
+
+
+def test_anchor_and_capshare_fail_condition_2(tmp_path) -> None:
+    def at_cap(arm, data, trades):
+        if arm == "L4":  # informed seat 1 at its cap on half of steps 3-20
+            data.inventory[2:11, 1] = 10_000  # steps 3-11, 9 of the 18
+            others = [a for a in range(data.n_accounts) if a != MAKER]
+            data.inventory[2:11, MAKER] = -data.inventory[2:11][:, others].sum(axis=1)
+
+    root = write_batch(tmp_path / "r", per_arm={"L2": {"err": 2.0, "err_late": 2.5}}, tweak=at_cap)
+    report = pl.analyze(root, settings=SET)
+    anchor, cap = cond(report, "L2", 2)
+    assert anchor.passed is False and cap.passed is True
+    anchor, cap = cond(report, "L4", 2)
+    assert anchor.passed is True and cap.estimate == 0.5 and cap.passed is False
+    assert report.selected is None
+
+
+@pytest.mark.parametrize("arm", ["T", "L4"])
+def test_integrity_failure_in_any_arm_means_no_selection(tmp_path, arm) -> None:
+    def break_cons(a, data, trades):
+        if a == arm and data.seed == SEEDS[0]:
+            data.cash[4, MAKER] += 1
+
+    report = pl.analyze(write_batch(tmp_path / "r", tweak=break_cons), settings=SET)
+    assert report.integrity_failures == [f"{arm}: CONS"]
+    assert report.selected is None and "no selection" in report.selection
+    assert report.arms["L2"].qualifies is True  # still evaluated and shown
+
+
+def test_a_halted_run_is_an_integrity_failure_with_unevaluable_conditions(tmp_path) -> None:
+    root = write_batch(tmp_path / "r")
+    seed_dir = root / "L2" / f"seed_{SEEDS[0]}"
+    meta = json.loads((seed_dir / "run_meta.json").read_text(encoding="utf-8"))
+    meta["steps_completed"], meta["status"] = T - 1, "ledger_overflow"
+    (seed_dir / "run_meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    for name, rows in (("market.csv", 1), ("agents.csv", 9)):
+        lines = (seed_dir / name).read_text(encoding="utf-8").splitlines()
+        (seed_dir / name).write_text("\n".join(lines[:-rows]) + "\n", encoding="utf-8")
+    report = pl.analyze(root, settings=SET)
+    assert "L2: MK4" in report.integrity_failures
+    assert report.selected is None
+    assert all(c.passed is False for v in report.arms["L2"].conditions.values() for c in v)
+    assert cond(report, "L4", 1)[0].passed is True
+
+
+@pytest.mark.parametrize(
+    ("edit", "match"),
+    [
+        (lambda m: m["config"]["seats"][1].update(entry_threshold_ticks=7.0), "run_meta config"),
+        (lambda m: m["config"]["seats"][5].update(half_spread_ticks=8), "run_meta config"),
+        (lambda m: m.update(git_commit="def"), "git_commit"),
+        (lambda m: m.update(git_commit="abc-dirty"), "dirty"),
+        (lambda m: m.update(log="summary"), "log"),
+    ],
+)
+def test_bad_run_meta_is_refused(tmp_path, edit, match) -> None:
+    root = write_batch(tmp_path / "r")
+    for seed in SEEDS:
+        path = root / "L1" / f"seed_{seed}" / "run_meta.json"
+        meta = json.loads(path.read_text(encoding="utf-8"))
+        edit(meta)
+        path.write_text(json.dumps(meta), encoding="utf-8")
+    with pytest.raises(InputError, match=match):
+        pl.analyze(root, settings=SET)
+
+
+def test_arms_must_have_the_same_seeds_and_the_block(tmp_path) -> None:
+    root = write_batch(tmp_path / "r")
+    with pytest.raises(InputError, match="seeds"):
+        pl.analyze(root)  # real settings want 2,000-2,199
+    write_item(root / "L3", make_item("L3", 2004, qty=10))
+    with pytest.raises(InputError, match="seeds"):
+        pl.analyze(root, settings=SET)
+
+
+def test_plumbing_analysis_takes_only_1900_to_1949(tmp_path) -> None:
+    low = write_batch(tmp_path / "p", seeds=(1900, 1901))
+    assert pl.analyze(low, plumbing=True, settings=SET).seeds == [1900, 1901]
+    with pytest.raises(InputError):
+        pl.analyze(low, settings=SET)
+    with pytest.raises(InputError):
+        pl.analyze(write_batch(tmp_path / "b"), plumbing=True, settings=SET)
+
+
+def test_analyze_subcommand_writes_markdown_and_json(batch, tmp_path, capsys) -> None:
+    out = tmp_path / "report"
+    assert pl.main(["analyze", "--dir", str(batch), "--out", str(out)], settings=SET) == 0
+    text = (tmp_path / "report.md").read_text(encoding="utf-8")
+    assert "selected: L2" in text and "selected: L2" in capsys.readouterr().out
+    for arm in ARMS:
+        assert f"| {arm} |" in text
+    doc = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert doc["selected"] == "L2"
+    assert list(doc["arms"]) == list(ARMS)
+    assert set(doc["arms"]["L1"]["conditions"]) == {"1", "2", "3", "4"}
+
+
+# --------------------------------------------------------------------------------------
+# No maker number
+# --------------------------------------------------------------------------------------
+
+
+def test_analyze_cannot_compute_a_maker_number(batch, monkeypatch) -> None:
+    def boom(*_a, **_k):
+        raise AssertionError("the light selection reached a maker function")
+
+    for module, names in (
+        (p3, ("maker_stats", "check_mk2_config", "report_maker_rows", "report_corr", "_maker")),
+        (pr, ("maker_stats_agent", "maker_stats_by_agent", "decompose_agent", "check_mk2_agent")),
+        (ps, ("decompose", "maker_agent", "check_mk1", "check_mk1b", "check_mk2", "check_mk3")),
+        (ps, ("report_maker",)),
+        (pm, ("markout_parts", "post_fill_move", "ref_markout_parts", "decomposition_parts")),
+        (pm, ("agent_fills", "edge")),
+    ):
+        for name in names:
+            monkeypatch.setattr(module, name, boom)
+    text = pl.report_json(pl.analyze(batch, settings=SET))
+    for word in ("pnl", "edge_fund", "markout"):
+        assert word not in text.lower(), word
+
+
+def test_the_report_does_not_depend_on_any_maker_column(batch, tmp_path) -> None:
+    def scramble(arm, data, trades):
+        rng = np.random.default_rng(data.seed)
+        for array in (data.pnl_mid, data.pnl_fund, data.volume, data.fills):
+            array[:, MAKER:] = rng.integers(1, 1000, size=array[:, MAKER:].shape)
+
+    other = write_batch(tmp_path / "r", tweak=scramble)
+    assert pl.report_json(pl.analyze(other, settings=SET)) == pl.report_json(
+        pl.analyze(batch, settings=SET)
+    )
+
+
+# --------------------------------------------------------------------------------------
+# run
+# --------------------------------------------------------------------------------------
+
+
+class FakeRunner:
+    """Records the commands; writes the run_meta.json the commit probe reads."""
+
+    def __init__(self, commit: str = "abc123", code: int = 0) -> None:
+        self.commit, self.code, self.commands = commit, code, []
+
+    def __call__(self, cmd):
+        self.commands.append(cmd)
+        out = Path(cmd[cmd.index("--out") + 1])
+        probe = "--seed" in cmd
+        seed = cmd[cmd.index("--seed") + 1] if probe else cmd[cmd.index("--seeds") + 1][:4]
+        (out / f"seed_{seed}").mkdir(parents=True)
+        (out / f"seed_{seed}" / "run_meta.json").write_text(
+            json.dumps({"git_commit": self.commit}), encoding="utf-8"
+        )
+        return (0 if probe else self.code), "", "boom"
+
+    @property
+    def runs(self):
+        return [c for c in self.commands if "--seeds" in c]
+
+
+@pytest.fixture
+def exe(tmp_path) -> Path:
+    path = tmp_path / "runner.exe"
+    path.write_text("", encoding="utf-8")
+    return path
+
+
+def run(exe, out, *extra, fake=None):
+    fake = fake or FakeRunner()
+    args = ["run", "--runner", str(exe), "--out", str(out), *extra]
+    return pl.main(args, launcher=fake), fake
+
+
+def test_run_runs_every_arm_on_2000_to_2199_with_absolute_paths(exe, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    code, fake = run(Path("runner.exe"), Path("out"))
+    assert code == 0
+    probe = fake.commands[0]
+    assert probe[probe.index("--seed") + 1] == "1900" and probe[probe.index("--steps") + 1] == "100"
+    assert len(fake.runs) == 5
+    seen = []
+    for cmd in fake.runs:
+        assert Path(cmd[0]) == exe
+        config, out = Path(cmd[cmd.index("--config") + 1]), Path(cmd[cmd.index("--out") + 1])
+        assert config.is_absolute() and out.is_absolute() and out.parent == tmp_path / "out"
+        assert cmd[cmd.index("--seeds") + 1] == "2000..2199"
+        assert cmd[cmd.index("--steps") + 1] == "10000"
+        assert cmd[cmd.index("--log") + 1] == "full"
+        seen.append((out.name, config.name))
+    assert sorted(seen) == [
+        ("L1", "light_L1.json"),
+        ("L2", "light_L2.json"),
+        ("L3", "light_L3.json"),
+        ("L4", "light_L4.json"),
+        ("T", "T.json"),
+    ]
+    record = json.loads((tmp_path / "out" / "run.json").read_text(encoding="utf-8"))
+    assert record["git_commit"] == "abc123"
+    assert record["seeds"] == [2000, 2199]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--seeds", "1900..1903"],
+        ["--seeds", "2000..2099"],
+        ["--seeds", "2200..2399"],
+        ["--seeds", "1000000..1000199"],
+        ["--plumbing"],
+        ["--plumbing", "--seeds", "2000..2199"],
+        ["--plumbing", "--seeds", "1949..1950"],
+        ["--plumbing", "--seeds", "1900..1900"],
+    ],
+)
+def test_run_refuses_other_seeds(exe, tmp_path, extra) -> None:
+    code, fake = run(exe, tmp_path / "out", *extra)
+    assert code == 2 and fake.commands == [] and not (tmp_path / "out").exists()
+
+
+def test_run_plumbing_accepts_1900_to_1949(exe, tmp_path) -> None:
+    code, fake = run(exe, tmp_path / "out", "--plumbing", "--seeds", "1900..1903")
+    assert code == 0
+    assert {c[c.index("--seeds") + 1] for c in fake.runs} == {"1900..1903"}
+
+
+def test_run_refuses_an_existing_output_directory(exe, tmp_path) -> None:
+    (tmp_path / "out").mkdir()
+    code, fake = run(exe, tmp_path / "out")
+    assert code == 2 and fake.commands == []
+
+
+@pytest.mark.parametrize("commit", ["abc123-dirty", "unknown", ""])
+def test_run_refuses_a_dirty_or_unknown_build(exe, tmp_path, commit) -> None:
+    code, fake = run(exe, tmp_path / "out", fake=FakeRunner(commit))
+    assert code == 2 and fake.runs == [] and not (tmp_path / "out").exists()
+
+
+def test_run_reports_a_failed_arm_after_running_them_all(exe, tmp_path, capsys) -> None:
+    code, fake = run(exe, tmp_path / "out", fake=FakeRunner(code=3))
+    assert code == 2 and len(fake.runs) == 5
+    assert "exit 3" in capsys.readouterr().err
+
+
+def test_run_refuses_a_committed_config_that_is_not_the_generated_one(exe, tmp_path) -> None:
+    light = tmp_path / "light"
+    pl.write_light_configs(light)
+    (light / "light_L2.json").write_text("{}", encoding="utf-8")
+    fake = FakeRunner()
+    with pytest.raises(InputError, match="light_L2"):
+        pl.run_arms(exe, tmp_path / "out", pl.LIGHT_SEEDS, light_dir=light, launcher=fake)
+    assert fake.commands == []
