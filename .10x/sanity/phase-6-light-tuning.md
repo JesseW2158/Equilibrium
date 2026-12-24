@@ -113,3 +113,17 @@ Four makers at 20 against T, seeds 3,300-3,499, 400 runs, every integrity item p
 - **Step 4:** FF and N4, 12 strategies, 100 seeds each (2,400 runs); 4c used 80 seeds only because 20 had already been used. The short learning runs stay on 1,950-1,999: the runner allows no learning on 2,700-2,799.
 - **Step 5:** FF and N4 on 2,800-2,899, eta 0, S only. It runs only if steps 3 and 4 pass.
 - **Predictions.** Step 3: every required pair distinct (90%). Step 4: passes (85%); the largest gap is larger than 4c's 269 ticks (60%). Step 5: no diverged run (95%); each S within a factor of 1.5 of its 4c value (70%).
+
+## Steps 3 to 5, results (2026-12-24, runner built from 98862cf)
+
+- **Step 3, distinctness: passes.** 100 seeds, 1,000,000 acts: every required pair is distinct, and there is no behavioural duplicate.
+- **Step 4, stability: passes.** 0 failures in 2,400 runs and in both 50-episode learning runs. Largest gap from V 182 ticks (4c: 269; limit 1,000). With 100 seeds per strategy and population, a blow-up rate of up to about 3% in any one of them is not ruled out.
+- **Step 5, pilot:** 100 seeds each, no halted or diverged run and no reproduce failure.
+
+| Population | S, selective | S, frequent (4c) | Ratio | Learn file |
+|---|---|---|---|---|
+| FF | 155140.29799954285 | 282196.4119825292 | 0.55 | `configs/phase6/learn/FF.json`, L = 5 |
+| N4 | 139565.55300068576 | 178777.82355361435 | 0.78 | `configs/phase6/learn/N4.json`, L = 6 |
+
+- **Predictions:** distinctness, stability and no divergence right. The largest gap is smaller than 4c's, not larger: wrong. S within a factor of 1.5: right for N4, wrong for FF.
+- **Next:** step 6, the two learning runs on the second laptop, only after 4c is finished.
