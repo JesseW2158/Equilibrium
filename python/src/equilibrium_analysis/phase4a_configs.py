@@ -25,6 +25,11 @@ QUOTE_QTY = 10
 H_WIDTHS = (1, 2, 4, 8)
 F1_WIDTH = 2
 BASE_CONFIG = Path(__file__).resolve().parents[3] / "configs" / "phase3_f.json"
+# ADR-012's two regimes. Heavy is population F; the light one's traders are light_L5.json's.
+REGIME_BASES = {
+    "heavy": BASE_CONFIG,
+    "light": BASE_CONFIG.parent / "phase6" / "light_L5.json",
+}
 
 Config = dict[str, Any]
 
@@ -33,6 +38,13 @@ def load_base(path: str | Path | None = None) -> Config:
     """Read population F (a fresh copy each call; the file is never written)."""
     text = Path(path if path is not None else BASE_CONFIG).read_text(encoding="utf-8")
     return json.loads(text)
+
+
+def regime_base(regime: str) -> Config:
+    """The regime's base config, for ``field``'s ``base``."""
+    if regime not in REGIME_BASES:
+        raise ValueError(f"unknown regime {regime!r}; expected one of {sorted(REGIME_BASES)}")
+    return load_base(REGIME_BASES[regime])
 
 
 def _check_widths(widths: Sequence[int]) -> list[int]:
@@ -92,14 +104,14 @@ def TC(w_dev: int, w_star: int) -> Config:
     return field([w_dev, w_star, w_star, w_star])
 
 
-def matrix_cell(w_dev: int, w: int) -> Config:
+def matrix_cell(w_dev: int, w: int, *, base: Config | None = None) -> Config:
     """Deviation matrix cell (w', w): first maker seat at w', the other three at w."""
-    return field([w_dev, w, w, w])
+    return field([w_dev, w, w, w], base=base)
 
 
-def N1(w: int) -> Config:
+def N1(w: int, *, base: Config | None = None) -> Config:
     """N = 1 profile: one maker at w."""
-    return field([w])
+    return field([w], base=base)
 
 
 def canonical_text(cfg: Config) -> str:

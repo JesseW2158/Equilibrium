@@ -600,3 +600,140 @@ def test_run_jobs_runs_every_job_when_none_fails(tmp_path: Path, monkeypatch) ->
     jobs = pt.plan_matrix(tmp_path, (1, 2, 3), kind="matrix")
     pt.run_jobs(["r"], jobs, seeds=(901, 902), use="plumbing", processes=4)
     assert sorted(launched) == sorted(j.name for j in jobs)
+
+
+# ---- the light regime (ADR-012 Decision 2, step 1) -------------------------------------
+
+
+def threshold_changes(light: dict, heavy: dict) -> list[tuple[int, str, object, object]]:
+    """Every difference between two configs, as (seat, key, heavy value, light value)."""
+    assert list(light) == list(heavy)
+    assert all(light[k] == heavy[k] for k in heavy if k != "seats")
+    assert len(light["seats"]) == len(heavy["seats"])
+    out = []
+    for i, (a, b) in enumerate(zip(light["seats"], heavy["seats"], strict=True)):
+        assert list(a) == list(b)
+        out += [(i, k, b[k], a[k]) for k in a if a[k] != b[k]]
+    return out
+
+
+THRESHOLDS_ONLY = [(i, "entry_threshold_ticks", 3.0, 12.0) for i in (0, 1, 2)]
+
+
+def test_light_plans_differ_from_heavy_in_the_informed_entry_threshold_only(tmp_path: Path) -> None:
+    for name, plan in (("matrix", pt.plan_matrix), ("n1", pt.plan_n1)):
+        grid = pt.EXTENDED_GRID if name == "matrix" else pt.GRID
+        heavy = plan(tmp_path / name / "heavy", grid)
+        light = plan(tmp_path / name / "light", grid, regime="light")
+        assert [j.name for j in light] == [j.name for j in heavy]
+        for a, b in zip(light, heavy, strict=True):
+            got = json.loads(a.config_path.read_text(encoding="utf-8"))
+            want = json.loads(b.config_path.read_text(encoding="utf-8"))
+            assert threshold_changes(got, want) == THRESHOLDS_ONLY, a.name
+
+
+@pytest.mark.parametrize("use", ["matrix", "n1"])
+def test_seed_guard_light_tuning_accepts_2200_2399_only(use: str) -> None:
+    pt.check_seed_range(use, 2200, 2399, "light")
+    for lo, hi in [(701, 900), (901, 999), (2199, 2399), (2200, 2400), (900, 2200), (701, 2399)]:
+        with pytest.raises(pt.SeedRangeError):
+            pt.check_seed_range(use, lo, hi, "light")
+    for lo, hi in [(2200, 2399), (900, 2200)]:  # the heavy guard refuses the light block
+        with pytest.raises(pt.SeedRangeError):
+            pt.check_seed_range(use, lo, hi)
+
+
+@pytest.mark.parametrize("use", ["timing", "plumbing"])
+def test_plumbing_block_is_901_999_in_both_regimes(use: str) -> None:
+    pt.check_seed_range(use, 901, 999, "light")
+    with pytest.raises(pt.SeedRangeError):
+        pt.check_seed_range(use, 2200, 2399, "light")
+
+
+def test_unknown_regime_is_refused() -> None:
+    with pytest.raises(ValueError, match="regime"):
+        pt.check_seed_range("matrix", 701, 900, "medium")
+
+
+def test_run_jobs_applies_the_regimes_seed_block(tmp_path: Path, monkeypatch) -> None:
+    launched: list[str] = []
+    monkeypatch.setattr(pt, "_run_one", lambda runner, job, seeds: launched.append(job.name))
+    jobs = pt.plan_matrix(tmp_path, (1,), regime="light")
+    with pytest.raises(pt.SeedRangeError):
+        pt.run_jobs(["r"], jobs, seeds=(701, 900), use="matrix", processes=1, regime="light")
+    with pytest.raises(pt.SeedRangeError):
+        pt.run_jobs(["r"], jobs, seeds=(2200, 2399), use="matrix", processes=1)
+    assert launched == []
+    pt.run_jobs(["r"], jobs, seeds=(2200, 2399), use="matrix", processes=1, regime="light")
+    assert launched == ["m_1_1"]
+
+
+def build_cells(root: Path, seeds: list[int], regime: str, grid=(1, 2)) -> None:
+    base = pc.regime_base(regime)
+    for a in grid:
+        for b in grid:
+            write_run(root / pt.matrix_name(a, b), seeds, config=pc.matrix_cell(a, b, base=base))
+    for w in grid:
+        write_run(root / pt.n1_name(w), seeds, config=pc.N1(w, base=base))
+
+
+def test_cross_regime_analysis_is_refused(tmp_path: Path) -> None:
+    grid = (1, 2)
+    build_cells(tmp_path / "light", [2200, 2201], "light")
+    build_cells(tmp_path / "heavy", [701, 702], "heavy")
+    assert pt.analyze_dir(tmp_path / "light", grid, regime="light")["regime"] == "light"
+    assert pt.analyze_n1_dir(tmp_path / "light", grid, regime="light")["regime"] == "light"
+    assert "regime" not in pt.analyze_dir(tmp_path / "heavy", grid)
+    assert "regime" not in pt.analyze_n1_dir(tmp_path / "heavy", grid)
+    for analyse in (pt.analyze_dir, pt.analyze_n1_dir):
+        with pytest.raises(pt.SeedRangeError):
+            analyse(tmp_path / "light", grid)
+        with pytest.raises(pt.SeedRangeError):
+            analyse(tmp_path / "heavy", grid, regime="light")
+
+
+def test_a_cell_of_the_other_regimes_config_is_refused_whatever_its_seeds(tmp_path: Path) -> None:
+    grid = (1, 2)
+    build_cells(tmp_path / "a", [701, 702], "light")  # light market on the heavy seeds
+    build_cells(tmp_path / "b", [2200, 2201], "heavy")
+    for analyse in (pt.analyze_dir, pt.analyze_n1_dir):
+        with pytest.raises(pt.RefusedError, match="config"):
+            analyse(tmp_path / "a", grid)
+        with pytest.raises(pt.RefusedError, match="config"):
+            analyse(tmp_path / "b", grid, regime="light")
+
+
+def test_analysis_refuses_a_mix_of_the_two_seed_blocks(tmp_path: Path) -> None:
+    build_cells(tmp_path, [900, 2200], "light")
+    for regime in ("heavy", "light"):
+        with pytest.raises(pt.SeedRangeError):
+            pt.analyze_dir(tmp_path, (1, 2), regime=regime)
+
+
+def test_cli_light_report_names_the_regime(tmp_path: Path) -> None:
+    build_cells(tmp_path / "cells", [2200, 2201], "light", grid=pt.GRID)
+    for kind in ("matrix", "n1"):
+        report = tmp_path / kind
+        args = ["analyze", kind, "--dir", str(tmp_path / "cells"), "--report", str(report)]
+        assert pt.main(args) == 2  # the heavy guard
+        assert pt.main([*args, "--regime", "light"]) == 0
+        assert json.loads(Path(f"{report}.json").read_text(encoding="utf-8"))["regime"] == "light"
+    assert "light regime" in (tmp_path / "matrix.md").read_text(encoding="utf-8").splitlines()[0]
+
+
+def test_cli_light_run_uses_its_own_default_directory(tmp_path: Path, monkeypatch) -> None:
+    seen: list[tuple[Path, tuple[int, int], str]] = []
+
+    def fake(runner, jobs, *, seeds, use, processes, regime="heavy") -> None:
+        seen.append((jobs[0].out_dir.parent, seeds, regime))
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(pt, "run_jobs", fake)
+    args = ["run", "n1", "--runner", "r", "--processes", "1", "--seeds"]
+    assert pt.main([*args, "701..900"]) == 0
+    assert pt.main([*args, "2200..2399", "--regime", "light"]) == 0
+    sim = Path("data") / "sim_results"
+    assert seen == [
+        (sim / "phase4a_tune" / "n1", (701, 900), "heavy"),
+        (sim / "phase4a_tune_light" / "n1", (2200, 2399), "light"),
+    ]

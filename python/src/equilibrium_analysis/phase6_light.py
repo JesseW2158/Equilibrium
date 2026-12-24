@@ -16,6 +16,10 @@ taken; this module calls no maker function (a test enforces it).
 Three subcommands: ``configs`` (write ``configs/phase6/light_L*.json``), ``run`` (the runner on
 the round's seeds, or 1,900-1,949 with ``--plumbing``) and ``analyze``. Round 1 is L1-L4 on seeds
 2,000-2,199, where none qualified; round 2 is L5 on 3,500-3,699, added by the user afterwards.
+
+ADR-012 Decision 2 step 1b uses the same conditions on the refitted fixed field: ``run`` and
+``analyze`` with ``--config PATH`` check that one light-regime config (``light_L5.json`` with any
+four maker widths) against T on seeds 3,300-3,499. It passes, or it fails and goes to the user.
 """
 
 from __future__ import annotations
@@ -65,6 +69,8 @@ ROUNDS: dict[int, tuple[tuple[str, ...], tuple[int, int]]] = {
     2: (("L5",), (3_500, 3_699)),
 }
 PLUMBING_SEEDS = (1_900, 1_949)
+RECHECK = "recheck"  # the arm and the report's "round" of the re-check (--config)
+RECHECK_SEEDS = (3_300, 3_499)
 STEPS = 10_000
 PROBE_STEPS = 100  # the runner refuses run.steps below the largest informed lag (20)
 SHARES_MAX_RATIO = 0.6  # condition 1: upper end of the CI of the informed shares ratio
@@ -82,11 +88,20 @@ class Settings:
     window_full: tuple[int, int] = ps.WINDOW_FULL  # steps 1,001-10,000
     n_resamples: int = ps.BOOTSTRAP_RESAMPLES
     seeds: tuple[int, ...] | None = None  # unit tests only: in place of the round's seeds
-    round: int = 1  # the one field the command line sets
+    round: int = 1  # this and ``config`` are all the command line sets
+    config: str | Path | None = None  # the re-check's light config, in place of a round
+
+    @property
+    def round_id(self) -> int | str:
+        return self.round if self.config is None else RECHECK
 
     @property
     def arms(self) -> tuple[str, ...]:
-        return (REFERENCE, *ROUNDS[self.round][0])
+        return (REFERENCE, *(ROUNDS[self.round][0] if self.config is None else (RECHECK,)))
+
+    @property
+    def block(self) -> tuple[int, int]:
+        return ROUNDS[self.round][1] if self.config is None else RECHECK_SEEDS
 
     def p3(self) -> p3.Settings:
         return p3.Settings(
@@ -125,6 +140,27 @@ def arm_configs() -> dict[str, pc.Config]:
     return {REFERENCE: base_config(), **{arm: light_config(arm) for arm in LEVERS}}
 
 
+def recheck_config(path: str | Path) -> pc.Config:
+    """The config to re-check, refused unless it is ``light_L5.json`` in everything but the
+    half-spreads of its four fixed-spread makers."""
+    try:
+        cfg = json.loads(Path(path).read_text(encoding="utf-8"))
+        widths = [s.get("half_spread_ticks") for s in cfg["seats"] if s["type"] == pc.MAKER_TYPE]
+        light = pc.field(widths, base=pc.regime_base("light"))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise InputError(f"{path}: not a usable config: {exc!r}") from None
+    if len(widths) != 4 or cfg != light:
+        raise InputError(f"{path}: not the light market with four fixed-spread makers")
+    return cfg
+
+
+def expected_configs(settings: Settings) -> dict[str, pc.Config]:
+    """What each arm's runs must have used."""
+    if settings.config is None:
+        return arm_configs()
+    return {REFERENCE: base_config(), RECHECK: recheck_config(settings.config)}
+
+
 def config_path(arm: str, light_dir: Path = LIGHT_DIR) -> Path:
     return T_CONFIG if arm == REFERENCE else Path(light_dir) / f"light_{arm}.json"
 
@@ -139,18 +175,19 @@ def write_light_configs(out_dir: str | Path) -> list[Path]:
 
 
 def check_seeds(seeds: Sequence[int], *, plumbing: bool, settings: Settings = REAL) -> None:
-    """Exactly the round's seeds; with ``plumbing``, at least two seeds within 1,900-1,949."""
+    """Exactly the round's (or re-check's) seeds; with ``plumbing``, two or more of 1,900-1,949."""
     got = sorted(seeds)
     if plumbing:
         seedrange.check_range(got, [PLUMBING_SEEDS])
         if len(got) < 2:
             raise seedrange.SeedRangeError("a plumbing run needs at least 2 seeds")
         return
-    low, high = ROUNDS[settings.round][1]
+    low, high = settings.block
     want = sorted(settings.seeds) if settings.seeds is not None else list(range(low, high + 1))
     if got != want:
+        name = "the re-check" if settings.config is not None else f"round {settings.round}"
         raise seedrange.SeedRangeError(
-            f"round {settings.round} uses seeds {want[0]}-{want[-1]} ({len(want)} seeds) only; "
+            f"{name} uses seeds {want[0]}-{want[-1]} ({len(want)} seeds) only; "
             f"other seeds need --plumbing ({PLUMBING_SEEDS[0]}-{PLUMBING_SEEDS[1]})"
         )
 
@@ -204,21 +241,24 @@ def run_arms(
         raise InputError(f"output directory {out} already exists")
     if processes < 1:
         raise InputError("--processes must be >= 1")
-    configs = {arm: config_path(arm, Path(light_dir).resolve()) for arm in settings.arms}
-    expected = arm_configs()
-    for arm in settings.arms[1:]:
-        path = configs[arm]
-        if not path.is_file() or path.read_text(encoding="utf-8") != pc.canonical_text(
-            expected[arm]
-        ):
-            raise InputError(f"{path} is missing or differs from the generated config")
+    expected = expected_configs(settings)  # refuses an unusable re-check config
+    if settings.config is not None:
+        configs = {REFERENCE: T_CONFIG, RECHECK: Path(settings.config).resolve()}
+    else:
+        configs = {arm: config_path(arm, Path(light_dir).resolve()) for arm in settings.arms}
+        for arm in settings.arms[1:]:
+            path = configs[arm]
+            if not path.is_file() or path.read_text(encoding="utf-8") != pc.canonical_text(
+                expected[arm]
+            ):
+                raise InputError(f"{path} is missing or differs from the generated config")
     commit = _runner_commit(str(runner), launcher)
 
     out.mkdir(parents=True)
     record = {
         "runner": str(runner),
         "git_commit": commit,
-        "round": settings.round,
+        "round": settings.round_id,
         "seeds": [lo, hi],
         "steps": settings.steps,
         "plumbing": plumbing,
@@ -421,6 +461,14 @@ def select(
     return None, "none qualifies: goes to the user"
 
 
+def recheck_verdict(passed: bool, integrity_failures: Sequence[str]) -> tuple[str | None, str]:
+    """Step 1b's outcome for its one config."""
+    failed = "fails: goes to the user"
+    if integrity_failures:
+        return None, f"{failed} (integrity failure: {', '.join(integrity_failures)})"
+    return (RECHECK, "passes") if passed else (None, failed)
+
+
 @dataclass
 class ArmReport:
     integrity: list[CheckResult]
@@ -439,7 +487,7 @@ class Report:
     seeds: list[int]
     git_commit: str
     plumbing: bool
-    round: int
+    round: int | str
 
 
 # --------------------------------------------------------------------------------------
@@ -456,7 +504,7 @@ def _scans(run_dir: Path, plumbing: bool, settings: Settings) -> dict[str, list]
         check_seeds(block, plumbing=plumbing, settings=settings)
     except seedrange.SeedRangeError as exc:
         raise InputError(str(exc)) from None
-    expected = arm_configs()
+    expected = expected_configs(settings)
     problems: list[str] = []
     for arm, scan in scans.items():
         problems += p3.seed_set_problems(arm, [s for s, _, _ in scan], block)
@@ -497,7 +545,10 @@ def analyze(run_dir: str | Path, *, plumbing: bool = False, settings: Settings =
             _reported(reduced[arm], ratio),
             str(scans[arm][0][2]["config_hash"]),
         )
-    selected, text = select({a: bool(arms[a].qualifies) for a in settings.arms[1:]}, failures)
+    if settings.config is None:
+        selected, text = select({a: bool(arms[a].qualifies) for a in settings.arms[1:]}, failures)
+    else:
+        selected, text = recheck_verdict(bool(arms[RECHECK].qualifies), failures)
     return Report(
         arms,
         selected,
@@ -506,7 +557,7 @@ def analyze(run_dir: str | Path, *, plumbing: bool = False, settings: Settings =
         ref.seeds,
         str(scans[REFERENCE][0][2]["git_commit"]),
         plumbing,
-        settings.round,
+        settings.round_id,
     )
 
 
@@ -571,7 +622,8 @@ def report_markdown(report: Report) -> str:
     lines = ["# ADR-012 Decision 1: the informed-light population", ""]
     if report.plumbing:
         lines += ["**PLUMBING RUN: not a result.**", ""]
-    lines += [f"**round {report.round}: {report.selection}**", ""]
+    name = "re-check" if report.round == RECHECK else f"round {report.round}"
+    lines += [f"**{name}: {report.selection}**", ""]
 
     summary = []
     for arm, a in report.arms.items():
@@ -667,10 +719,12 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     configs = sub.add_parser("configs", help="write the candidate configs")
     configs.add_argument("--out", default=str(LIGHT_DIR))
-    run = sub.add_parser("run", help="run T and the round's candidates")
+    run = sub.add_parser("run", help="run T and the round's candidates, or the re-check")
     run.add_argument("--runner", required=True)
     run.add_argument("--out", required=True, help="a new directory")
-    run.add_argument("--seeds", help="a..b (default: the round's; required with --plumbing)")
+    run.add_argument(
+        "--seeds", help="a..b (default: the round's or re-check's; required with --plumbing)"
+    )
     run.add_argument("--plumbing", action="store_true", help="seeds 1900-1949 only")
     run.add_argument("--processes", type=int, default=5)
     analysis = sub.add_parser("analyze", help="apply the selection rule to a run directory")
@@ -678,7 +732,11 @@ def _parser() -> argparse.ArgumentParser:
     analysis.add_argument("--out", help="path prefix; writes .md and .json")
     analysis.add_argument("--plumbing", action="store_true")
     for command in (run, analysis):
-        command.add_argument("--round", type=int, choices=sorted(ROUNDS), default=1)
+        which = command.add_mutually_exclusive_group()
+        which.add_argument("--round", type=int, choices=sorted(ROUNDS), help="default: 1")
+        which.add_argument(
+            "--config", help="re-check this light-regime config against T (seeds 3300-3499)"
+        )
     return parser
 
 
@@ -691,7 +749,11 @@ def main(
     """Exit 0: done; 1: analyze found an integrity failure; 2: an input error, a refused seed
     set or a failed runner. ``settings`` and ``launcher`` are overridden only by the unit tests."""
     args = _parser().parse_args(argv)
-    settings = replace(settings, round=getattr(args, "round", 1))
+    settings = replace(
+        settings,
+        round=getattr(args, "round", None) or 1,
+        config=getattr(args, "config", None),
+    )
     try:
         if args.command == "configs":
             write_light_configs(args.out)
@@ -699,7 +761,7 @@ def main(
         if args.command == "run":
             if args.seeds is None and args.plumbing:
                 raise InputError("--plumbing needs --seeds")
-            seeds = ROUNDS[settings.round][1] if args.seeds is None else pt._seed_pair(args.seeds)
+            seeds = settings.block if args.seeds is None else pt._seed_pair(args.seeds)
             run_arms(
                 args.runner,
                 args.out,

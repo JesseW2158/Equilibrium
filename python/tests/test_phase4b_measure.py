@@ -10,10 +10,12 @@ from statistics import NormalDist
 
 import numpy as np
 import pytest
+from test_phase4a_tune import THRESHOLDS_ONLY, threshold_changes
 
 from equilibrium_analysis import phase4b_configs as pc
 from equilibrium_analysis import phase4b_measure as bm
 from equilibrium_analysis import seeds as seedrange
+from equilibrium_analysis.phase4a_configs import TC as tc
 
 SEEDS = list(range(1_000, 1_200))
 
@@ -450,3 +452,153 @@ def test_power_cli_exit_codes(sd: float, code: int, capsys) -> None:
 def test_power_refuses_bad_inputs() -> None:
     for argv in (["--sd", "0", "--f-max", "2"], ["--sd", "1", "--f-max", "0"]):
         assert bm.main(["power", *argv]) == 2
+
+
+# ---------------------------------------------------------------- the light regime (ADR-012 step 2)
+
+LIGHT_SEEDS = list(range(2_400, 2_600))
+WIDTHS = {"w_star": 6, "focal": 4}  # any two widths: the real ones come from step 1
+LIGHT_ARGS = ["--regime", "light", "--w-star", "6", "--focal", "4"]
+
+
+def test_light_arm_differs_from_heavy_in_the_informed_entry_threshold_only() -> None:
+    light, heavy = pc.light_arm(**WIDTHS), tc(4, 6)
+    assert [s["half_spread_ticks"] for s in light["seats"][4:]] == [4, 6, 6, 6]
+    assert threshold_changes(light, heavy) == THRESHOLDS_ONLY
+
+
+def test_light_run_seed_guard_exactly_2400_2599() -> None:
+    bm.check_run_seeds(LIGHT_SEEDS, "light")
+    for bad in (SEEDS, LIGHT_SEEDS[:-1], [*LIGHT_SEEDS, 2_600], list(range(2_401, 2_601))):
+        with pytest.raises(seedrange.SeedRangeError):
+            bm.check_run_seeds(bad, "light")
+    with pytest.raises(seedrange.SeedRangeError):
+        bm.check_run_seeds(LIGHT_SEEDS)  # the heavy guard
+
+
+def run_light(tmp_path: Path, launcher) -> Path:
+    out = tmp_path / "o"
+    bm.run_measurement(
+        runner=["runner"],
+        tools=["dealer_tools"],
+        config_dir=tmp_path / "unused",
+        out=out,
+        processes=4,
+        launcher=launcher,
+        regime="light",
+        **WIDTHS,
+    )
+    return out
+
+
+def test_light_run_has_one_arm_on_2400_2599_with_the_generated_config(tmp_path: Path) -> None:
+    launcher = FakeLauncher()
+    out = run_light(tmp_path, launcher)
+    runner_calls = [c for c in launcher.calls if "--config" in c]
+    assert len(runner_calls) == 4
+    assert len([c for c in launcher.calls if "measure" in c]) == 200
+    covered: list[int] = []
+    for call in runner_calls:
+        config = Path(call[call.index("--config") + 1])
+        assert json.loads(config.read_text(encoding="utf-8")) == pc.light_arm(**WIDTHS)
+        assert Path(call[call.index("--out") + 1]).parent == out / "B-light"
+        a, b = call[call.index("--seeds") + 1].split("..")
+        covered.extend(range(int(a), int(b) + 1))
+    assert sorted(covered) == LIGHT_SEEDS
+    assert [x["seed"] for x in bm.read_measure(out / "B-light" / "measure.jsonl")] == LIGHT_SEEDS
+    assert sorted(p.name for p in out.iterdir()) == ["B-light", "configs"]  # no off arm
+
+
+def test_light_run_keeps_the_dealer_guard(tmp_path: Path, monkeypatch) -> None:
+    dealer = {"seats": [{"type": "competitive_dealer"}]}
+    monkeypatch.setattr(pc, "light_arm", lambda *widths: dealer)
+    launcher = FakeLauncher()
+    with pytest.raises(bm.MeasureError, match="dealer"):
+        run_light(tmp_path, launcher)
+    assert launcher.calls == []
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--regime", "light"],
+        ["--regime", "light", "--w-star", "6"],
+        ["--w-star", "6", "--focal", "4"],  # widths are light only
+        ["--regime", "light", "--w-star", "0", "--focal", "4"],
+    ],
+)
+def test_cli_light_widths_are_required_and_light_only(tmp_path: Path, argv) -> None:
+    for command in (
+        ["run", "--runner", "r", "--dealer-tools", "t", "--out", str(tmp_path / "o")],
+        ["analyze", "--dir", str(tmp_path), "--out", str(tmp_path / "a")],
+    ):
+        assert bm.main([*command, *argv]) == 2
+    assert not (tmp_path / "o").exists()
+
+
+def make_light_dir(tmp_path: Path, *, config: dict | None = None, seeds=LIGHT_SEEDS) -> Path:
+    base = tmp_path / "light"
+    config = config or pc.light_arm(**WIDTHS)
+    rng = np.random.default_rng(9)
+    lines = []
+    for s in seeds:
+        x = rng.normal(size=40)
+        y = 0.5 * x + rng.normal(scale=0.1, size=40)
+        lines.append(line(s, x=x, y=y, config_hash="lighthash"))
+        seed_dir = base / "B-light" / "part_0" / f"seed_{s}"
+        seed_dir.mkdir(parents=True)
+        meta = {
+            "seed": s,
+            "config_hash": "lighthash",
+            "config": {**config, "run": {**config["run"], "seed": s}},
+        }
+        (seed_dir / "run_meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    write_jsonl(base / "B-light" / "measure.jsonl", lines)
+    return base
+
+
+def test_light_analysis_applies_the_heavy_rules(tmp_path: Path) -> None:
+    base = make_light_dir(tmp_path)
+    res = bm.analyze(base, regime="light", **WIDTHS)
+    on = bm.read_measure(base / "B-light" / "measure.jsonl")
+    assert res.params() == {
+        "beta_ticks": bm.pooled_beta(on),
+        "gamma": bm.gamma_from(bm.sigma_prior(on), 10),
+        "sigma_prior_ticks": bm.sigma_prior(on),
+        "a_prior_ticks": bm.a_prior(on),
+    }
+    assert res.ewma_memory_steps == bm.ewma_memory_steps(on)
+    assert res.a_null_sd is None and res.n_off is None and res.flags_off is None
+    assert "a_null_sd" not in res.to_dict()
+
+    out = tmp_path / "out"
+    assert bm.main(["analyze", "--dir", str(base), "--out", str(out), *LIGHT_ARGS]) == 0
+    assert json.loads((out / "params.json").read_text(encoding="utf-8")) == res.params()
+    md = (out / "report.md").read_text(encoding="utf-8")
+    assert "light" in md.splitlines()[0] and "2,400-2,599" in md and "w* = 6" in md
+    assert "A-NULL" not in md and "B10" not in md
+
+
+def test_cross_regime_measurement_analysis_is_refused(tmp_path: Path) -> None:
+    light = make_light_dir(tmp_path)
+    with pytest.raises(OSError):
+        bm.analyze(light)  # no B10 arm
+    heavy = make_dir(tmp_path / "h")
+    with pytest.raises(OSError):
+        bm.analyze(heavy, regime="light", **WIDTHS)  # no light arm
+
+
+@pytest.mark.parametrize("what", ["heavy market", "other widths"])
+def test_light_analysis_refuses_runs_of_another_config(tmp_path: Path, what: str) -> None:
+    config = tc(4, 6) if what == "heavy market" else pc.light_arm(w_star=6, focal=5)
+    with pytest.raises(bm.MeasureError, match="config"):
+        bm.analyze(make_light_dir(tmp_path, config=config), regime="light", **WIDTHS)
+
+
+def test_light_analysis_refuses_wrong_seeds_and_a_line_of_another_run(tmp_path: Path) -> None:
+    with pytest.raises(seedrange.SeedRangeError):
+        bm.analyze(make_light_dir(tmp_path / "s", seeds=SEEDS), regime="light", **WIDTHS)
+    base = make_light_dir(tmp_path / "h")
+    rewrite(base, "B-light", lambda lines: lines[3].update(config_hash="other"))
+    with pytest.raises(bm.MeasureError, match="config_hash"):
+        bm.analyze(base, regime="light", **WIDTHS)

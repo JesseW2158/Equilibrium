@@ -69,6 +69,12 @@ def b10_off() -> Config:
     return cfg
 
 
+def light_arm(w_star: int, focal: int) -> Config:
+    """ADR-012 step 2's measurement arm: the light market with three makers at the light w* and
+    the focal seat (seat 4, the first maker) at the light focal best response."""
+    return pc.matrix_cell(focal, w_star, base=pc.regime_base("light"))
+
+
 def focal_index(cfg: Config) -> int:
     for i, seat in enumerate(cfg["seats"]):
         if seat["type"] == pc.MAKER_TYPE:

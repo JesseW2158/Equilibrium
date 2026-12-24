@@ -583,3 +583,150 @@ def test_run_refuses_a_committed_config_that_is_not_the_generated_one(exe, tmp_p
     with pytest.raises(InputError, match="light_L2"):
         pl.run_arms(exe, tmp_path / "out", pl.LIGHT_SEEDS, light_dir=light, launcher=fake)
     assert fake.commands == []
+
+
+# --------------------------------------------------------------------------------------
+# The re-check of a refitted fixed field (ADR-012 Decision 2, step 1b)
+# --------------------------------------------------------------------------------------
+
+L5_PATH = REPO / "configs" / "phase6" / "light_L5.json"
+RECHECK_SEEDS = list(range(3_300, 3_500))
+
+
+def refitted(widths=(6, 8, 8, 8)) -> dict:
+    cfg = json.loads(L5_PATH.read_text(encoding="utf-8"))
+    for seat, width in zip(cfg["seats"][4:], widths, strict=True):
+        seat["half_spread_ticks"] = width
+    return cfg
+
+
+def config_file(tmp_path: Path, cfg: dict, name: str = "refit.json") -> Path:
+    path = tmp_path / name
+    path.write_text(json.dumps(cfg), encoding="utf-8")  # not the canonical text: content counts
+    return path
+
+
+def recheck_batch(tmp_path: Path, cfg: dict, *, qty: int = 10, seeds=SEEDS, tweak=None) -> Path:
+    root = tmp_path / "batch"
+    for arm, q, content in (("T", 20, pl.base_config()), ("recheck", qty, cfg)):
+        (root / arm).mkdir(parents=True)
+        for seed in seeds:
+            data, trades, parents = make_item("L5", seed, qty=q + seed % 2, tweak=tweak)
+            data.meta["config"] = {**content, "run": {"seed": seed, "steps": T}}
+            data.meta["config_hash"] = f"hash-{arm}"
+            write_item(root / arm, (data, trades, parents))
+    return root
+
+
+def recheck_settings(tmp_path: Path, cfg: dict | None = None) -> pl.Settings:
+    return dataclasses.replace(SET, config=config_file(tmp_path, cfg or refitted()))
+
+
+def test_recheck_passes_or_goes_to_the_user(tmp_path) -> None:
+    settings = recheck_settings(tmp_path)
+    good = pl.analyze(recheck_batch(tmp_path / "good", refitted()), settings=settings)
+    assert good.selection == "passes" and good.selected == "recheck"
+    assert list(good.arms) == ["T", "recheck"]
+    assert sorted(good.arms["recheck"].conditions) == [1, 2, 3, 4]
+    md = pl.report_markdown(good)
+    assert "**re-check: passes**" in md and "round" not in md
+    assert json.loads(pl.report_json(good))["round"] == "recheck"
+
+    bad = pl.analyze(recheck_batch(tmp_path / "bad", refitted(), qty=19), settings=settings)
+    assert bad.selection == "fails: goes to the user" and bad.selected is None
+    assert "**re-check: fails: goes to the user**" in pl.report_markdown(bad)
+
+
+def test_recheck_with_an_integrity_failure_does_not_pass(tmp_path) -> None:
+    def break_cons(data, trades):
+        if data.seed == SEEDS[0]:
+            data.cash[4, MAKER] += 1
+
+    root = recheck_batch(tmp_path, refitted(), tweak=break_cons)
+    report = pl.analyze(root, settings=recheck_settings(tmp_path))
+    assert report.selected is None
+    assert report.selection.startswith("fails: goes to the user (integrity failure: ")
+
+
+def test_recheck_analysis_refuses_runs_of_another_config(tmp_path) -> None:
+    root = recheck_batch(tmp_path, refitted((6, 8, 8, 10)))
+    with pytest.raises(InputError, match="config"):
+        pl.analyze(root, settings=recheck_settings(tmp_path))
+
+
+def test_recheck_run_runs_t_and_the_config_on_3300_to_3499(exe, tmp_path) -> None:
+    path = config_file(tmp_path, refitted((3, 16, 16, 48)))
+    code, fake = run(exe, tmp_path / "out", "--config", str(path))
+    assert code == 0
+    assert {c[c.index("--seeds") + 1] for c in fake.runs} == {"3300..3499"}
+    got = sorted(
+        (Path(c[c.index("--out") + 1]).name, Path(c[c.index("--config") + 1])) for c in fake.runs
+    )
+    assert got == [("T", T_PATH), ("recheck", path.resolve())]
+    record = json.loads((tmp_path / "out" / "run.json").read_text(encoding="utf-8"))
+    assert record["round"] == "recheck" and record["seeds"] == [3300, 3499]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [["--seeds", "2000..2199"], ["--seeds", "3500..3699"], ["--seeds", "3300..3399"]],
+)
+def test_recheck_run_refuses_other_seeds(exe, tmp_path, extra) -> None:
+    path = config_file(tmp_path, refitted())
+    code, fake = run(exe, tmp_path / "out", "--config", str(path), *extra)
+    assert code == 2 and fake.commands == []
+
+
+def test_recheck_plumbing_and_the_rounds_keep_their_own_seeds(exe, tmp_path) -> None:
+    path = config_file(tmp_path, refitted())
+    code, fake = run(
+        exe, tmp_path / "out", "--config", str(path), "--plumbing", "--seeds", "1900..1903"
+    )
+    assert code == 0 and len(fake.runs) == 2
+    for extra in (["--seeds", "3300..3499"], ["--round", "2", "--seeds", "3300..3499"]):
+        code, fake = run(exe, tmp_path / "other", *extra)
+        assert code == 2 and fake.commands == []
+    with pytest.raises(SystemExit):
+        run(exe, tmp_path / "both", "--config", str(path), "--round", "2")
+
+
+def changed(change) -> dict:
+    cfg = refitted()
+    change(cfg)
+    return cfg
+
+
+@pytest.mark.parametrize(
+    "cfg",
+    [
+        json.loads(T_PATH.read_text(encoding="utf-8")),  # the heavy market
+        changed(lambda c: c["seats"][1].update(entry_threshold_ticks=9.0)),
+        changed(lambda c: c["seats"][3].update(parent_qty=400)),
+        changed(lambda c: c["noise"].update(arrival_rate=3.0)),
+        changed(lambda c: c["run"].update(steps=5000)),
+        changed(lambda c: c["seats"].pop()),
+        changed(lambda c: c["seats"].append(dict(c["seats"][-1]))),
+        changed(lambda c: c["seats"][4].update(quote_qty=20)),
+        changed(lambda c: c["seats"][4].update(type="competitive_dealer")),
+        changed(lambda c: c["seats"][4].pop("half_spread_ticks")),
+        changed(lambda c: c["seats"][4].update(half_spread_ticks=0)),
+        changed(lambda c: c["seats"].insert(0, c["seats"].pop())),  # a maker before the traders
+    ],
+)
+def test_recheck_refuses_a_config_that_is_not_the_light_market(exe, tmp_path, cfg) -> None:
+    code, fake = run(exe, tmp_path / "out", "--config", str(config_file(tmp_path, cfg)))
+    assert code == 2 and fake.commands == [] and not (tmp_path / "out").exists()
+
+
+def test_recheck_refuses_a_missing_config_file(exe, tmp_path) -> None:
+    code, fake = run(exe, tmp_path / "out", "--config", str(tmp_path / "none.json"))
+    assert code == 2 and fake.commands == []
+
+
+def test_recheck_analyze_cli(tmp_path, capsys) -> None:
+    path = config_file(tmp_path, refitted())
+    root = recheck_batch(tmp_path, refitted())
+    args = ["analyze", "--dir", str(root), "--config", str(path), "--out", str(tmp_path / "rep")]
+    assert pl.main(args, settings=SET) == 0
+    assert "**re-check: passes**" in capsys.readouterr().out
+    assert json.loads((tmp_path / "rep.json").read_text(encoding="utf-8"))["round"] == "recheck"

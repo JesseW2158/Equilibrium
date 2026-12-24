@@ -10,6 +10,10 @@ Seed guard: the matrix and the N = 1 profile accept seeds 701-900 only, timing a
 901-999 only, and every use refuses 50,000-50,999 and 1,000,000 and up. Nothing here runs by
 itself: ``main`` has three subcommands (``timing``, ``run``, ``analyze``).
 
+ADR-012 step 1 repeats the tuning in the light regime (``--regime light`` on ``run`` and
+``analyze``): the same grid, rule and report with the light trader seats in every cell, on seeds
+2,200-2,399 in place of 701-900. Timing and plumbing stay on 901-999.
+
 Per run, MK4 (from ``run_meta.json``: status ``running``, all steps completed, the three
 expected-zero counters 0) and the summary-mode ACCT parts are applied; any failure makes
 ``analyze_matrix`` and ``analyze_n1`` refuse to compute g (a halted run stops tuning).
@@ -41,12 +45,14 @@ GRID = (1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20)
 EXTENSION = (24, 32, 48)
 EXTENDED_GRID = (*GRID, *EXTENSION)
 TUNE_SEEDS = (701, 900)
+LIGHT_TUNE_SEEDS = (2_200, 2_399)
 PLUMBING_SEEDS = (901, 999)
 TEST_SEEDS_FROM = seedrange.TEST_FROM
 FIRST_MAKER_AGENT = 5  # four trader seats (indices 0-3) are accounts 1-4; maker seat 4 is account 5
 TUNE_STEPS = 10_000
 SIX_HOURS = 6 * 3600.0
 RUN_DIR_DEFAULT = Path("data") / "sim_results" / "phase4a_tune"
+LIGHT_RUN_DIR_DEFAULT = Path("data") / "sim_results" / "phase4a_tune_light"
 
 _USES = {
     "matrix": TUNE_SEEDS,
@@ -64,7 +70,9 @@ class RefusedError(RuntimeError):
     """The analysis refuses to compute: a failed run, a missing cell, inconsistent inputs."""
 
 
-def check_seed_range(use: str, lo: int, hi: int) -> None:
+def check_seed_range(use: str, lo: int, hi: int, regime: str = "heavy") -> None:
+    if regime not in pc.REGIME_BASES:
+        raise ValueError(f"unknown regime {regime!r}")
     if use not in _USES:
         raise SeedRangeError(f"unknown seed use {use!r}; expected one of {sorted(_USES)}")
     if lo > hi:
@@ -75,7 +83,8 @@ def check_seed_range(use: str, lo: int, hi: int) -> None:
         raise SeedRangeError(
             f"seeds {lo}..{hi} overlap the reserved blocks {list(seedrange.RESERVED)}"
         )
-    allowed = _USES[use]
+    light_tuning = regime == "light" and use in ("matrix", "n1")
+    allowed = LIGHT_TUNE_SEEDS if light_tuning else _USES[use]
     if lo < allowed[0] or hi > allowed[1]:
         raise SeedRangeError(f"{use} accepts seeds {allowed[0]}-{allowed[1]} only, got {lo}..{hi}")
 
@@ -129,10 +138,11 @@ def load_cell(
     use: str = "matrix",
     steps: int | None = TUNE_STEPS,
     expected_config: Mapping[str, Any] | None = None,
+    regime: str = "heavy",
 ) -> CellResult:
     """Read ``summary.csv`` and the per-seed ``run_meta.json`` of one run directory.
 
-    The seeds must lie in ``use``'s range (``SeedRangeError`` otherwise). Each seed's
+    The seeds must lie in ``use``'s range in ``regime`` (``SeedRangeError`` otherwise). Each seed's
     ``steps_requested`` must be ``steps`` (``None`` skips this) and, when ``expected_config`` is
     given (the generator's config for the cell), its ``run_meta`` config must equal it apart from
     ``run.seed`` and ``run.steps``; a mismatch is a problem, so the analysis refuses."""
@@ -156,7 +166,7 @@ def load_cell(
     seeds = sorted(rows)
     if not seeds:
         raise RefusedError(f"{path}: no rows")
-    check_seed_range(use, seeds[0], seeds[-1])
+    check_seed_range(use, seeds[0], seeds[-1], regime)
     made = {int(d.name[5:]) for d in root.glob("seed_*") if d.is_dir() and d.name[5:].isdigit()}
     if made - set(seeds):
         raise RefusedError(
@@ -219,6 +229,11 @@ def _interval(boot: pm.Boot) -> dict[str, float]:
     return {"estimate": boot.estimate, "low": boot.low, "high": boot.high, "level": boot.level}
 
 
+def _regime_entry(regime: str) -> dict[str, str]:
+    """The report's regime key: absent for heavy, so that heavy reports are as before."""
+    return {} if regime == "heavy" else {"regime": regime}
+
+
 def _refuse_on_problems(cells: Mapping[Any, CellResult]) -> None:
     bad = [f"{key}: {p}" for key, c in cells.items() for p in c.problems]
     if bad:
@@ -227,11 +242,11 @@ def _refuse_on_problems(cells: Mapping[Any, CellResult]) -> None:
         )
 
 
-def _check_cell_seeds(cells: Mapping[Any, CellResult], use: str) -> None:
+def _check_cell_seeds(cells: Mapping[Any, CellResult], use: str, regime: str) -> None:
     for key, c in cells.items():
         if c.seeds.size == 0:
             raise RefusedError(f"cell {key}: no seeds")
-        check_seed_range(use, int(c.seeds.min()), int(c.seeds.max()))
+        check_seed_range(use, int(c.seeds.min()), int(c.seeds.max()), regime)
 
 
 def _check_same_seeds(cells: Mapping[Any, CellResult]) -> None:
@@ -248,15 +263,17 @@ def analyze_matrix(
     n_resamples: int = pm.BOOTSTRAP_RESAMPLES,
     stage: str = "base",
     use: str = "matrix",
+    regime: str = "heavy",
 ) -> dict[str, Any]:
     """The deviation matrix: ``cells[(w', w)]`` is the config with the first maker at w' and the
-    other three at w. The cells' seeds must lie in ``use``'s range."""
+    other three at w. The cells' seeds must lie in ``use``'s range. The report names the light
+    regime (a heavy report names none)."""
     grid = tuple(grid)
     missing = [(a, b) for a in grid for b in grid if (a, b) not in cells]
     if missing:
         raise RefusedError(f"missing cells {missing[:5]} ({len(missing)} in all)")
     used = {k: cells[k] for k in ((a, b) for a in grid for b in grid)}
-    _check_cell_seeds(used, use)
+    _check_cell_seeds(used, use, regime)
     _check_same_seeds(used)
     _refuse_on_problems(used)
     k = len(grid) - 1  # deviations per column
@@ -294,6 +311,7 @@ def analyze_matrix(
     diag = {w: ebar[(w, w)] for w in grid}
     best_diag = max(diag.values())
     return {
+        **_regime_entry(regime),
         "stage": stage,
         "grid": list(grid),
         "n_seeds": int(star.seeds.size),
@@ -317,6 +335,7 @@ def analyze_n1(
     *,
     n_resamples: int = pm.BOOTSTRAP_RESAMPLES,
     use: str = "n1",
+    regime: str = "heavy",
 ) -> dict[str, Any]:
     """The single-maker profile (reported only). The seeds must lie in ``use``'s range."""
     grid = tuple(grid)
@@ -324,12 +343,13 @@ def analyze_n1(
     if missing:
         raise RefusedError(f"missing N=1 cells {missing}")
     used = {w: cells[w] for w in grid}
-    _check_cell_seeds(used, use)
+    _check_cell_seeds(used, use, regime)
     _check_same_seeds(used)
     _refuse_on_problems(used)
     ebar = {w: float(np.mean(used[w].edge)) for w in grid}
     pnl_mean = {w: float(np.mean(used[w].pnl_fund)) for w in grid}
     return {
+        **_regime_entry(regime),
         "grid": list(grid),
         "ebar": ebar,
         "edge": {w: _interval(pm.mean_ci(used[w].edge, n_resamples=n_resamples)) for w in grid},
@@ -367,16 +387,20 @@ def _plan(run_dir: Path, items: Sequence[tuple[str, pc.Config]]) -> list[Job]:
     return jobs
 
 
-def plan_matrix(run_dir: str | Path, grid: Sequence[int], *, kind: str = "matrix") -> list[Job]:
+def plan_matrix(
+    run_dir: str | Path, grid: Sequence[int], *, kind: str = "matrix", regime: str = "heavy"
+) -> list[Job]:
     """Write one config per cell (w', w) through the generator and return the jobs."""
     if kind != "matrix":
         raise ValueError(f"kind must be 'matrix', got {kind!r}")
-    items = [(matrix_name(a, b), pc.matrix_cell(a, b)) for a in grid for b in grid]
+    base = pc.regime_base(regime)
+    items = [(matrix_name(a, b), pc.matrix_cell(a, b, base=base)) for a in grid for b in grid]
     return _plan(Path(run_dir), items)
 
 
-def plan_n1(run_dir: str | Path, grid: Sequence[int]) -> list[Job]:
-    return _plan(Path(run_dir), [(n1_name(w), pc.N1(w)) for w in grid])
+def plan_n1(run_dir: str | Path, grid: Sequence[int], *, regime: str = "heavy") -> list[Job]:
+    base = pc.regime_base(regime)
+    return _plan(Path(run_dir), [(n1_name(w), pc.N1(w, base=base)) for w in grid])
 
 
 def _run_one(runner: Sequence[str], job: Job, seeds: tuple[int, int]) -> None:
@@ -405,10 +429,11 @@ def run_jobs(
     seeds: tuple[int, int],
     use: str,
     processes: int,
+    regime: str = "heavy",
 ) -> None:
     """Run every job with ``--log summary`` in up to ``processes`` parallel subprocesses. The
     seed guard runs first; any non-zero exit (a halted run included) stops tuning."""
-    check_seed_range(use, seeds[0], seeds[1])
+    check_seed_range(use, seeds[0], seeds[1], regime)
     if processes < 1:
         raise ValueError("processes must be >= 1")
     existing = [j.name for j in jobs if j.out_dir.exists()]
@@ -520,8 +545,9 @@ def report_json(report: Mapping[str, Any]) -> str:
 def report_markdown(report: Mapping[str, Any]) -> str:
     grid = report["grid"]
     star = report["w_star"]
+    regime = "light regime, " if report.get("regime") == "light" else ""
     lines = [
-        f"# Phase 4a tuning ({report['stage']} grid, n = {report['n_seeds']} seeds)",
+        f"# Phase 4a tuning ({regime}{report['stage']} grid, n = {report['n_seeds']} seeds)",
         "",
         f"w* = {star}; collusive benchmark (argmax of the diagonal) = {report['collusive']}; "
         f"edge rule: {report['edge_rule']}.",
@@ -557,20 +583,33 @@ def report_markdown(report: Mapping[str, Any]) -> str:
 # --------------------------------------------------------------------------------------
 
 
-def analyze_dir(run_dir: str | Path, grid: Sequence[int], *, stage: str = "base") -> dict[str, Any]:
-    root = Path(run_dir)
+def analyze_dir(
+    run_dir: str | Path, grid: Sequence[int], *, stage: str = "base", regime: str = "heavy"
+) -> dict[str, Any]:
+    root, base = Path(run_dir), pc.regime_base(regime)
     cells = {
-        (a, b): load_cell(root / matrix_name(a, b), expected_config=pc.matrix_cell(a, b))
+        (a, b): load_cell(
+            root / matrix_name(a, b),
+            expected_config=pc.matrix_cell(a, b, base=base),
+            regime=regime,
+        )
         for a in grid
         for b in grid
     }
-    return analyze_matrix(cells, grid, stage=stage)
+    return analyze_matrix(cells, grid, stage=stage, regime=regime)
 
 
-def analyze_n1_dir(run_dir: str | Path, grid: Sequence[int]) -> dict[str, Any]:
-    root = Path(run_dir)
-    cells = {w: load_cell(root / n1_name(w), use="n1", expected_config=pc.N1(w)) for w in grid}
-    return analyze_n1(cells, grid)
+def analyze_n1_dir(
+    run_dir: str | Path, grid: Sequence[int], *, regime: str = "heavy"
+) -> dict[str, Any]:
+    root, base = Path(run_dir), pc.regime_base(regime)
+    cells = {
+        w: load_cell(
+            root / n1_name(w), use="n1", expected_config=pc.N1(w, base=base), regime=regime
+        )
+        for w in grid
+    }
+    return analyze_n1(cells, grid, regime=regime)
 
 
 def _seed_pair(text: str) -> tuple[int, int]:
@@ -590,11 +629,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     r.add_argument("--runner", required=True)
     r.add_argument("--processes", type=int, required=True)
     r.add_argument("--seeds", required=True, help="a..b")
-    r.add_argument("--out", default=str(RUN_DIR_DEFAULT))
+    r.add_argument("--out", help=f"default: {RUN_DIR_DEFAULT}; light: {LIGHT_RUN_DIR_DEFAULT}")
     a = sub.add_parser("analyze", help="read a run directory and write the report")
     a.add_argument("kind", choices=["matrix", "extension", "n1"])
     a.add_argument("--dir", required=True)
     a.add_argument("--report", required=True, help="path prefix; writes .json and .md")
+    for command in (r, a):
+        command.add_argument("--regime", choices=list(pc.REGIME_BASES), default="heavy")
     args = parser.parse_args(argv)
     try:
         if args.command == "timing":
@@ -602,21 +643,29 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(out, indent=2))
         elif args.command == "run":
             grid = GRID if args.kind != "extension" else EXTENDED_GRID
-            root = Path(args.out) / args.kind
+            default = LIGHT_RUN_DIR_DEFAULT if args.regime == "light" else RUN_DIR_DEFAULT
+            root = Path(args.out or default) / args.kind
             use = "n1" if args.kind == "n1" else "matrix"
-            jobs = plan_n1(root, grid) if args.kind == "n1" else plan_matrix(root, grid)
+            plan = plan_n1 if args.kind == "n1" else plan_matrix
+            jobs = plan(root, grid, regime=args.regime)
             run_jobs(
-                [args.runner], jobs, seeds=_seed_pair(args.seeds), use=use, processes=args.processes
+                [args.runner],
+                jobs,
+                seeds=_seed_pair(args.seeds),
+                use=use,
+                processes=args.processes,
+                regime=args.regime,
             )
         else:
             root = Path(args.dir)
             if args.kind == "n1":
-                rep: dict[str, Any] = analyze_n1_dir(root, GRID)
+                rep: dict[str, Any] = analyze_n1_dir(root, GRID, regime=args.regime)
                 text = report_json(rep)
                 md = text
             else:
                 grid = GRID if args.kind == "matrix" else EXTENDED_GRID
-                rep = analyze_dir(root, grid, stage="base" if args.kind == "matrix" else "extended")
+                stage = "base" if args.kind == "matrix" else "extended"
+                rep = analyze_dir(root, grid, stage=stage, regime=args.regime)
                 text, md = report_json(rep), report_markdown(rep)
             Path(args.report + ".json").write_text(text, encoding="utf-8")
             Path(args.report + ".md").write_text(md, encoding="utf-8")
