@@ -951,3 +951,23 @@ Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measure
 - **HS-4 can be evaluated when all four dealers play the same strategy:** 12 plumbing evaluations at N = 4 (seeds 1,600-1,699, one strategy each) gave 100 of 100 seeds with C + D > 0 on both sides for every strategy; the smallest C + D is 25,854. Only counts were read, not gamma or its sign.
 - **Rehearsal** at d79cb89: items completed: 67 of 67, every integrity item passes.
 - The thresholds file is frozen after this entry, and the predictions follow it.
+
+### 2026-12-23 — Predictions (phase 4c)
+Written after the thresholds file (b20c0ce) and before any learning run. They are the orchestrator's predictions; none is a threshold. 4b's predictions rested on a false premise, so the premises come first.
+- **Premises.**
+  - (P1) Paired payoff differences have an sd of about 5,000 to 10,000 per run (the pilots), and gaps between good and bad strategies are of that order or larger.
+  - (P2) kappa is about 1 tick per lot at s = 1 (4b), and positions reach many lots, so inventory moves quotes by several ticks. s = 4 gives up edge: 4b's skew already cost about 11,000 in E at s = 1.
+  - (P3) With other fixed or learning rivals at the touch, volume matters more than edge per share, so improve or join beats behind.
+  - (P4) The dealer is not 4b's (half-life 1e6), so 4b's levels carry over only roughly. This is the premise I trust least.
+- **Check 1:** raw epsilon below 500 tick-shares in all four runs, far below the worst-case bounds (2,330 to 4,890), and below a tenth of the range of the counterfactual payoffs.
+- **Check 2:** L1 between the average mix at E and at E/2 below 0.05 at FF and N = 1. Larger at N = 4 and N = 2, below 0.3, because the learners chase each other.
+- **Mixes:** at least 90% on s = 1 for every learner; behind below 5% at FF and N = 4. FF settles on one strategy (above 95%).
+- **FF-BR: PASS (90%),** discriminating.
+- **CCE-4: PASS (85%). CCE-2: PASS (80%).** Main risks: a mean gain near delta, and a seat with most but not all of its play on one strategy. If a seat has more than 99% on one strategy, the concentrated-play rule will probably decide its pair, and the reading without it would be "inconclusive" (about even odds that this happens in at least one of the two items).
+- **Vacuity:** CCE-4 discriminates (75%); CCE-2 discriminates (80%).
+- **HS-4: PASS (90%),** gamma well below 0 on both sides. By construction the shift moves quotes against inventory.
+- **Check 5:** the mean quoted spread falls from N = 1 to 2 (80%) and from 2 to 4 (75%); m_0 falls in both steps (70%).
+- **Check 6:** m_0 at N = 4 entirely above 0.5 tick (65%). Not evidence of collusion: the f grid is coarse and strategies are chosen per episode.
+- **Integrity:** all pass, and no run diverges in about 4 million learning runs. The largest gap in the stability test was 269 ticks of 1,000.
+- **LOOK** not flagged. **Too-good trigger (a)** may fire (35%): the learner picks the best of 12 strategies, and 4b's D0 was already at 112,967 against 130,000. (b) does not fire.
+- **inventory_fund:** every interval contains 0. **ANCHOR** passes at FF and N = 4 (85%); N = 1 is the likeliest to fail (30%), because one dealer faces no other maker.
