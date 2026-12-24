@@ -24,7 +24,7 @@ The brief's success test was "same random seed, naive versus your market maker, 
 
 - *Fixed field:* the other maker seats are fixed-spread makers at tuned widths. The focal adaptive maker is a competitive dealer frozen at the average strategy it learned against that fixed field.
 - *Learned field:* the other maker seats are the frozen co-trained competitive makers from the all-learners run (Phase 4c). The focal adaptive maker is the focal seat's own co-trained frozen mix. The fixed-spread baseline is tuned against this frozen field.
-- *Regimes:* informed-heavy and informed-light.
+- *Regimes:* frequent and selective informed trading. (Amended 2026-12-24 by ADR-012, user approval: this said "informed-heavy and informed-light".)
 - All field and regime configs are committed, in canonical form, before the test seeds are first run.
 
 **Metrics per field and regime**, as paired differences (adaptive minus fixed) across test seeds:
@@ -113,3 +113,5 @@ the next free block.
   1,000-49,999 exploration and tuning pool; test seeds 1,000,000 and up.
 
 *Amended by ADR-011 (Phase 4c): the seed manifest `configs/seeds.json` and the 4c training-seed note (first episode seed 60,000).*
+
+*Amended by ADR-012 (Phase 6, 2026-12-24): the second regime is defined there and named "selective". Seeds 2,000-3,699 of the exploration pool are assigned to it, as listed in its Decision 2; 3,500-3,699 was selection round 2 and 1,900-1,949 its plumbing.*

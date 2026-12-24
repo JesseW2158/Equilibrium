@@ -737,3 +737,90 @@ def test_cli_light_run_uses_its_own_default_directory(tmp_path: Path, monkeypatc
         (sim / "phase4a_tune" / "n1", (701, 900), "heavy"),
         (sim / "phase4a_tune_light" / "n1", (2200, 2399), "light"),
     ]
+
+
+# ---- ADR-012 step 1c: the focal baseline's grid gap, and the cost C of step 1b -----------
+
+
+def focal_cells(root: Path, edges: dict[int, float], *, w_star: int = 20) -> None:
+    base = pc.regime_base("light")
+    for w, e in edges.items():
+        part = "focal" if w in pt.FOCAL_GAP else "extension"
+        cfg = pc.matrix_cell(w, w_star, base=base)
+        write_run(root / part / pt.matrix_name(w, w_star), [2200, 2201], maker_edge=e, config=cfg)
+
+
+def test_plan_focal_varies_the_first_maker_against_three_at_w_star(tmp_path: Path) -> None:
+    jobs = pt.plan_focal(tmp_path, 20, regime="light")
+    assert [j.name for j in jobs] == ["m_17_20", "m_18_20", "m_19_20", "m_64_20"]
+    for job, w in zip(jobs, (17, 18, 19, 64), strict=True):
+        cfg = json.loads(job.config_path.read_text(encoding="utf-8"))
+        assert cfg == pc.matrix_cell(w, 20, base=pc.regime_base("light"))
+
+
+def test_focal_baseline_is_the_largest_mean_edge_over_both_directories(tmp_path: Path) -> None:
+    edges = {w: float(-w) for w in (*pt.EXTENDED_GRID, *pt.FOCAL_GAP)}
+    focal_cells(tmp_path, {**edges, 18: 7.0, 48: 7.0})
+    out = pt.analyze_focal_dir(tmp_path, 20, regime="light")
+    assert out["focal"] == 18  # a tie goes to the smaller width
+    assert out["w_star"] == 20 and out["regime"] == "light" and out["n_seeds"] == 2
+    assert list(out["edge"]) == sorted(edges)
+    assert out["edge"][48]["estimate"] == 7.0 and out["edge"][1]["estimate"] == -1.0
+
+
+def test_focal_analysis_accepts_an_edge_winner_and_refuses_a_missing_cell(tmp_path: Path) -> None:
+    edges = {w: float(w) for w in (*pt.EXTENDED_GRID, *pt.FOCAL_GAP)}
+    focal_cells(tmp_path / "all", edges)
+    assert pt.analyze_focal_dir(tmp_path / "all", 20, regime="light")["focal"] == 64
+    focal_cells(tmp_path / "gap", {w: e for w, e in edges.items() if w != 19})
+    with pytest.raises(pt.RefusedError, match="m_19_20"):
+        pt.analyze_focal_dir(tmp_path / "gap", 20, regime="light")
+
+
+def test_focal_cli(tmp_path: Path, capsys) -> None:
+    focal_cells(tmp_path, {w: 1.0 for w in (*pt.EXTENDED_GRID, *pt.FOCAL_GAP)})
+    args = ["analyze", "focal", "--dir", str(tmp_path), "--report", str(tmp_path / "f")]
+    assert pt.main([*args, "--regime", "light"]) == 2  # needs --w-star
+    assert pt.main([*args, "--regime", "light", "--w-star", "20"]) == 0
+    assert json.loads((tmp_path / "f.json").read_text(encoding="utf-8"))["focal"] == 1
+    assert "focal baseline = 1" in (tmp_path / "f.md").read_text(encoding="utf-8")
+
+
+def cost_runs(root: Path, arms: dict[str, tuple[dict, dict[int, float]]], seeds=(3300, 3301)):
+    """Runs whose informed accounts 1-3 have the given edges; account 0 takes the other side."""
+    for arm, (cfg, by_agent) in arms.items():
+        write_run(root / arm, list(seeds), maker_edge=0.0, maker_h=0.0, config=cfg)
+        lines = [SUMMARY_HEADER]
+        for s in seeds:
+            for agent in range(6):
+                e = -sum(by_agent.values()) if agent == 0 else by_agent.get(agent, 0.0)
+                lines.append(f"{s},{agent},0,{e},{e},{e},0,0,0,0,10000,running,{e},0.0")
+        (root / arm / "summary.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_informed_cost_is_the_paired_ratio_of_summed_informed_edge(tmp_path: Path) -> None:
+    t = json.loads(pt.T_CONFIG.read_text(encoding="utf-8"))
+    light = pc.field([20] * 4, base=pc.regime_base("light"))
+    cost_runs(
+        tmp_path,
+        {
+            "T": (t, {1: 300.0, 2: 200.0, 3: -100.0}),
+            "recheck": (light, {1: 330.0, 2: 160.0, 3: 10.0}),
+        },
+    )
+    out = pt.informed_cost(tmp_path, light)
+    assert out["by_seat"] == {
+        "T": {1: 300.0, 2: 200.0, 3: -100.0},
+        "recheck": {1: 330.0, 2: 160.0, 3: 10.0},
+    }
+    assert out["C"] == {"T": 400.0, "recheck": 500.0}
+    assert out["ratio"]["estimate"] == pytest.approx(1.25)
+    with pytest.raises(pt.RefusedError, match="config"):
+        pt.informed_cost(tmp_path, pc.field([16] * 4, base=pc.regime_base("light")))
+
+
+def test_informed_cost_takes_the_recheck_block_only(tmp_path: Path) -> None:
+    t = json.loads(pt.T_CONFIG.read_text(encoding="utf-8"))
+    cost_runs(tmp_path, {"T": (t, {1: 1.0}), "recheck": (t, {1: 1.0})}, seeds=(2200, 2201))
+    with pytest.raises(pt.SeedRangeError):
+        pt.informed_cost(tmp_path, t)

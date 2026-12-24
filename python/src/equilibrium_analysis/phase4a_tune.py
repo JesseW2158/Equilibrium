@@ -44,19 +44,24 @@ from equilibrium_analysis import seeds as seedrange
 GRID = (1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20)
 EXTENSION = (24, 32, 48)
 EXTENDED_GRID = (*GRID, *EXTENSION)
+FOCAL_GAP = (17, 18, 19, 64)  # ADR-012 step 1c, chosen after the light matrix was seen
 TUNE_SEEDS = (701, 900)
 LIGHT_TUNE_SEEDS = (2_200, 2_399)
+RECHECK_SEEDS = (3_300, 3_499)  # ADR-012 step 1b
 PLUMBING_SEEDS = (901, 999)
 TEST_SEEDS_FROM = seedrange.TEST_FROM
 FIRST_MAKER_AGENT = 5  # four trader seats (indices 0-3) are accounts 1-4; maker seat 4 is account 5
 TUNE_STEPS = 10_000
 SIX_HOURS = 6 * 3600.0
 RUN_DIR_DEFAULT = Path("data") / "sim_results" / "phase4a_tune"
+T_CONFIG = pc.BASE_CONFIG.parent / "phase4a" / "T.json"
+INFORMED_AGENTS = (1, 2, 3)
 LIGHT_RUN_DIR_DEFAULT = Path("data") / "sim_results" / "phase4a_tune_light"
 
 _USES = {
     "matrix": TUNE_SEEDS,
     "n1": TUNE_SEEDS,
+    "recheck": RECHECK_SEEDS,
     "timing": PLUMBING_SEEDS,
     "plumbing": PLUMBING_SEEDS,
 }
@@ -403,6 +408,13 @@ def plan_n1(run_dir: str | Path, grid: Sequence[int], *, regime: str = "heavy") 
     return _plan(Path(run_dir), [(n1_name(w), pc.N1(w, base=base)) for w in grid])
 
 
+def plan_focal(run_dir: str | Path, w_star: int, *, regime: str) -> list[Job]:
+    """ADR-012 step 1c: the first maker at each width of ``FOCAL_GAP``, the others at w*."""
+    base = pc.regime_base(regime)
+    items = [(matrix_name(w, w_star), pc.matrix_cell(w, w_star, base=base)) for w in FOCAL_GAP]
+    return _plan(Path(run_dir), items)
+
+
 def _run_one(runner: Sequence[str], job: Job, seeds: tuple[int, int]) -> None:
     cmd = [
         *runner,
@@ -612,6 +624,72 @@ def analyze_n1_dir(
     return analyze_n1(cells, grid, regime=regime)
 
 
+def analyze_focal_dir(root: str | Path, w_star: int, *, regime: str) -> dict[str, Any]:
+    """ADR-012 step 1c: the focal fixed-spread baseline against three makers at w*, the largest
+    mean edge over the extension's column (``extension/``) and ``FOCAL_GAP`` (``focal/``), ties
+    to the smaller width. A winner at the edge of the grid is accepted."""
+    base = pc.regime_base(regime)
+    cells = {}
+    for w in sorted((*EXTENDED_GRID, *FOCAL_GAP)):
+        part = "focal" if w in FOCAL_GAP else "extension"
+        cells[w] = load_cell(
+            Path(root) / part / matrix_name(w, w_star),
+            expected_config=pc.matrix_cell(w, w_star, base=base),
+            regime=regime,
+        )
+    _check_same_seeds(cells)
+    _refuse_on_problems(cells)
+    ebar = {w: float(np.mean(c.edge)) for w, c in cells.items()}
+    best = max(ebar.values())
+    return {
+        "regime": regime,
+        "w_star": w_star,
+        "n_seeds": int(cells[w_star].seeds.size),
+        "focal": min(w for w in cells if ebar[w] == best),
+        "edge": {w: _interval(pm.mean_ci(c.edge)) for w, c in cells.items()},
+    }
+
+
+def focal_markdown(report: Mapping[str, Any]) -> str:
+    lines = [
+        f"# ADR-012 step 1c: focal baseline against three makers at {report['w_star']} "
+        f"({report['regime']} regime, n = {report['n_seeds']} seeds)",
+        "",
+        f"focal baseline = {report['focal']}",
+        "",
+        "| w' | mean E | 95% CI |",
+        "|---|---|---|",
+    ]
+    for w, e in report["edge"].items():
+        lines.append(f"| {w} | {e['estimate']:.6g} | [{e['low']:.6g}, {e['high']:.6g}] |")
+    return "\n".join(lines) + "\n"
+
+
+def informed_cost(run_dir: str | Path, config: Mapping[str, Any]) -> dict[str, Any]:
+    """ADR-012 step 1b, reported only: C, the mean over seeds of the informed seats' summed edge,
+    in ``T/`` and ``recheck/`` (runs of ``config``), by seat, and the paired ratio to T."""
+    t = pc.load_base(T_CONFIG)
+    edges: dict[str, dict[int, np.ndarray]] = {}
+    for arm, cfg in (("T", t), ("recheck", config)):
+        cells = {
+            a: load_cell(Path(run_dir) / arm, maker_agent=a, use="recheck", expected_config=cfg)
+            for a in INFORMED_AGENTS
+        }
+        _refuse_on_problems(cells)
+        edges[arm] = {a: c.edge for a, c in cells.items()}
+        edges[arm][0] = cells[INFORMED_AGENTS[0]].seeds  # compared across arms, then dropped
+    if not np.array_equal(edges["T"].pop(0), edges["recheck"].pop(0)):
+        raise RefusedError("the two arms have different seeds")
+    total = {arm: np.sum(list(by.values()), axis=0) for arm, by in edges.items()}
+    return {
+        "by_seat": {
+            arm: {a: float(np.mean(e)) for a, e in by.items()} for arm, by in edges.items()
+        },
+        "C": {arm: float(np.mean(x)) for arm, x in total.items()},
+        "ratio": _interval(pm.pooled_ratio_ci(total["recheck"], total["T"])),
+    }
+
+
 def _seed_pair(text: str) -> tuple[int, int]:
     lo, _, hi = text.partition("..")
     return int(lo), int(hi)
@@ -625,19 +703,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     t.add_argument("--processes", type=int, required=True)
     t.add_argument("--out", default=str(RUN_DIR_DEFAULT / "timing"))
     r = sub.add_parser("run", help="run the matrix, the extension or the N = 1 profile")
-    r.add_argument("kind", choices=["matrix", "extension", "n1"])
+    r.add_argument("kind", choices=["matrix", "extension", "n1", "focal"])
     r.add_argument("--runner", required=True)
     r.add_argument("--processes", type=int, required=True)
     r.add_argument("--seeds", required=True, help="a..b")
     r.add_argument("--out", help=f"default: {RUN_DIR_DEFAULT}; light: {LIGHT_RUN_DIR_DEFAULT}")
     a = sub.add_parser("analyze", help="read a run directory and write the report")
-    a.add_argument("kind", choices=["matrix", "extension", "n1"])
+    a.add_argument("kind", choices=["matrix", "extension", "n1", "focal"])
     a.add_argument("--dir", required=True)
     a.add_argument("--report", required=True, help="path prefix; writes .json and .md")
     for command in (r, a):
         command.add_argument("--regime", choices=list(pc.REGIME_BASES), default="heavy")
+        command.add_argument("--w-star", type=int, help="focal only: the field's width")
+    c = sub.add_parser("cost", help="ADR-012 step 1b: the informed seats' edge against T")
+    c.add_argument("--dir", required=True, help="the --out of phase6_light run --config")
+    c.add_argument("--config", required=True)
+    c.add_argument("--report", required=True, help="path prefix; writes .json")
     args = parser.parse_args(argv)
     try:
+        focal = getattr(args, "kind", None) == "focal"
+        if args.command != "timing" and focal != (getattr(args, "w_star", None) is not None):
+            raise RefusedError("--w-star is needed by focal and by nothing else")
         if args.command == "timing":
             out = timing([args.runner], args.out, processes=args.processes)
             print(json.dumps(out, indent=2))
@@ -646,8 +732,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             default = LIGHT_RUN_DIR_DEFAULT if args.regime == "light" else RUN_DIR_DEFAULT
             root = Path(args.out or default) / args.kind
             use = "n1" if args.kind == "n1" else "matrix"
-            plan = plan_n1 if args.kind == "n1" else plan_matrix
-            jobs = plan(root, grid, regime=args.regime)
+            if focal:
+                jobs = plan_focal(root, args.w_star, regime=args.regime)
+            else:
+                plan = plan_n1 if args.kind == "n1" else plan_matrix
+                jobs = plan(root, grid, regime=args.regime)
             run_jobs(
                 [args.runner],
                 jobs,
@@ -656,9 +745,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 processes=args.processes,
                 regime=args.regime,
             )
+        elif args.command == "cost":
+            cost = informed_cost(args.dir, json.loads(Path(args.config).read_text("utf-8")))
+            Path(args.report + ".json").write_text(report_json(cost), encoding="utf-8")
         else:
             root = Path(args.dir)
-            if args.kind == "n1":
+            if focal:
+                rep = analyze_focal_dir(root, args.w_star, regime=args.regime)
+                text, md = report_json(rep), focal_markdown(rep)
+            elif args.kind == "n1":
                 rep: dict[str, Any] = analyze_n1_dir(root, GRID, regime=args.regime)
                 text = report_json(rep)
                 md = text

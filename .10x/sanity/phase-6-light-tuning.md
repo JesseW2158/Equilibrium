@@ -52,3 +52,10 @@ Heavy numbers are 4a's tuning runs on seeds 701-900.
 - Decision 1 selected on informed **shares** and said that this was not a claim about cost ("each one may cost the maker more"). The cost was not measured before the choice.
 
 **Predictions:** w* of 12 or 16 (65%), wrong. Best response narrower than w* (80%), wrong on the extended grid. No equilibrium width (85%), right.
+
+## The user's decision and the next runs (2026-12-24, before they run)
+
+- **User decision:** keep L5 as the second regime, renamed "selective" (the normal market is "frequent"); accept w* = 20 without retuning; step 1c; drop the regime if step 1b fails. ADR-012, the spec and ADR-006 are amended.
+- **Step 1c:** `phase4a_tune run focal`, widths 17, 18, 19 and 64 against three at 20, seeds 2,200-2,399, once. Baseline: largest mean E over the 18 widths, ties to the smaller, an edge winner included.
+- **Step 1b:** `configs/phase6/light_refit.json` (four makers at 20) against T, seeds 3,300-3,499, conditions 1 to 4, plus C, reported only.
+- **Predictions.** Step 1c: 48 stays the largest (55%), 17 or 18 wins (25%), 64 wins (20%). Step 1b: passes (75%). The risk is condition 3, because wider makers hold the price less tightly. C ratio above 1 (95%).
