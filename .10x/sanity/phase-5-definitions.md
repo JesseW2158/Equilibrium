@@ -37,6 +37,7 @@ So every price statistic stands beside the same statistic of V on the same seeds
 Per-seed ratios are biased, by different amounts at 9,000 and 90 returns, and a seed has only about 8 stressed spells. So moments are pooled first and the ratio is taken last:
 
 - **K** = (sum of r^4 over all seeds / N) / (sum of r^2 over all seeds / N)^2 - 3, with N the total number of returns used; moments are about zero. A seed with no qualifying step contributes nothing but stays in the bootstrap draw.
+- **Own-seed rows** (within a regime only). K, own variance: each seed's returns are first scaled so that their mean square in the regime is 1. VC, own mean: each seed's own regime mean of r^2 is subtracted instead of the pooled one. Both are biased slightly below 0, by the order of 1/n with n the seed's qualifying steps; V's own-seed row carries a bias of the same order.
 - **VC-L, AC-1, TR** = sum over seeds of the lag-L products / sum over seeds of the squares, each divided by its count, after subtracting one mean pooled over all seeds (per regime for the within-regime rows). Lag products are formed within a seed only, never across two seeds.
 - **Intervals:** 95% percentile bootstrap over seeds (`bootstrap_ci`, 10,000 resamples, seed 20261113), with the whole statistic recomputed in each resample. Price and V use the same resampled seeds, so their difference is paired.
 
@@ -49,7 +50,7 @@ Per-seed ratios are biased, by different amounts at 9,000 and 90 returns, and a 
 | VC-1, VC-10, VC-50, VC-100 | Autocorrelation of squared 1-step returns | price, V |
 | **W-K-1, W-VC-1, W-VC-10** | The same within the quiet and within the stressed regime. **Main evidence** | price, V (expected 0) |
 | W-K-1 and W-VC-1 at 100 steps | Sensitivity: quiet steps whose regime has been unchanged for 100 steps | price, V |
-| W-VC-1 and W-VC-10, own mean | Check: each seed's own regime mean instead of the pooled one | price, V |
+| W-K-1, own variance; W-VC-1 and W-VC-10, own mean | Check: each seed's own regime variance or mean instead of the pooled one | price, V |
 | AC-1 | Lag-1 autocorrelation of 1-step returns | price, V |
 | TR-FILL, TR-STEP | Lag-1 autocorrelation of trade-price returns | trades |
 | ZERO | Share of 1-step returns equal to 0; mostly steps in which the quotes did not move | price, V rounded |
@@ -61,7 +62,8 @@ A quantity whose pooled denominator is 0 or has no terms is "not reported". The 
 
 ## Wording, fixed now
 
-- **A confound in the within-regime rows.** Each seed draws its own strategy profile, so the price's variance can differ between seeds. With a pooled mean this alone puts W-K and W-VC above 0, at every lag, with no clustering inside any run. If the own-mean rows disagree with the pooled ones, the pooled ones are not called clustering.
+- **A confound in the rows that pool seeds.** Each seed draws its own strategy profile, so the price's variance can differ between seeds. Pooling alone then puts K and VC above 0, at every lag, with nothing inside any run. The own-mean and own-variance rows remove this. A within-regime row is called clustering, or fat tails, inside a run only if its own-seed version is also above 0 and larger than V's. The unconditional K and VC rows have no such check, so there the price can exceed V for this reason alone.
+- **Lag.** A price that adjusts to V over several steps gives W-VC above 0; a pure delay gives about 0. So a W-VC near 0 does not show that the price follows V without lag.
 - Sign: "above 0", "below 0" or "not distinguished from 0", by the 95% interval.
 - Against V: "larger than V's", "smaller than V's" or "not distinguished from V's", by the interval of the paired difference.
 - With 200 seeds a tiny effect can be distinguished from 0, so the size is always given beside the word.
