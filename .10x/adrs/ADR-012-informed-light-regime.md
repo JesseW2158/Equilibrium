@@ -1,7 +1,7 @@
 # ADR-012: The informed-light regime for Phase 6
 
 **Status:** Proposed (draft 3, 2026-12-23; advisor reviews 1 and 2 applied; the user has not yet decided on the number of cells).
-**Decision 1 was run on 2026-12-23: no candidate qualifies,** all four fail condition 1 only. It is with the user; see `.10x/sanity/phase-6-light-selection.md`. Written while 4c's learning runs were going, before any 4c payoff, mix or regret was read.
+**Decision 1's result: L5, entry threshold 12 ticks** (`configs/phase6/light_L5.json`). Round 1 (2026-12-23): none of L1 to L4 qualified, all failing condition 1 only. The user then approved one more candidate, L5, chosen after seeing that table; it met all four conditions on fresh seeds 3,500-3,699 (2026-12-24): 0.535 of T's informed volume, 1.32 times T's distance from V. See `.10x/sanity/phase-6-light-selection.md`. Written while 4c's learning runs were going, before any 4c payoff, mix or regret was read.
 **Spec:** sections 1 (done means, 1), 2 (C10), 6. **Closes:** the open item of ADR-006 (note of 2026-11-26) and ADR-009.
 
 **Already known when this was written:** two of the candidates below use trader parameters from Phase 3's path-B grid (seeds 601-700, one maker at half-spread 2). L3 is b05: ANCHOR 0.049 [-0.044, 0.141], a pass. L4 is b03: 0.056 [-0.040, 0.153], a fail at n = 100. The candidate order was chosen knowing this. L1 and L2 have never been run, and none has been run with four makers.
@@ -24,6 +24,7 @@ F with one change, applied to all three informed seats alike. Seats, lags, caps,
 | L2 | entry threshold | 9 ticks (3) |
 | L3 | participation limit | 0.25 (0.5) |
 | L4 | order size | 5 (10) |
+| L5 (added 2026-12-24 by the user, after round 1) | entry threshold | 12 ticks (3) |
 
 **Arms:** four fixed-spread makers at 16 with each candidate, and the heavy reference **T** (`configs/phase4a/T.json`, the same makers). Seeds 2,000-2,199 for every arm, 10,000 steps, paired by seed.
 
@@ -68,7 +69,7 @@ ADR-006 requires the baseline to be tuned in the field and regime it is tested i
 
 ## Decision 3: the sensitivity grid is separate
 
-Spec 7 (Phase 6) also asks for volatility multiplier by informed activity. That grid shows how the **frozen** 4c mixes behave away from where they learned. It needs no learning run and is labelled out-of-regime. Its activity axis is the entry threshold; if L3 or L4 is selected, the axis does not pass through the light regime, and the report says so. With a half-life of 1e6 the dealer's skew does not respond to volatility, so the volatility axis tests a dealer whose volatility estimate is wrong by design. The report says that too.
+Spec 7 (Phase 6) also asks for volatility multiplier by informed activity. That grid shows how the **frozen** 4c mixes behave away from where they learned. It needs no learning run and is labelled out-of-regime. Its activity axis is the entry threshold, which passes through the light regime (12 ticks). With a half-life of 1e6 the dealer's skew does not respond to volatility, so the volatility axis tests a dealer whose volatility estimate is wrong by design. The report says that too.
 
 ## Work this needs
 
@@ -79,7 +80,7 @@ Nothing in `python/` or `configs/seeds.json` on 4c's branch changes before 4c's 
 - seed-manifest intervals for the new distinctness, stability, pilot and evaluate blocks;
 - `pilot_select` needs exactly four pilots on 1,500-1,599 and chooses the estimator again;
 - a runner path that seats a fixed-spread maker against frozen dealers (step 7); `evaluate` draws a profile for every learning seat and refuses another config. Its design belongs to Phase 6;
-- an ADR-006 note that assigns seeds 2,000-3,499, none of which has a recorded use.
+- an ADR-006 note that assigns seeds 2,000-3,699, none of which has a recorded use.
 
 ## Alternatives considered
 

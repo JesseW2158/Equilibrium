@@ -46,4 +46,21 @@ One run, 1,000 simulations, every integrity item passes in all five arms. Raw ou
 - If L5 fails, nothing further is tried without the user.
 - **Prediction:** ratio 0.50-0.58, passes condition 1 (about 85%); level about 1.3 times T's, passes; anchoring and stationarity pass. Selected: about 80%.
 
+## Round 2 result (2026-12-24, 14:32): L5 is selected
+
+400 simulations, every integrity item passes in both arms. Raw output: `data/sim_results/phase6_light_round2/` (gitignored). Config hash edad66d907a0dba0.
+
+| | L5 | Bound |
+|---|---|---|
+| 1. Informed shares, ratio to T | 0.535 [0.531, 0.539] | upper end at most 0.6 |
+| 2. ANCHOR | 0.013 [-0.012, 0.038] | upper end at most 0.15 |
+| 2. CAPSHARE | 0 for every seat | below 0.5 |
+| 3. mean abs(ref - V), log ratio to T | 0.276 [0.271, 0.281], a factor of 1.32 (11.6 ticks against 8.8) | upper end at most ln 2 |
+| 4. ST1, ST2, ST3 | pass | |
+
+- Informed share of volume: 32.2%, against 47.6% in T. The slowest trader is cut most: seat 3 (lag 20) trades 41% of its shares in T, seat 1 (lag 0) 60%.
+- **The price is looser as well as the trading lighter:** 1.32 times T's distance from V. Any comparison between the two regimes carries both changes.
+- **Prediction:** right on every item.
+- Round 1's four candidates failed; L5 was added after seeing them. Phase 6's write-up says so.
+
 **A note on the report:** it prints informed shares and the informed share of volume, as the ADR asks. Together they give the market's total volume, which is close to what all four makers trade together. It is not a payoff and no condition uses it.
