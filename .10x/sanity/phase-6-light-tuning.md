@@ -106,3 +106,10 @@ Four makers at 20 against T, seeds 3,300-3,499, 400 runs, every integrity item p
 **Predictions:** sigma_prior and beta right; a_prior higher, but by 1.12, below the predicted 1.2 to 2.5.
 
 **Next (steps 3 to 5):** the selective configs FF (one dealer at seat 4, three makers at 20) and N4 (four dealers), with these values and everything else as in 4c. They are committed before the distinctness run.
+
+## Steps 3 to 5, before the runs (2026-12-24)
+
+- **Step 3:** 4c used its fixed-spread population B10, not N4, so the selective run uses one maker at 19 against three at 20. Seeds 2,600-2,699, 10,000 acts per seed, the 4c rule.
+- **Step 4:** FF and N4, 12 strategies, 100 seeds each (2,400 runs); 4c used 80 seeds only because 20 had already been used. The short learning runs stay on 1,950-1,999: the runner allows no learning on 2,700-2,799.
+- **Step 5:** FF and N4 on 2,800-2,899, eta 0, S only. It runs only if steps 3 and 4 pass.
+- **Predictions.** Step 3: every required pair distinct (90%). Step 4: passes (85%); the largest gap is larger than 4c's 269 ticks (60%). Step 5: no diverged run (95%); each S within a factor of 1.5 of its 4c value (70%).

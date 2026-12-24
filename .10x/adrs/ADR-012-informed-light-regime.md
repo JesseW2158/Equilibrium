@@ -55,7 +55,7 @@ ADR-006 requires the baseline to be tuned in the field and regime it is tested i
 | 1b. Re-check of the refitted fixed field against T, before any learning time is spent on it | Decision 1, conditions 1 to 4 | 3,300-3,499 |
 | 2. Dealer parameters (beta, gamma, sigma and a priors) | ADR-010 s4; the arm is three makers at the new w* and the new focal best response | 2,400-2,599 |
 | 3. Distinctness | ADR-011 s1 | 2,600-2,699 |
-| 4. Stability test | 4c's limits | 2,700-2,799 |
+| 4. Stability test | 4c's limits | 2,700-2,799; its short learning runs on 1,950-1,999, as in 4c |
 | 5. Pilot, for the scale S only | ADR-011 s5 | 2,800-2,899 |
 | 6. Learning: fixed field and N = 4 | ADR-011 s3, E = 40,000, L = 5 and 6 | episodes 60,000-99,999 |
 | 7. Fixed-spread baseline against the **learned** field, in **both** regimes | ADR-009 s4: one fixed-spread focal seat, three frozen dealers | 2,900-3,099 light, 3,100-3,299 heavy |
