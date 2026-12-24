@@ -4,6 +4,10 @@ Reads the four pilot files (fixed field, N = 4, 2, 1), checks them, and writes
 ``pilot_select.json``: the pooled median of log(sd_Edge) - log(sd_PnlFund) over every (pilot,
 learner, pair), the estimator it selects, and S per learning run. The choice is never revisited, so
 any failed check stops the tool (exit code 2) with nothing written. No mean is read or written.
+
+``--regime light`` (ADR-012 step 5) reads two pilot files (FF and N = 4, seeds 2,800-2,899, eta 0).
+The estimator is carried over (pnl_fund, ADR-012 Decision 2), so no estimator statistic is computed:
+it writes S per population to ``pilot_select.json`` and the two learn files to ``--learn-dir``.
 """
 
 from __future__ import annotations
@@ -35,6 +39,13 @@ COUNT_KEYS = (
     "conservation_failures",
 )
 OUTPUT_NAME = "pilot_select.json"
+# ADR-012 step 5: the light pilots, their seed block and the learn files' fixed values.
+LIGHT_ROLES = ("ff", "n4")
+LIGHT_SEEDS = list(range(2800, 2900))
+LIGHT_ESTIMATOR = "pnl_fund"  # carried over from 4c
+LIGHT_ETA = 0.0
+LIGHT_LEARN = {"ff": ("FF", 5), "n4": ("N4", 6)}  # learn file stem and learning seed L
+FIRST_EPISODE_SEED = 60_000
 
 Pilot = dict[str, Any]
 
@@ -101,7 +112,7 @@ def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return out
 
 
-def _check_provenance(value: Any, where: str) -> dict[str, Any]:
+def _check_provenance(value: Any, where: str, block: list[int]) -> dict[str, Any]:
     keys = ("git_commit", "config_hash", "learning_seats", "eta", "steps", "seeds")
     p = _object(value, keys, where)
     commit = _str(p["git_commit"], f"{where}.git_commit")
@@ -118,8 +129,8 @@ def _check_provenance(value: Any, where: str) -> dict[str, Any]:
     if _int(p["steps"], f"{where}.steps") != STEPS:
         raise PilotError(f"{where}.steps must be {STEPS}")
     seeds = [_int(s, f"{where}.seeds") for s in _list(p["seeds"], f"{where}.seeds")]
-    if seeds != SEEDS:
-        raise PilotError(f"{where}.seeds must be exactly {SEEDS[0]}..{SEEDS[-1]}")
+    if seeds != block:
+        raise PilotError(f"{where}.seeds must be exactly {block[0]}..{block[-1]}")
     return p
 
 
@@ -143,7 +154,9 @@ def _check_learner(value: Any, where: str) -> int:
     return _int(learner["seat"], f"{where}.seat")
 
 
-def parse_pilot(text: str, role: str, expected_hash: str, where: str) -> Pilot:
+def parse_pilot(
+    text: str, role: str, expected_hash: str, where: str, block: list[int] = SEEDS
+) -> Pilot:
     """Parse one pilot file strictly and check everything that concerns it alone."""
     try:
         document = json.loads(text, object_pairs_hook=_unique_keys)
@@ -152,7 +165,7 @@ def parse_pilot(text: str, role: str, expected_hash: str, where: str) -> Pilot:
     doc = _object(document, ("format", "provenance", "counts", "learners"), where)
     if doc["format"] != PILOT_FORMAT:
         raise PilotError(f"{where}: format must be {PILOT_FORMAT!r}")
-    provenance = _check_provenance(doc["provenance"], f"{where}: provenance")
+    provenance = _check_provenance(doc["provenance"], f"{where}: provenance", block)
     if provenance["config_hash"] != expected_hash:
         raise PilotError(
             f"{where}: config_hash {provenance['config_hash']!r} is not the expected "
@@ -181,11 +194,30 @@ def _log_ratio(pair: dict[str, Any], where: str) -> tuple[float, bool]:
     return math.log(edge) - math.log(fund), False
 
 
-def select(pilots: dict[str, Pilot]) -> dict[str, Any]:
-    """The statistic, its counts, the estimator and S per run, from the four checked pilots."""
+def _check_common(pilots: dict[str, Pilot], count: str) -> None:
     for key in ("eta", "git_commit"):
         if len({p["provenance"][key] for p in pilots.values()}) != 1:
-            raise PilotError(f"{key} is not the same in all four pilot files")
+            raise PilotError(f"{key} is not the same in all {count} pilot files")
+
+
+def _scales(pilots: dict[str, Pilot], estimator: str) -> dict[str, float]:
+    """S per run: 2 x max |u| of the run's pilot under ``estimator``."""
+    scales: dict[str, float] = {}
+    for role, doc in pilots.items():
+        scale = 2.0 * max(
+            abs(float(learner[estimator][key]))
+            for learner in doc["learners"]
+            for key in ("max_u", "min_u")
+        )
+        if scale == 0 or not math.isfinite(scale):
+            raise PilotError(f"S for {role} is {scale} under {estimator}")
+        scales[role] = scale
+    return scales
+
+
+def select(pilots: dict[str, Pilot]) -> dict[str, Any]:
+    """The statistic, its counts, the estimator and S per run, from the four checked pilots."""
+    _check_common(pilots, "four")
     ratios: list[float] = []
     ties = 0
     for role, doc in pilots.items():
@@ -197,28 +229,20 @@ def select(pilots: dict[str, Pilot]) -> dict[str, Any]:
                 ties += tie
     statistic = statistics.median(ratios)  # even count: the mean of the two middle values
     estimator = "edge" if statistic < 0 else "pnl_fund"
-    scales: dict[str, float] = {}
-    for role, doc in pilots.items():
-        scale = 2.0 * max(
-            abs(float(learner[estimator][key]))
-            for learner in doc["learners"]
-            for key in ("max_u", "min_u")
-        )
-        if scale == 0 or not math.isfinite(scale):
-            raise PilotError(f"S for {role} is {scale} under {estimator}")
-        scales[role] = scale
     return {
         "statistic": statistic,
         "counts": {"pairs": len(ratios), "ties": ties},
         "estimator": estimator,
-        "S": scales,
+        "S": _scales(pilots, estimator),
     }
 
 
-def aggregate(files: dict[str, Path], expected: dict[str, str]) -> dict[str, Any]:
-    """Check the four files against their expected config hashes and select."""
+def _read_pilots(
+    files: dict[str, Path], expected: dict[str, str], block: list[int], count: str
+) -> tuple[dict[str, Pilot], dict[str, str]]:
+    """The checked pilot files and their digests."""
     if len(set(expected.values())) != len(expected):
-        raise PilotError("the four expected config hashes must be distinct")
+        raise PilotError(f"the {count} expected config hashes must be distinct")
     pilots: dict[str, Pilot] = {}
     digests: dict[str, str] = {}
     for role, path in files.items():
@@ -228,34 +252,93 @@ def aggregate(files: dict[str, Path], expected: dict[str, str]) -> dict[str, Any
         except (OSError, UnicodeDecodeError) as err:
             raise PilotError(f"{path}: {err}") from None
         digests[role] = hashlib.sha256(raw).hexdigest()
-        pilots[role] = parse_pilot(text, role, expected[role], str(path))
-    result = select(pilots)
+        pilots[role] = parse_pilot(text, role, expected[role], str(path), block)
+    return pilots, digests
+
+
+def _provenance(
+    pilots: dict[str, Pilot], expected: dict[str, str], digests: dict[str, str]
+) -> dict[str, Any]:
     common = pilots["ff"]["provenance"]
-    result["provenance"] = {
+    return {
         "config_hashes": dict(expected),
         "git_commit": common["git_commit"],
         "eta": common["eta"],
         "files_sha256": digests,
     }
+
+
+def aggregate(files: dict[str, Path], expected: dict[str, str]) -> dict[str, Any]:
+    """Check the four files against their expected config hashes and select."""
+    pilots, digests = _read_pilots(files, expected, SEEDS, "four")
+    result = select(pilots)
+    result["provenance"] = _provenance(pilots, expected, digests)
     return result
 
 
+def aggregate_light(
+    files: dict[str, Path], expected: dict[str, str]
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """Check the two light pilots; the result (S only) and the learn files by stem."""
+    pilots, digests = _read_pilots(files, expected, LIGHT_SEEDS, "two")
+    _check_common(pilots, "two")
+    if pilots["ff"]["provenance"]["eta"] != LIGHT_ETA:
+        raise PilotError(f"eta must be {LIGHT_ETA:g}, the learning runs'")
+    scales = _scales(pilots, LIGHT_ESTIMATOR)
+    result = {
+        "regime": "light",
+        "estimator": LIGHT_ESTIMATOR,
+        "S": scales,
+        "provenance": _provenance(pilots, expected, digests),
+    }
+    learn = {
+        stem: {
+            "learning_seats": pilots[role]["provenance"]["learning_seats"],
+            "learning_seed": seed,
+            "first_episode_seed": FIRST_EPISODE_SEED,
+            "estimator": LIGHT_ESTIMATOR,
+            "eta": LIGHT_ETA,
+            "scale": scales[role],
+        }
+        for role, (stem, seed) in LIGHT_LEARN.items()
+    }
+    return result, learn
+
+
+def _write_new(path: Path, document: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(document, indent=2, allow_nan=False) + "\n")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="pilot_select", description=__doc__)
-    for role in LEARNER_COUNTS:
+    regime = argparse.ArgumentParser(prog="pilot_select", add_help=False)
+    regime.add_argument("--regime", choices=("heavy", "light"), default="heavy")
+    light = regime.parse_known_args(argv)[0].regime == "light"
+    roles = LIGHT_ROLES if light else tuple(LEARNER_COUNTS)
+    parser = argparse.ArgumentParser(prog="pilot_select", description=__doc__, parents=[regime])
+    for role in roles:
         parser.add_argument(f"--{role}", required=True, type=Path, help="pilot file")
         parser.add_argument(f"--expect-{role}", required=True, help="its config hash")
     parser.add_argument("--out", required=True, type=Path, help="output directory")
+    if light:
+        parser.add_argument("--learn-dir", required=True, type=Path, help="for the learn files")
     args = vars(parser.parse_args(argv))
     target = args["out"] / OUTPUT_NAME
+    files = {role: args[role] for role in roles}
+    expected = {role: args[f"expect_{role}"] for role in roles}
     try:
-        result = aggregate(
-            {role: args[role] for role in LEARNER_COUNTS},
-            {role: args[f"expect_{role}"] for role in LEARNER_COUNTS},
-        )
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("x", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps(result, indent=2, allow_nan=False) + "\n")
+        if light:
+            result, learn = aggregate_light(files, expected)
+            outputs = {target: result}
+            outputs |= {args["learn_dir"] / f"{stem}.json": doc for stem, doc in learn.items()}
+        else:
+            outputs = {target: aggregate(files, expected)}
+        for target in outputs:  # all or nothing: every name is free before the first write
+            if target.exists():
+                raise FileExistsError(target)
+        for target, document in outputs.items():
+            _write_new(target, document)
     except FileExistsError:
         print(f"pilot_select: {target} exists and is never overwritten", file=sys.stderr)
         return 2

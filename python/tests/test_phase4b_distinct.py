@@ -419,3 +419,47 @@ def test_cli_4b_json_keys_are_unchanged(tmp_path: Path) -> None:
         "estimators_consistent",
         "config_hash",
     ]
+
+
+# The light regime's 4c analysis (ADR-012 Decision 2, step 3): the same pairs and threshold on
+# exactly seeds 2,600-2,699.
+
+SEEDS_LIGHT = range(2_600, 2_700)
+
+
+def test_light_grid_is_4cs_grid_on_its_own_seeds() -> None:
+    light, heavy = bd.GRID_4C_LIGHT, bd.GRID_4C
+    assert (light.floors, light.every_seed, light.steps) == (heavy.floors, True, 10_000)
+    assert light.seed_range == (2_600, 2_699) and heavy.seed_range == (1_400, 1_499)
+    assert list(light.pairs) == PAIRS_4C
+
+
+def test_light_applies_the_4c_rule() -> None:
+    pair = (idx4c("join", 4, 0), idx4c("join", 4, 1))
+    bad = lines_4c(differ_except({pair: 99}), SEEDS_LIGHT)  # 9.9%
+    res = bd.analyze_lines(bad, bd.GRID_4C_LIGHT)
+    assert res.grid_not_fully_distinct and res.f_high is None
+    assert res.failures[1] == ["f only: join/s4/f0 vs join/s4/f1 (min 0.0990, max 0.0990)"]
+
+
+@pytest.mark.parametrize(
+    "seeds",
+    [range(1_400, 1_500), range(2_600, 2_699), range(2_601, 2_701), [*SEEDS_LIGHT, 2_699]],
+)
+def test_light_requires_exactly_seeds_2600_to_2699(seeds) -> None:
+    with pytest.raises(seedrange.SeedRangeError):
+        bd.analyze_lines(lines_4c(differ_except({}), seeds), bd.GRID_4C_LIGHT)
+
+
+def test_cli_light_regime(tmp_path: Path, capsys) -> None:
+    src = write(tmp_path, lines_4c(differ_except({}), SEEDS_LIGHT))
+    out = tmp_path / "rep"
+    argv = ["--grid", "4c", "--in", str(src), "--out", str(out)]
+    assert bd.main([*argv, "--regime", "light"]) == 0
+    data = json.loads((out / "distinct.json").read_text(encoding="utf-8"))
+    assert data["regime"] == "light" and data["grid_not_fully_distinct"] is False
+    assert "light regime" in (out / "distinct.md").read_text(encoding="utf-8").splitlines()[0]
+    assert bd.main(argv) == 2  # the heavy regime's seeds are 1,400-1,499
+    capsys.readouterr()
+    assert bd.main(["--grid", "4b", "--in", str(src), "--regime", "light"]) == 2
+    assert "--grid 4c" in capsys.readouterr().err

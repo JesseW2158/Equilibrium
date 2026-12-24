@@ -19,11 +19,14 @@ Two strategies are distinct if they differ on at least 10% of acts at some q.
 differing only in f, and every pair differing only in s or only in placement at f = 0 and at f = 1,
 must be distinct; a failing pair sets ``grid_not_fully_distinct`` (exit code 3). Every pair with no
 differing act at any q is listed as a behavioural duplicate.
+
+``--grid 4c --regime light`` (ADR-012 step 3): the 4c rule on seeds exactly 2,600-2,699.
 """
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import itertools
 import json
 import sys
@@ -79,6 +82,7 @@ class Grid:
 
 GRID_4B = Grid(floors=(1, 2, 4, 8), seed_range=(1_200, 1_299))
 GRID_4C = Grid(floors=(0, 1), seed_range=(1_400, 1_499), every_seed=True, steps=10_000)
+GRID_4C_LIGHT = dataclasses.replace(GRID_4C, seed_range=(2_600, 2_699))  # ADR-012 step 3
 GRIDS = {"4b": GRID_4B, "4c": GRID_4C}
 STRATEGIES = GRID_4B.strategies
 PAIRS = GRID_4B.pairs
@@ -116,6 +120,8 @@ class Result:
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"n_seeds": self.n_seeds, "acts": self.acts}
+        if self.grid == GRID_4C_LIGHT:  # absent otherwise, so that the others are as before
+            out = {"regime": "light", **out}
         if self.f_high is not None:
             out |= {"f_high": self.f_high, "floor_inert": self.floor_inert}
         out["grid_not_fully_distinct"] = self.grid_not_fully_distinct
@@ -210,7 +216,7 @@ def analyze_lines(lines: Sequence[dict[str, Any]], grid: Grid = GRID_4B) -> Resu
                         sp_bad.append(fail("placement only", i, j))
         return f_bad, sp_bad
 
-    if grid == GRID_4C:
+    if grid in (GRID_4C, GRID_4C_LIGHT):
         f_bad, sp_bad = failed_pairs(0, 1)
         res.failures[1] = [*f_bad, *sp_bad]
         res.grid_not_fully_distinct = bool(res.failures[1])
@@ -258,6 +264,8 @@ def report_markdown(res: Result) -> str:
     title = "# Phase 4c grid distinctness (ADR-010 s4)"
     if four_c:
         title = "# Phase 4c grid distinctness, floors 0 and 1 (ADR-011 s1)"
+    if res.grid == GRID_4C_LIGHT:
+        title += ", light regime (ADR-012 step 3)"
     out = [
         title,
         "",
@@ -293,9 +301,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--in", dest="inputs", nargs="+", required=True, help="shadow JSONL files")
     parser.add_argument("--out", help="directory for distinct.md and distinct.json")
     parser.add_argument("--grid", choices=tuple(GRIDS), default="4b", help="floor set and seeds")
+    parser.add_argument("--regime", choices=("heavy", "light"), default="heavy")
     args = parser.parse_args(argv)
+    grid = GRIDS[args.grid]
+    if args.regime == "light":
+        if grid != GRID_4C:
+            print("phase4b_distinct: --regime light needs --grid 4c", file=sys.stderr)
+            return 2
+        grid = GRID_4C_LIGHT
     try:
-        res = analyze([Path(x) for x in args.inputs], GRIDS[args.grid])
+        res = analyze([Path(x) for x in args.inputs], grid)
     except (DistinctError, seedrange.SeedRangeError, OSError) as err:
         print(f"phase4b_distinct: {err}", file=sys.stderr)
         return 2

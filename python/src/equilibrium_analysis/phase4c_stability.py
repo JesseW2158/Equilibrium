@@ -12,6 +12,9 @@ The limits ST-VIOL, ST-EST, ST-GAP, ST-KAPPA and ST-LEARN are those of the thres
 ST-RUN is its rule that a missing or unreadable output, or a run that does not reach step 10,000,
 is a failure. Exit codes: 0 pass; 1 fail, or a small run; 2 refused (no report is written). Any
 ``--small-*`` option makes a run that is not the test: it is marked so and cannot pass.
+
+``--regime light`` (ADR-012 step 4) is the same test with the same limits on the light regime's FF
+and N4 (``configs/phase6/selective_*.json``): part 1 on all of seeds 2,700-2,799, part 2 as above.
 """
 
 from __future__ import annotations
@@ -78,9 +81,16 @@ class Settings:
     chunk: int = 10  # seeds per runner call of part 1; full logs are large
     small: bool = False
     committed: bool = True  # the configs must be committed and unmodified (unit tests: False)
+    regime: str = "heavy"
 
 
 REAL = Settings()
+LIGHT_SEEDS = (2_700, 2_799)  # ADR-012's block for this test; in no mode of the seed manifest
+LIGHT = Settings(seeds=LIGHT_SEEDS, populations=("FF", "N4"), regime="light")
+
+
+def default_configs(regime: str) -> Path:
+    return ld.REPO / "configs" / ("phase6" if regime == "light" else "phase4c")
 
 
 class Refused(Exception):
@@ -404,7 +414,9 @@ def _table(rows: Sequence[dict[str, Any]]) -> list[str]:
 
 def markdown(doc: dict[str, Any]) -> str:
     part1 = doc["part1"]
-    head = [f"# Phase 4c stability test: {doc['test']}", "", f"Verdict: {doc['verdict']}", ""]
+    regime = ", light regime" if doc.get("regime") == "light" else ""
+    title = f"# Phase 4c stability test{regime}: {doc['test']}"
+    head = [title, "", f"Verdict: {doc['verdict']}", ""]
     head += [
         f"- runner: {doc['runner']['path']} (sha256 {doc['runner']['sha256']})",
         f"- git_commit: {doc['git_commit']}; analysis commit: {doc['analysis_commit']}",
@@ -445,7 +457,8 @@ def _load_config(path: Path, pop: str, settings: Settings) -> pc.Config:
     if not settings.small and steps != settings.steps:
         raise Refused(f"{path}: run.steps is {steps}, not {settings.steps}")
     if not settings.small:
-        want = cfg4c.configs()[pop]
+        generator = cfg4c.selective_configs if settings.regime == "light" else cfg4c.configs
+        want = generator()[pop]
         want["run"]["steps"] = settings.steps
         if not _same(cfg, want):
             raise Refused(f"{path} is not the {pop} config of phase4c_configs")
@@ -475,7 +488,10 @@ def _check_seeds(settings: Settings) -> None:
         raise Refused(
             f"a small run uses seeds {SMALL_SEEDS[0]}..{SMALL_SEEDS[1]} only, not {first}..{last}"
         )
-    seedrange.check_mode_range("plumbing", first, last - first + 1)
+    if settings.regime == "light" and not settings.small:
+        seedrange.check_range(range(first, last + 1), [LIGHT_SEEDS])
+    else:
+        seedrange.check_mode_range("plumbing", first, last - first + 1)
     if settings.episodes:
         seedrange.check_mode_range("plumbing", LEARN_FIRST_SEED, settings.episodes)
 
@@ -498,7 +514,8 @@ def run_test(
     digest = _sha256(runner)
     if not settings.small and BUILD not in runner.parts:
         raise Refused(f"{runner} is not a {BUILD} build")
-    paths = {pop: (configs / f"{pop}.json").resolve() for pop in settings.populations}
+    prefix = "selective_" if settings.regime == "light" else ""
+    paths = {pop: (configs / f"{prefix}{pop}.json").resolve() for pop in settings.populations}
     bases = {pop: _load_config(path, pop, settings) for pop, path in paths.items()}
     out = out.resolve()
     out.mkdir(parents=True)
@@ -533,6 +550,8 @@ def run_test(
     else:
         verdict = "PASS" if not failures and read == expected else "FAIL"
     doc = {
+        # absent for heavy, so that heavy reports are as before
+        **({"regime": settings.regime} if settings.regime == "light" else {}),
         "test": "NOT THE TEST" if settings.small else "THE TEST",
         "verdict": verdict,
         "thresholds": ".10x/sanity/phase-4c-stability-thresholds.md",
@@ -582,7 +601,8 @@ def run_test(
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="phase4c_stability", description=__doc__.split("\n")[0])
     parser.add_argument("--runner", required=True, type=Path, help="the gcc-release runner")
-    parser.add_argument("--configs", type=Path, default=ld.REPO / "configs" / "phase4c")
+    parser.add_argument("--regime", choices=list(pc.REGIME_BASES), default="heavy")
+    parser.add_argument("--configs", type=Path, help="default: configs/phase4c; light: phase6")
     parser.add_argument("--out", required=True, type=Path, help="a new directory")
     parser.add_argument("--jobs", type=int, default=4, help="runner processes, learn threads")
     small = parser.add_argument_group("small run (any of these: NOT THE TEST)")
@@ -615,11 +635,14 @@ def _settings(args: argparse.Namespace, settings: Settings) -> Settings:
         seeds = (int(match[1]), int(match[2]))
     if args.small_steps is not None and args.small_steps < 1:
         raise Refused("--small-steps must be at least 1")
+    populations = tuple(dict.fromkeys(args.small_populations or settings.populations))
+    if settings.regime == "light" and not set(populations) <= set(LIGHT.populations):
+        raise Refused(f"the light regime has {' and '.join(LIGHT.populations)} only")
     return dataclasses.replace(
         settings,
         small=True,
         seeds=seeds,
-        populations=tuple(dict.fromkeys(args.small_populations or settings.populations)),
+        populations=populations,
         strategies=tuple(dict.fromkeys(args.small_strategies or settings.strategies)),
         episodes=args.small_episodes or 0,
         steps=args.small_steps or settings.steps,
@@ -629,14 +652,17 @@ def _settings(args: argparse.Namespace, settings: Settings) -> Settings:
 def main(
     argv: Sequence[str] | None = None,
     *,
-    settings: Settings = REAL,
+    settings: Settings | None = None,
     launcher: pb.Launcher = pb.default_launcher,
 ) -> int:
-    """``settings`` and ``launcher`` are overridden only by the unit tests."""
+    """``settings`` (default: ``--regime``'s) and ``launcher`` are overridden only by the unit
+    tests."""
     args = _parser().parse_args(argv)
+    settings = settings or (LIGHT if args.regime == "light" else REAL)
+    configs = args.configs or default_configs(settings.regime)
     try:
         doc = run_test(
-            args.runner, args.configs, args.out, args.jobs, _settings(args, settings), launcher
+            args.runner, configs, args.out, args.jobs, _settings(args, settings), launcher
         )
     except (Refused, seedrange.SeedRangeError) as exc:
         print(f"refused: {exc}", file=sys.stderr)

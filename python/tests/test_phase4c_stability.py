@@ -613,3 +613,113 @@ def test_a_small_run_uses_only_seeds_1600_to_1619(tmp_path, capsys, seeds):
     code, out = small_run(tmp_path, fake, extra=["--small-seeds", seeds])
     assert code == 2 and not fake.calls and not out.exists()
     assert "1600" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------------------------
+# The light regime (ADR-012 Decision 2, step 4): 4c's limits on selective FF and N4
+# --------------------------------------------------------------------------------------
+
+
+LIGHT_SEEDS = (2_700, 2_701)
+LIGHT_LIKE = dataclasses.replace(
+    st.LIGHT, seeds=LIGHT_SEEDS, episodes=3, steps=STEPS, chunk=2, committed=False
+)
+
+
+def light_dir(root: Path, steps: int = STEPS) -> Path:
+    out = root / "selective"
+    out.mkdir(parents=True)
+    for name, cfg in cfg4c.selective_configs().items():
+        cfg["run"]["steps"] = steps
+        (out / f"selective_{name}.json").write_text(json.dumps(cfg), encoding="utf-8")
+    return out
+
+
+def light_run(tmp_path, fake, *, settings=LIGHT_LIKE, extra=(), runner=None, configs=None):
+    return run(
+        tmp_path,
+        fake,
+        settings=settings,
+        extra=["--regime", "light", *extra],
+        runner=runner,
+        configs=configs or light_dir(tmp_path),
+    )
+
+
+def test_the_light_settings_are_4cs_limits_on_the_light_block():
+    light = st.LIGHT
+    assert light.seeds == (2_700, 2_799) and light.populations == ("FF", "N4")
+    assert light.regime == "light" and st.REAL.regime == "heavy"
+    same = dataclasses.replace(
+        light, seeds=st.REAL.seeds, populations=st.REAL.populations, regime="heavy"
+    )
+    assert same == st.REAL
+
+
+def test_a_clean_light_run_passes(tmp_path, capsys):
+    fake = Fake()
+    fake_names = {"selective_FF": "FF", "selective_N4": "N4"}
+    code, out = light_run(tmp_path, fake)
+    assert code == 0, capsys.readouterr()
+    doc = report(out)
+    assert doc["verdict"] == "PASS" and doc["regime"] == "light"
+    assert doc["part1"]["runs_expected"] == doc["part1"]["runs_read"] == 2 * 12 * 2
+    assert set(doc["part2"]) == {"FF", "N4"}
+    assert "light regime" in (out / "stability.md").read_text(encoding="utf-8").splitlines()[0]
+    plain = [c for c in fake.calls if "--mode" not in c]
+    assert len(plain) == 2 * 12
+    assert all(c[c.index("--seeds") + 1] == "2700..2701" for c in plain)
+    learn = [c for c in fake.calls if "--mode" in c]
+    assert [Path(c[c.index("--config") + 1]).stem for c in learn] == list(fake_names)
+    assert {fake_names[k]: v["first_episode_seed"] for k, v in fake.learn_files.items()} == {
+        "FF": 1_950,
+        "N4": 1_950,
+    }
+
+
+def test_the_light_test_refuses_heavy_configs(tmp_path, capsys):
+    heavy = config_dir(tmp_path)
+    for pop in ("FF", "N4"):
+        (heavy / f"selective_{pop}.json").write_bytes((heavy / f"{pop}.json").read_bytes())
+    fake = Fake()
+    code, out = light_run(tmp_path, fake, configs=heavy)
+    assert code == 2 and not fake.calls and not out.exists()
+    assert "is not the FF config" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("seeds", [(2_600, 2_601), (2_799, 2_800), (1_620, 1_621)])
+def test_the_light_test_uses_its_block_only(tmp_path, capsys, seeds):
+    fake = Fake()
+    settings = dataclasses.replace(LIGHT_LIKE, seeds=seeds)
+    code, out = light_run(tmp_path, fake, settings=settings)
+    assert code == 2 and not fake.calls and not out.exists()
+    assert "outside the allowed ranges" in capsys.readouterr().err
+
+
+def test_a_light_small_run_uses_plumbing_seeds_and_light_populations(tmp_path, capsys):
+    extra = ["--small-seeds", "1600..1601", "--small-strategies", "0", "--small-steps", str(STEPS)]
+    fake = Fake()
+    runner = runner_file(tmp_path, "any")
+    code, out = light_run(tmp_path, fake, settings=st.LIGHT, extra=extra, runner=runner)
+    assert code == 1 and report(out)["verdict"] == "NOT THE TEST"
+    assert len(fake.calls) == 2  # FF and N4, one strategy
+
+
+def test_a_light_small_run_refuses_another_population(tmp_path, capsys):
+    fake = Fake()
+    code, out = light_run(tmp_path, fake, extra=["--small-populations", "N2"])
+    assert code == 2 and not fake.calls and not out.exists()
+    assert "FF and N4" in capsys.readouterr().err
+
+
+def test_the_regime_chooses_the_settings_and_configs(tmp_path, capsys):
+    """Without settings (the command line), --regime light is the light test: it refuses the
+    fake runner's path first, before reading anything."""
+    runner = runner_file(tmp_path, "any")
+    argv = ["--runner", str(runner), "--out", str(tmp_path / "out"), "--regime", "light"]
+    assert st.main(argv, launcher=Fake()) == 2
+    assert "gcc-release" in capsys.readouterr().err
+    args = st._parser().parse_args(argv)
+    assert args.configs is None
+    assert st.default_configs("light").name == "phase6"
+    assert st.default_configs("heavy").name == "phase4c"
