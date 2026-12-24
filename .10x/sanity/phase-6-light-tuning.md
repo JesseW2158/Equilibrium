@@ -59,3 +59,30 @@ Heavy numbers are 4a's tuning runs on seeds 701-900.
 - **Step 1c:** `phase4a_tune run focal`, widths 17, 18, 19 and 64 against three at 20, seeds 2,200-2,399, once. Baseline: largest mean E over the 18 widths, ties to the smaller, an edge winner included.
 - **Step 1b:** `configs/phase6/light_refit.json` (four makers at 20) against T, seeds 3,300-3,499, conditions 1 to 4, plus C, reported only.
 - **Predictions.** Step 1c: 48 stays the largest (55%), 17 or 18 wins (25%), 64 wins (20%). Step 1b: passes (75%). The risk is condition 3, because wider makers hold the price less tightly. C ratio above 1 (95%).
+
+## Step 1c result (2026-12-24): the focal baseline is 19 ticks
+
+800 runs, no refused or failed run. Column of three makers at 20, 200 seeds:
+
+| w' | 16 | 17 | 18 | **19** | 20 | 24 | 32 | 48 | 64 |
+|---|---|---|---|---|---|---|---|---|---|
+| mean E | 41 | 2,353 | 4,757 | **5,291** | -3,788 | -1,228 | 804 | 2,195 | 3,181 |
+
+- 19 earns 5,291 [3,165, 7,303]. 18 is a near-tie at 4,757 [2,647, 6,800]; the rule takes 19. Undercutting the field by one tick wins the trades that pay.
+- **The stop was an artefact of the grid's gap between 16 and 20.** The baseline is a real market maker, not one that hardly quotes. It earns far less than the frequent regime's (26,516).
+- With 19 in the grid, g(20) would be 9,079, not 5,984. The field stays at 20 by the user's decision. The best response is one tick inside it, as in a Bertrand game.
+- **Prediction:** 48 to stay the largest (55%), wrong. 17 or 18 (25%), wrong by a tick.
+
+## Step 1b result (2026-12-24): the refitted field passes
+
+Four makers at 20 against T, seeds 3,300-3,499, 400 runs, every integrity item passes. Config hash 8c9169cf922b7f58.
+
+| Condition | Value | Bound |
+|---|---|---|
+| 1. Informed shares, ratio to T | 0.525 [0.522, 0.528] | upper end at most 0.6 |
+| 2. ANCHOR; CAPSHARE | -0.016 [-0.037, 0.006]; 0 for every seat | at most 0.15; below 0.5 |
+| 3. mean abs(ref - V), log ratio to T | 0.287 [0.281, 0.292], a factor of 1.33 | upper end at most ln 2 |
+| 4. ST1, ST2, ST3 | pass | |
+
+- **C, reported only:** 536,719 against T's 445,246, ratio 1.21 [1.19, 1.22]. By lag 0, 5 and 20: 335,038, 188,391 and 13,290, against 329,317, 190,663 and -74,734. Here the whole rise is the lag-20 trader's; the two fresher traders earn the same as in T.
+- **Prediction:** passes (75%) and C above 1 (95%), both right.
