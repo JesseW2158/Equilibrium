@@ -91,3 +91,18 @@ Four makers at 20 against T, seeds 3,300-3,499, 400 runs, every integrity item p
 
 - Arm: focal seat at 19, three makers at 20, seeds 2,400-2,599. Runner and `dealer_tools` built from 89a316f (`C:/eqb/p5r`); on 4 plumbing seeds its output equals the 4c build's byte for byte apart from `git_commit`.
 - **Predictions, against the frequent regime's values:** a_prior higher, by a factor of 1.2 to 2.5 (75%); sigma_prior within 20% (75%); beta within 30% (60%).
+
+## Step 2 result (2026-12-24): the selective dealer's parameters
+
+200 seeds, estimator flags all ok. Raw output: `data/sim_results/phase6_measure_light/`.
+
+| Parameter | Selective | Frequent | Ratio |
+|---|---|---|---|
+| beta_ticks | 5.924345703373227 | 6.514402596117337 | 0.91 |
+| sigma_prior_ticks | 3.6483129345941356 | 3.1681709401025966 | 1.15 |
+| a_prior_ticks | 4.105729472731587 | 3.659115666175702 | 1.12 |
+| gamma | 0.007513042302188813 | 0.009962831558985233 | 0.75 |
+
+**Predictions:** sigma_prior and beta right; a_prior higher, but by 1.12, below the predicted 1.2 to 2.5.
+
+**Next (steps 3 to 5):** the selective configs FF (one dealer at seat 4, three makers at 20) and N4 (four dealers), with these values and everything else as in 4c. They are committed before the distinctness run.
