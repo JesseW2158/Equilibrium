@@ -1,0 +1,86 @@
+# Phase 6 headline test: plan
+
+**Status:** draft 2, committed 2026-12-24 while 4c's last learning run was going, before any 4c payoff, mix or regret was read. The advisor's review 1 is applied. **Waiting for the user:** the grid, the target and cap, and the divergence rule.
+
+ADR-006 fixes the protocol. This file fills in what it leaves open. Later edits only fill in baseline widths, sds, n and hashes; any other edit is listed at the end with its reason.
+
+## Cells
+
+| Cell | Field (three seats) | Adaptive agent in seat 4 | Fixed-spread rival in seat 4 |
+|---|---|---|---|
+| A. fixed, frequent | makers at 16 | the FF mix | best width against that field |
+| B. fixed, selective | makers at 20 | the selective FF mix | best width against that field (19 so far) |
+| C. learned, frequent | seats 5-7 of N4, frozen | seat 4's own N4 mix | step 7's width, frequent |
+| D. learned, selective | seats 5-7 of selective N4, frozen | seat 4's own mix | step 7's width, selective |
+
+- Every arm is `--mode evaluate`; the rival is `--swap 4:<width>`. The other dealers' drawn strategies are the same in both arms of a seed.
+- **Descriptive arms, outside the four-cell family:** the rival at 16 in cell B; and the rival at 10 in cell A if the baseline there moves off 10, as a link to 4b.
+
+## The baseline grid
+
+- **The gap.** In the frequent field (three at 16), widths 10 and 12 earn 26,520 and 26,280, and 16 earns -1,398. Widths 13, 14 and 15 were never run. In the selective field the same kind of gap hid the best width: 19, at 5,291, against 2,195 for the best on the coarse grid.
+- **Rule.** Every cell's rival is the best of 24 widths: 1 to 20, 24, 32, 48 and 64. The missing widths are run once, on the seeds of the widths already run (701-900 frequent, 2,200-2,399 selective). Largest mean E, ties to the smaller. An edge winner is accepted and described as in ADR-012. No further extension. On these seeds this can only make the rival stronger.
+- This lifts ADR-012's "no further extension" for step 1c and widens step 7's 18 widths, before any run of either.
+- **The field stays at 16 and 20.** g(16), and possibly w*, would change on the finer grid. 4b's B10 was the best width on the grid, not the best width; its D minus B10 is not recomputed. The frequent dealer's parameters were measured with the focal maker at 10, and stay.
+
+## Number of seeds
+
+- **Target:** a 95% half-width of at most 2,000 tick-shares in `pnl_fund` in every cell. Forecast from 4b (D minus B10, sd about 182,500, a different dealer): about 35,200 seeds.
+- The sd of the paired difference is measured on 3,300-3,499 in every cell, by a tool that prints the sd and nothing else. n_power = (1.96 sd / 2,000)^2 x 1.1.
+- **n = max(200, the largest n_power of the four cells)**, rounded up to a multiple of 100, capped at 50,000. One n for all cells. The cap amends ADR-006. The target may be missed slightly, since the sd is estimated from 200 seeds; n is not extended if it is.
+- The fixed-spread rival has no inventory control, so its `pnl_fund` is very noisy. The difference in E has the same expected value and is far more precise (4b: +-4,200 at n = 200). **The headline stays `pnl_fund`.**
+- Test seeds 1,000,000 to 1,000,000 + n - 1, the same in every cell. One attempt. The sd, target and n go into decisions.md before the first test run.
+
+## Order
+
+1. This plan is committed, before any 4c result is read.
+2. 4c's verdict; selective learning; step 8.
+3. The missing widths (prediction first), then step 7.
+4. The headline tool is written, rehearsed on plumbing seeds and reviewed by the advisor.
+5. Power run; sd and n recorded.
+6. Committed: all configs, the four `final.json` files, and a table of config, learn and mixes hashes for each arm.
+7. REPRO of the runner build against 4c's learning build on the earlier configs.
+8. Predictions for every cell, with premises.
+9. The final plan and the test-seed interval are committed. A tested change lets `evaluate`, and no other mode, use the one test interval listed in `configs/seeds.json`. The void block is not listed until a void is declared.
+10. The run. The headline tool refuses to run unless this plan is committed, and records its SHA-256. One clean commit builds the runner for every arm. Every arm is recorded in decisions.md with its config hash.
+
+## Too-good triggers
+
+Computed first. The tool prints only whether each fired. If any fires, nothing else is read until the advisor has decided.
+
+- (a) In any arm, the interval of the focal seat's mean `inventory_fund` excludes 0 (two-sided, level 1 - 0.05/8 over the 8 headline arms). Its expectation is exactly 0 unless something sees future V.
+- (b) In any cell, the mean difference in E, adaptive minus fixed, is above 75,549, the upper end of the largest difference examined so far (4b, D minus B10). This is a prompt to look, not a bound.
+- (c) In any cell, the adaptive agent's pooled V-based adverse part per share, s(V_t - c_t), is at or above 0.
+- For (c), LOOK and the full-log integrity items, the first 200 test seeds of every arm are also run with `--log full` in the same attempt. Their `summary.csv` rows must equal the summary-only run's byte for byte.
+
+## Void
+
+- **Void:** a failed integrity item (4c's list), a halted run, a missing or unreadable seed from a job that reported success, or a simulation defect found later. Both runs are kept and the reason is recorded.
+- The void block, 1,100,000 to 1,100,000 + n - 1, is used once, only after a defect is fixed with a test that failed first. A second void stops Phase 6 and goes to the user.
+- **Diverged run with no defect behind it:** no rerun and no seed dropped, because either would select on the outcome. The headline keeps every seed, is labelled with the number of diverged runs per arm, and is shown beside the same interval without them. This replaces ADR-011 s3's rule for Phase 6 only.
+- **Crash, input-check failure, analysis defect:** 4c's rules in `phase-4c-thresholds.md`, unchanged.
+
+## Reading
+
+- Intervals: percentile bootstrap, 10,000 resamples of seed pairs, seed 20261113. The Sharpe difference is recomputed inside each resample. Every cell shows its 95% and 98.75% interval.
+- Wording per cell, from the 98.75% interval in `pnl_fund`: "In [cell], the frozen adaptive maker earned [more / less] than the best fixed width on the grid, by X [interval]", or "no difference shown". It never appears without the other three cells. No pass or fail.
+- "Holds in both markets" needs both cells of a field to have the same sign and 98.75% intervals that exclude 0. No trend in informed intensity.
+- If E excludes 0 and `pnl_fund` does not, the cell still reads "no difference shown". The E row is reported beside it, not as a finding.
+- `u` equals `pnl_fund` because eta = 0; the report says so.
+- Also reported: E, each agent's own mean with its interval, Sharpe, max drawdown, mean squared inventory, volume share.
+- **Stated with every result:** the intervals are conditional on one learning run per population; the baseline was selected on E and the learner trained on `pnl_fund`; the two regimes share learning episode seeds; the frequent dealer's parameters were measured with a focal maker at 10; the frequent regime's lag-20 trader loses money.
+
+## What "learned field" means
+
+Seats 5-7 are the frozen average mixes of one co-training run. That is ADR-006's definition, and it does not require an equilibrium. C and D are run and reported whatever 4c's checks say.
+
+- The seats draw independently from their average mixes, so the field is a product of marginals. 4c's CCE-4 is about the joint play and does not certify this field even if it passes.
+- If CCE-4 does not read "supports", or passes without discriminating, or for D the reported selective check does not, the text says "co-trained dealers, not shown to be near an equilibrium".
+- The fixed-spread maker is outside the 12-strategy grid. If it wins in C or D, that is a profitable deviation outside the grid and does not contradict a CCE pass.
+- The other three dealers learned against a dealer in seat 4 and do not adapt to the fixed-spread maker. The cell measures a one-seat replacement.
+- Only seat 4 is compared. It was fixed before any mix was read, and the result is about that seat's mix.
+- If 4c is void, C uses the mixes of its rerun. An ANCHOR failure or a step 8 failure goes to the user before any test seed is run.
+
+## Edits after this commit
+
+None yet.

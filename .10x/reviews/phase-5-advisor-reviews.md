@@ -23,3 +23,7 @@ Asked after step 1's result. Verdict: changes required; keep L5 but rename it, a
 - May claim: whether the headline holds in two different informed markets. May not claim: a trend in informed intensity.
 - If L5 fails step 1b, drop the second regime. No further candidate.
 - Rejected: selecting again on cost. The trader levers all raise it, so it would mean changing V's volatility after maker results were seen.
+
+## Phase 6 headline plan, review 1 (2026-12-24)
+
+Verdict on draft 1: changes required, 7 blocking and 7 non-blocking, all applied in draft 2. The main one: the target of 1,000 tick-shares would need about 128,000 seeds (4b's paired sd in `pnl_fund` is about 182,500), so the cap of 10,000 was certain to bind. The rest: the runner refuses test seeds in every mode, the too-good trigger could not be computed, a single diverged run could have deadlocked the void rule, and the plan did not say what "learned field" means if 4c's checks fail. The advisor asked for the user's yes on the grid, the target and cap, and the divergence rule.
