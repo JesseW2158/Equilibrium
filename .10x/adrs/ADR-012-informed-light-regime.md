@@ -1,0 +1,92 @@
+# ADR-012: The informed-light regime for Phase 6
+
+**Status:** Proposed (draft 3, 2026-12-23; advisor reviews 1 and 2 applied; the user has not yet decided on the number of cells). Written while 4c's learning runs were going, before any 4c payoff, mix or regret was read.
+**Spec:** sections 1 (done means, 1), 2 (C10), 6. **Closes:** the open item of ADR-006 (note of 2026-11-26) and ADR-009.
+
+**Already known when this was written:** two of the candidates below use trader parameters from Phase 3's path-B grid (seeds 601-700, one maker at half-spread 2). L3 is b05: ANCHOR 0.049 [-0.044, 0.141], a pass. L4 is b03: 0.056 [-0.040, 0.153], a fail at n = 100. The candidate order was chosen knowing this. L1 and L2 have never been run, and none has been run with four makers.
+
+## Context
+
+ADR-006 asks for the headline comparison in four cells: two fields (fixed, learned) by two regimes (informed-heavy, informed-light). Everything so far was built in population F, the heavy regime: three informed seats with lags 0, 5 and 20, entry 3 ticks, order size 10, participation limit 0.5, cap 10,000 each.
+
+A single informed seat (P-on) does not hold the price near V: ANCHOR d is 0.581, against 0.63 for no anchoring, and 102 of 200 seeds hit the inventory cap (DX-1). By C10, the inventory needed to track V grows with time. A light regime must reduce **activity** and keep the cap.
+
+## Decision 1: the light population
+
+F with one change, applied to all three informed seats alike. Seats, lags, caps, exit threshold, noise, market and the institutional trader stay as they are.
+
+**Candidates, in this order:**
+
+| Id | Lever | Value (F has) |
+|---|---|---|
+| L1 | entry threshold | 6 ticks (3) |
+| L2 | entry threshold | 9 ticks (3) |
+| L3 | participation limit | 0.25 (0.5) |
+| L4 | order size | 5 (10) |
+
+**Arms:** four fixed-spread makers at 16 with each candidate, and the heavy reference **T** (`configs/phase4a/T.json`, the same makers). Seeds 2,000-2,199 for every arm, 10,000 steps, paired by seed.
+
+**Selection rule, fixed before any run.** The first candidate that meets all of:
+1. **Lighter.** Mean informed shares traded per seed (each trade counted once, steps 1,001-10,000), candidate over T, with the ratio recomputed in each paired resample: the upper end of the 95% interval is at most 0.6. The 0.6 is a convention. It is fixed here and tied to no payoff.
+2. **Anchored over time.** ANCHOR with Phase 3's definition and bound (upper end at most +0.15), and CAPSHARE below 0.5 for each informed seat.
+3. **Close to V in level.** ANCHOR is a late-over-early ratio, so a uniformly loose price passes it. Therefore also: the log ratio of mean abs(ref - V) over steps 1,001-10,000, candidate over T, paired by seed: the upper end of the 95% interval is at most ln 2. The 2 is a convention fixed before any run. The known bad case would fail it: P-on's 42 ticks is about 4.5 times F's 9.4, both with one maker at 2.
+4. **Stationary.** ST1, ST2 and ST3 with Phase 3's definitions and thresholds. T passes ST3 (pooled 0.9993), so there is no reason to exempt it here.
+
+Integrity items (CONS, MK4, CAP, INF-PX, PAR) must pass in every arm. **If no candidate qualifies, the table goes to the user.** This is a real possibility: the net inventory needed to follow V does not shrink with a higher threshold, so the cut comes only from fewer round trips. No candidate is added after the runs are seen without the user's decision.
+
+**Reported:** the achieved ratio, which is quoted wherever "light" is used; the informed share of volume; informed volume by seat; mean abs(ref - V) in quiet and stressed steps beside T's.
+
+**No maker number is read:** no PnL, edge, spread or volume of a maker. The tool cannot compute one, and a test enforces that, as in Phase 3's explore mode.
+
+**What "light" means.** Less informed volume with unchanged information. It is not a claim that the regime is easier for a maker: with entry at 6 or 9 ticks, each informed trade is at least that much better than the trader's own signal, so each one may cost the maker more.
+
+## Decision 2: what is repeated in the light regime
+
+ADR-006 requires the baseline to be tuned in the field and regime it is tested in. Both sides are refitted, in this order:
+
+| Step | Rule from | Seeds |
+|---|---|---|
+| 1. Field width w* and the focal fixed-spread baseline | ADR-009 s4, same grid, estimator E and edge rule (extend to 48, then stop) | 2,200-2,399 |
+| 1b. Re-check of the refitted fixed field against T, before any learning time is spent on it | Decision 1, conditions 1 to 4 | 3,300-3,499 |
+| 2. Dealer parameters (beta, gamma, sigma and a priors) | ADR-010 s4; the arm is three makers at the new w* and the new focal best response | 2,400-2,599 |
+| 3. Distinctness | ADR-011 s1 | 2,600-2,699 |
+| 4. Stability test | 4c's limits | 2,700-2,799 |
+| 5. Pilot, for the scale S only | ADR-011 s5 | 2,800-2,899 |
+| 6. Learning: fixed field and N = 4 | ADR-011 s3, E = 40,000, L = 5 and 6 | episodes 60,000-99,999 |
+| 7. Fixed-spread baseline against the **learned** field, in **both** regimes | ADR-009 s4: one fixed-spread focal seat, three frozen dealers | 2,900-3,099 light, 3,100-3,299 heavy |
+| 8. Re-check of the two dealer populations: light fixed field against 4c's FF, light N = 4 against 4c's N4, with frozen mixes. After 4c's verdict is final | Decision 1, conditions 1 to 4 | 3,300-3,499 |
+
+- **A failure of any of conditions 1 to 4 in step 1b or 8 goes to the user** before Phase 6's first test run. The population is chosen with makers at 16, and the makers then change. The two steps share a seed block because neither selects anything.
+- **Rule of step 7:** the baseline is the width with the largest mean E against the frozen field, ties to the smaller. If it is 20, the grid is extended by 24, 32 and 48; if it is then 48, it goes to the user.
+- **The focal seat is seat 4, fixed now,** before any 4c mix is read, both in step 7 and in Phase 6's learned-field swap. Draws are keyed by seat, so the other three dealers' strategies stay paired when seat 4 changes.
+- **Deviation from ADR-011 s2:** the estimator choice there is scoped to F, so a new population would choose again. pnl_fund is carried over instead. Both estimators define the same expected game, so only efficiency is at stake, and in F the margin was about 7%.
+- **Also carried over unchanged:** eta = 0, the sigma half-life of 1e6, h, the order-flow window, the memory of a, the inventory limit and the strategy grid.
+- **N = 2 and N = 1 are not repeated.** The equilibrium checks on the light N = 4 run are reported, not gated.
+- The two regimes' mixes come from the same episode seeds, so they share market paths and are not independent replications.
+- **Cost:** the learning is about 62% of 4c's queue, so about 20 hours on the second laptop.
+
+## Decision 3: the sensitivity grid is separate
+
+Spec 7 (Phase 6) also asks for volatility multiplier by informed activity. That grid shows how the **frozen** 4c mixes behave away from where they learned. It needs no learning run and is labelled out-of-regime. Its activity axis is the entry threshold; if L3 or L4 is selected, the axis does not pass through the light regime, and the report says so. With a half-life of 1e6 the dealer's skew does not respond to volatility, so the volatility axis tests a dealer whose volatility estimate is wrong by design. The report says that too.
+
+## Work this needs
+
+Nothing in `python/` or `configs/seeds.json` on 4c's branch changes before 4c's attempt is done. After that:
+- a selection tool for Decision 1;
+- `phase4a_tune` accepts seeds 701-900 only, and `phase4b_measure` 1,000-1,199 only;
+- `phase4b_distinct`'s 4c analysis requires 1,400-1,499, and the stability module is tied to 4c's seeds;
+- seed-manifest intervals for the new distinctness, stability, pilot and evaluate blocks;
+- `pilot_select` needs exactly four pilots on 1,500-1,599 and chooses the estimator again;
+- a runner path that seats a fixed-spread maker against frozen dealers (step 7); `evaluate` draws a profile for every learning seat and refuses another config. Its design belongs to Phase 6;
+- an ADR-006 note that assigns seeds 2,000-3,499, none of which has a recorded use.
+
+## Alternatives considered
+
+- **Two cells, no light regime.** Cheapest. It drops part of "done means, 1", so it is the user's call.
+- **Three cells: light regime in the fixed field only.** Saves the N = 4 learning run, most of the time. It leaves open whether the learned-field result depends on the regime.
+- **F's mixes in the light regime.** No learning cost, but the adaptive maker is tested where it never learned while its rival is retuned, so a loss would mean little.
+- **A lower cap.** Rejected by C10. **Two informed seats:** untested; rejected because it also lowers the total cap and changes the mix of information.
+
+## Open
+
+- The user decides between four cells (recommended), three, or two. Decision 1 can run before that; it reads no 4c output.
