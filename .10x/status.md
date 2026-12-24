@@ -1,9 +1,9 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 4c (the regret learner), branches `phase-4c` and `phase-4c-analysis`: ADR-011 accepted; learner core, runner modes and divergence detection merged; REPRO, distinctness, the stability test and the pilots done (2026-12-23). Phase 4b is merged to master (6fd9e51; gate FAIL on A-NULL reported as found).
+**Current Phase:** Phase 4c (the regret learner), branch `phase-4c-analysis` (pushed to `phase-4c`): the four learning runs have been going on the `home` laptop since 2026-12-23 20:03, E = 40,000 each. Phase 4b is merged to master (6fd9e51; gate FAIL on A-NULL reported as found).
 **Last Updated:** 2026-12-23 by orchestrator (Opus)
-**Health:** On Track. The dealer's sigma feedback defect is fixed with a half-life of 1e6 (user, 2026-12-23), and the stability test passed. The pilots selected pnl_fund. Next: plumbing timing, the user's wall-clock budget (fixes E), advisor review 7 fixes, the thresholds file, the learning runs.
+**Health:** On Track. Thresholds frozen (b20c0ce), predictions recorded (8a7e053), evaluation analysis approved and rehearsed (d79cb89), CI green. Next: check the finished learning runs, run the `learning` analysis, then the attempt on 51,200-51,399.
 
 ## Progress
 
@@ -125,7 +125,7 @@
 - [x] Phase 2 — Generator, ledger, engine, one fixed-spread maker, logger (approved 2026-11-25)
 - [x] Phase 3 — Informed and institutional traders (approved 2026-11-26; merged at 3120adb; gate FAIL on ST3-F alone, declared in advance)
 - [x] Phase 4a — Competing fixed-spread makers (gate FAIL on TUNE-CONF and WC-MARKOUT; approved and merged 2026-11-26)
-- [ ] Phase 4b — Competitive dealer model (exit documents written; gate FAIL on A-NULL; awaiting final review and the user's merge approval)
+- [x] Phase 4b — Competitive dealer model (gate FAIL on A-NULL; merged to master at 6fd9e51)
 - [ ] Phase 4c — Learner and equilibrium checks
 - [ ] Phase 5 — Stylized facts
 - [ ] Phase 6 — Analysis
