@@ -75,3 +75,8 @@ CHANGES REQUIRED: 4 blocking (B1 mechanical U3 rule; B2 order of steps and L fix
 - Rulings confirmed: any rejected order is an integrity failure; a halted learning episode voids the attempt (s3 now says so); trigger (a) on the whole-run edge, (b) and LOOK on all fills; LOOK two-sided at 1 - 0.05/4; a trigger leaves the verdict unchanged; one clean commit across learning, evaluate and deviations for attempt 1.
 - Rehearsal alone does not test the attempt path: `min_eligible` scales with the block, golden files from the C++ runner are read in a test, and the `learning` subcommand must succeed on all four real learning runs before anything runs on 51,200.
 - B1 to B5, B7 and the test list are applied before the final thresholds file names the analysis commit.
+
+## Review 8 (2026-12-23): confirmation of the review 7 fixes, thresholds draft 4, and concentrated play
+- **Round 1, 07d3c55 and draft 4: code approved; documents changed.** B1-B5, B7 and rulings h, j, k applied correctly; `--held-run` kept. Blocking, all applied: two meanings of "inconclusive" in the draft; an S reset was not covered; the status line; the four learn files did not exist. The regret bound in decisions.md was twice too large.
+- **Round 2, ruling on check 3b under concentrated play** (raised by the orchestrator): the rule is sound and adds no error probability. Corrections applied: B = max(S, largest abs(u) of the run), and the trained payoff only. The defect is in no other gated item. Known limit: with one or two draws of another strategy the t bound can under-cover a rare gain close to B.
+- **Round 3, d79cb89: approved, no blocking items.** `reading_without_the_rule` is a report field and does not affect the status.

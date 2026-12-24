@@ -1,13 +1,17 @@
 # Phase 4c checks: definitions and thresholds (DRAFT, not in force)
 
-**Status:** draft 4, 2026-12-23 (advisor reviews 5, 6 and 7 applied; delta confirmed by the user on 2026-12-23). Drafts 1 and 2 preceded every 4c run, and delta, the levels, the gated family and every limit are unchanged since draft 2. Before draft 4 the distinctness, stability, pilot and timing runs were made; none of them shows a mean payoff, and only the pilots' sds, extrema and estimator are read here. The final file is `.10x/sanity/phase-4c-thresholds.md`, committed alone before the first learning run (ADR-011 s7). This draft has a different name on purpose: the runner's evaluate and deviations modes unlock when the final file exists. **[fill]** marks what is still to be measured or decided.
+**Status:** draft 5, 2026-12-23 (advisor reviews 5 to 8 applied; delta and E confirmed by the user on 2026-12-23). Drafts 1 and 2 preceded every 4c run. delta, the levels, the gated family and its pass limits are unchanged since draft 2. Integrity rules were added: divergence in draft 3, the evaluate/deviations tie and the learning-episode void in draft 4. The concentrated-play rule of check 3b was added in draft 5, after the pilots and before any learning run, from a design argument and no result. It can only loosen the reading. Before draft 4 the distinctness, stability, pilot and timing runs were made; none of them shows a mean payoff, and only the pilots' sds, extrema and estimator are read here. The final file is `.10x/sanity/phase-4c-thresholds.md`, committed alone before the first learning run (ADR-011 s7). The draft has a different name on purpose: the runner's evaluate and deviations modes unlock when the final file exists.
 **Definitions:** ADR-011 s5, s7. This file fixes the numbers.
 
 ## Fixed inputs
 
 - delta, the gated family, the reading rules and the void rules: this file, set now.
 - Estimator: **pnl_fund** for every run (`pilot_select`, statistic +0.0717). S: FF 282196.4119825292, N = 4 178777.82355361435, N = 2 134321.17772765877, N = 1 218809.7984820021. L: FF 1, N = 4 2, N = 2 3, N = 1 4. eta = 0. Config hashes: FF 7ca7438b112d60dd, N = 4 61ce61a2c648785c, N = 2 3bfb012c2e2a64a8, N = 1 fd18eecf8f931559.
-- [fill] E, the learn hashes, the evaluation-analysis commit.
+- **E = 40,000** episodes for every run (the cap; user, 2026-12-23), episode seeds 60,000-99,999.
+- Learn files: `configs/phase4c/learn/`. Learn hashes: FF 91e7e3355dfe2ff6, N = 4 2b3422dffc116836, N = 2 908a0841db74ed22, N = 1 aa7676b7eff70a63.
+- Evaluation-analysis commit: d79cb892902e09d0bad3c7065d67a2e38f5e98ee (its `python/`).
+- S and the learn hashes are those of the first learning runs. If ADR-011 s5's clip rule resets S for a run, the new S and learn hash are recorded in decisions.md before that run restarts, and replace the values here for that run. This file is not edited.
+- No reading depends on the regret bound. At E = 40,000 the worst-case bound sqrt(12 / E) x S is 4,890 (FF), 3,100 (N = 4), 2,330 (N = 2) and 3,790 (N = 1) tick-shares, while no |u| exceeds the pilot's largest. An "against" or "inconclusive" item is not excused by it.
 - n = 200: seeds 51,200-51,399, 10,000 steps, for every population and mode.
 
 ## Intervals
@@ -27,7 +31,7 @@
 
 - It is just under a fifth of 28,038, the gain that the best fixed-width deviation made against 4a's tuned field (out of sample). So "supports" means a deviator gains less than a fifth of what it could take from a field already known not to be an equilibrium.
 - It is about 5% of what 4b's dealer earned in edge (102,196). At N = 4 a dealer will probably earn less, so the same delta is a larger fraction there. The ratio of epsilon to the seat's mean payoff is reported beside every reading.
-- It is not adjusted after the pilot, although the pilot's sds will show how much power it leaves. **Forecast from the pilot sds only** (pnl_fund, uniform play by the others, n = 200, 2.258 x sd / sqrt(200); median over the strategy pairs, maximum in brackets): fixed field 780 (1,010), N = 4 970 (1,850), N = 2 1,140 (1,610), N = 1 1,450 (2,500). So delta is resolvable in every population, and an "inconclusive" would mean gains near delta rather than too few seeds. An inconclusive item is not a pass.
+- It is not adjusted after the pilot, although the pilot's sds will show how much power it leaves. **Forecast from the pilot sds only** (pnl_fund, uniform play by the others, n = 200, 2.258 x sd / sqrt(200); median over the strategy pairs, maximum in brackets): fixed field 780 (1,010), N = 4 970 (1,850), N = 2 1,140 (1,610), N = 1 1,450 (2,500). If the sds under the learned mixes are similar, delta is resolvable in every population. The forecast covers evaluation noise only, not how far learning has converged. An inconclusive item can come from gains near delta, larger sds than forecast, a zero-variance d_k that the concentrated-play rule does not clear, or the t and bootstrap bounds disagreeing; the report says which. An inconclusive item is not a pass.
 - **Vacuity check.** If a seat's 12 payoffs differ by less than delta, any mix passes. So from the same runs, for each seat i, D_i = max_k mean u_i(k) - (1/12) sum_k mean u_i(k), the gain over uniform play by seat i with the others unchanged, is reported beside every reading. If D_i <= delta for every seat of the item, a pass is reported as "supports, not discriminating: uniform play by any one seat would also pass", and no claim about learning or equilibrium is based on it. Pass or fail does not change.
 
 ## Gated family (m = 4, each item at alpha = 0.05 / 4 = 0.0125)
@@ -41,9 +45,9 @@ alpha / 4 is not needed for the claim that all four pass; it controls each item'
 | CCE-2 | Check 3b, N = 2: d_k for the 24 (seat, k) pairs | every upper bound <= delta |
 | HS-4 | Check 4, N = 4: gamma_bid and gamma_ask, means over eligible seeds | both one-sided upper bounds (0.0125 each, percentile bootstrap) < 0 |
 
-- FF-BR, CCE-4 and CCE-2 each read "supports", "against" (some Bonferroni lower bound > delta) or "inconclusive". Only "supports" passes. The zero-variance and structural-identity rules are ADR-011 s7's.
+- FF-BR, CCE-4 and CCE-2 each read "supports", "against" (some Bonferroni lower bound > delta) or "inconclusive". Only "supports" passes. The zero-variance and structural-identity rules are ADR-011 s7's. Check 3b's concentrated-play rule is also there: the pair's upper bound is 2 B (1 - p_k) and must be <= delta like any other. With B = S that means 1 - p_k <= 1.39% at N = 4 and 1.86% at N = 2. Otherwise the item is "inconclusive".
 - HS-4 needs at least 190 eligible seeds on each side. With fewer it is unevaluable and fails.
-- FF-BR is the end-to-end test of the learner: the environment is stationary there, so "against" means too few episodes (the average mix still carries early, near-uniform play), a defect, or a non-stationarity we missed. "Inconclusive" means low power.
+- FF-BR is the end-to-end test of the learner: the environment is stationary there, so "against" means too few episodes (the average mix still carries early, near-uniform play), a defect, or a non-stationarity we missed. "Inconclusive" is read as in the forecast paragraph above.
 
 ## Definitions for checks 4 to 6
 
@@ -76,7 +80,7 @@ alpha / 4 is not needed for the claim that all four pass; it controls each item'
 ## Void, missing seeds and crashes
 
 - **Void:** any integrity failure in any population or mode voids the **whole attempt**, because every population shares the core and the dealer code. The numbers are reported, marked void. The defect is fixed with a test that fails first. The rerun repeats every population and mode on 51,400-51,599, added to `configs/seeds.json` in its own commit.
-- **What a simulation fix repeats.** If the fix changes any byte of the simulation outputs, learning outputs included, then before the rerun these are repeated: REPRO (intended differences recorded), distinctness, the pilot, and the learning runs from episode 0 with the same L, E and lambda, with their accepted hashes. S and the estimator are re-derived by the same rules. This is the only exception to "S does not change". delta, the grid and the family never change.
+- **What a simulation fix repeats.** If the fix changes any byte of the simulation outputs, learning outputs included, then before the rerun these are repeated: REPRO (intended differences recorded), distinctness, the pilot, and the learning runs from episode 0 with the same L, E and lambda, with their accepted hashes. S and the estimator are re-derived by the same rules. This is the only exception, after the reserved block is seen, to "S does not change". delta, the grid and the family never change.
 - **A defect found after the attempt, by any route,** is a simulation defect if its fix changes any byte of the simulation outputs, learning outputs included; it voids the attempt. This is shown by a test that fails before the fix or on plumbing seeds, never on the attempt seeds. Every other defect is an analysis defect.
 - **Crash rule, which takes precedence:** a job that exits non-zero or is killed is rerun whole, on the same seeds with the same build and inputs, if none of its output was read; if any was read, it is a void. "Read" means opening any file that holds a payoff, quote, trade or statistic; exit status, console progress and file counts are not reading. The partial output is kept, and every seed it completed must be byte-identical in the rerun; a difference is an integrity failure.
 - **Missing or unreadable output from a job that reported success** is an integrity failure. A single seed is never rerun or dropped.
@@ -87,7 +91,7 @@ alpha / 4 is not needed for the claim that all four pass; it controls each item'
 
 ## Preconditions for the attempt
 
-Recorded in decisions.md before any run on 51,200: REPRO against 6fd9e51; every learning run finished and its accepted learn hash; predictions for every gated item with their premises; the evaluation analysis committed, tested, rehearsed and advisor-reviewed; the `learning` analysis (checks 1 and 2) completed on all four real learning runs. One clean commit builds the runner for learning, evaluate and deviations.
+Recorded in decisions.md before any run on 51,200: REPRO against 6fd9e51; every learning run finished and its accepted learn hash; predictions for every gated item with their premises; the evaluation analysis committed, tested, rehearsed and advisor-reviewed; the `learning` analysis (checks 1 and 2) completed on all four real learning runs. One clean commit builds the runner for learning, evaluate and deviations. If a void's fix changes no simulation byte, learning is not repeated and its commit differs; in that case the analysis first gets an explicit expected learning commit, tested and recorded in decisions.md.
 
 ## Reading, fixed now
 
