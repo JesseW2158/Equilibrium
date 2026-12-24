@@ -52,6 +52,13 @@ bool parseDouble(std::string_view text, double& out) {
     return !text.empty() && ec == std::errc{} && ptr == text.data() + text.size();
 }
 
+// <seat>:<half_spread>, each a plain non-negative integer.
+bool parseSwap(std::string_view text, SeatSwap& out) {
+    const std::size_t colon = text.find(':');
+    return colon != std::string_view::npos && parseNumber(text.substr(0, colon), out.seat) &&
+           parseNumber(text.substr(colon + 1), out.half_spread_ticks);
+}
+
 bool parseRange(std::string_view text, SeedRange& out) {
     const std::size_t dots = text.find("..");
     if (dots == std::string_view::npos) {
@@ -70,11 +77,11 @@ bool parseRange(std::string_view text, SeedRange& out) {
 }
 
 // Every flag the parser knows; all but --plumbing take a value.
-constexpr std::array<std::string_view, 18> kFlags{
+constexpr std::array<std::string_view, 19> kFlags{
     "--config",   "--out",     "--seed",    "--seeds",          "--steps",
     "--log",      "--mode",    "--learn",   "--episodes",       "--threads",
     "--mixes",    "--source",  "--eta",     "--episodes-file",  "--learning-seats",
-    "--plumbing", "--expect-config-hash",   "--expect-learn-hash"};
+    "--plumbing", "--expect-config-hash",   "--expect-learn-hash", "--swap"};
 
 // What each 4c mode needs and what else it allows, beside --mode itself (ADR-011 s8).
 struct ModeFlags {
@@ -97,7 +104,7 @@ ModeFlags modeFlags(RunnerMode mode, const CliOptions& o) {
             return {"evaluate",
                     {"--config", "--mixes", "--seeds", "--out"},
                     {"--threads", "--log", "--plumbing", "--expect-config-hash",
-                     "--expect-learn-hash"}};
+                     "--expect-learn-hash", "--swap"}};
         case RunnerMode::Deviations:
             break;
     }
@@ -271,6 +278,12 @@ CliParseResult parseArgs(std::span<const std::string_view> args) {
             } else {
                 return bad("expected frozen or joint");
             }
+        } else if (arg == "--swap") {
+            SeatSwap swap;
+            if (!parseSwap(value, swap)) {
+                return bad("expected <seat>:<half_spread> such as 4:2");
+            }
+            o.swap = swap;
         } else if (arg == "--expect-config-hash") {
             o.expect_config_hash = std::string(value);
         } else {  // --expect-learn-hash
@@ -346,8 +359,12 @@ std::string usageText() {
            "                      Writes pilot.json and run_meta.json.\n"
            "  --mode evaluate --mixes <final.json> --seeds <a>..<b>\n"
            "                      [--threads <n>] [--log full|summary] [--plumbing]\n"
+           "                      [--swap <seat>:<half_spread>]\n"
            "                      Writes what run mode writes, and with --log full\n"
            "                      seed_<n>/quotes.csv (step,agent,bid,ask,inventory_before_act).\n"
+           "                      --swap: after the draw, the learning seat <seat> becomes a\n"
+           "                      fixed_spread_maker with that half-spread and the dealer's\n"
+           "                      quote_qty; run_meta.json then has a swap object.\n"
            "  --mode deviations --source frozen|joint --seeds <a>..<b>\n"
            "                      --mixes <final.json> (frozen)\n"
            "                      --episodes-file <episodes.jsonl> (joint)\n"

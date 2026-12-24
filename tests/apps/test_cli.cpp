@@ -453,8 +453,48 @@ TEST_CASE("usageText describes the 4c modes and their flags", "[cli]") {
          {"--mode learn", "--mode pilot", "--mode evaluate", "--mode deviations", "--learn <",
           "--episodes <", "--threads <", "--learning-seats <", "--eta <", "--plumbing",
           "--mixes <", "--episodes-file <", "--source frozen|joint", "--expect-config-hash",
+          "--swap <seat>:<half_spread>",
           "--expect-learn-hash", "clip.json", "pilot.json", "quotes.csv", "deviations.jsonl"}) {
         INFO(word);
         CHECK(text.find(word) != std::string::npos);
+    }
+}
+
+TEST_CASE("parseArgs reads --swap as seat and half-spread", "[cli][swap]") {
+    CHECK_FALSE(parseVector(kEvaluate).options.swap.has_value());
+    const auto r = parseVector(with(kEvaluate, {"--swap", "4:2"}));
+    REQUIRE(r.error == "");
+    REQUIRE(r.options.swap.has_value());
+    CHECK(r.options.swap->seat == 4);
+    CHECK(r.options.swap->half_spread_ticks == 2);
+    // The range of the half-spread is the mode's job (validate()).
+    for (const std::string_view value : {"0:10000", "0:0", "63:10001"}) {
+        INFO(value);
+        CHECK(parseVector(with(kEvaluate, {"--swap", value})).error == "");
+    }
+}
+
+TEST_CASE("parseArgs rejects a malformed or repeated --swap", "[cli][swap]") {
+    for (const std::string_view value :
+         {"", "4", "4:", ":2", ":", "4:2:3", "4,2", "4=2", "-4:2", "4:-2", "+4:2", "4:+2", " 4:2",
+          "4 :2", "4: 2", "4:2 ", "4:2x", "x4:2", "4.0:2", "4:1.5", "0x4:2",
+          "18446744073709551616:2", "4:9223372036854775808"}) {
+        INFO("'" << value << "'");
+        const auto r = parseVector(with(kEvaluate, {"--swap", value}));
+        CHECK(r.error.find("--swap") != std::string::npos);
+        CHECK_FALSE(r.options.swap.has_value());
+    }
+    CHECK(parseVector(with(kEvaluate, {"--swap"})).error.find("--swap") != std::string::npos);
+    CHECK(parseVector(with(kEvaluate, {"--swap", "4:2", "--swap", "4:2"}))
+              .error.find("--swap") != std::string::npos);
+}
+
+TEST_CASE("parseArgs takes --swap with --mode evaluate only", "[cli][swap]") {
+    for (const Args& args : {kLearn, kPilot, kFrozen, kJoint, Args{"--config", "c"},
+                             Args{"--config", "c", "--out", "d"}}) {
+        INFO(args[0] << " " << args[1]);
+        const auto r = parseVector(with(args, {"--swap", "4:2"}));
+        CHECK(r.error.find("--swap") != std::string::npos);
+        CHECK_FALSE(r.options.swap.has_value());
     }
 }

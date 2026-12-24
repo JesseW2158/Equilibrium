@@ -62,17 +62,18 @@ Json validDocument() {
 
 }  // namespace
 
-TEST_CASE("seed manifest: the committed file holds the ADR-011 intervals", "[seed_manifest]") {
+TEST_CASE("seed manifest: the committed file holds the ADR-011 and ADR-012 intervals",
+          "[seed_manifest]") {
     using P = std::vector<std::pair<std::uint64_t, std::uint64_t>>;
     const er::SeedManifest m = repoManifest();
     CHECK(pairs(m.reserved) == P{{50000, 50999}, {51000, 59999}});
     CHECK(m.test_from == 1000000);
     CHECK(pairs(intervalsOf(m, SeedMode::Learn)) == P{{60000, 99999}});
     CHECK(pairs(intervalsOf(m, SeedMode::Plumbing)) == P{{1600, 1699}, {1950, 1999}});
-    CHECK(pairs(intervalsOf(m, SeedMode::Pilot)) == P{{1500, 1599}});
+    CHECK(pairs(intervalsOf(m, SeedMode::Pilot)) == P{{1500, 1599}, {2800, 2899}});
     CHECK(pairs(intervalsOf(m, SeedMode::Shadow)) ==
-          P{{1200, 1299}, {1400, 1499}, {1900, 1949}});
-    CHECK(pairs(intervalsOf(m, SeedMode::Evaluate)) == P{{51200, 51399}});
+          P{{1200, 1299}, {1400, 1499}, {1900, 1949}, {2600, 2699}});
+    CHECK(pairs(intervalsOf(m, SeedMode::Evaluate)) == P{{51200, 51399}, {2900, 3499}});
     CHECK(pairs(intervalsOf(m, SeedMode::Deviations)) == P{{51200, 51399}});
 
     std::ifstream in(std::string(er::defaultSeedManifestPath()), std::ios::binary);

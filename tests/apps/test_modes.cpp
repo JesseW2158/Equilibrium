@@ -15,6 +15,7 @@
 #include <functional>
 #include <limits>
 #include <map>
+#include <set>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -939,6 +940,157 @@ TEST_CASE("deviations counts reproduce failures and halted seeds", "[modes][devi
     REQUIRE(lines.size() == 2);
     CHECK(lines[0].at("halted") == true);
     CHECK(lines[0].at("learners") == nullptr);  // no payoff of a halted seed
+}
+
+// --- evaluate --swap (ADR-012 Decision 4) ---------------------------------------------------
+
+namespace {
+
+int evaluateSwap(Harness& h, const std::string& out, const std::string& seeds,
+                 const std::vector<std::string>& extra = {}) {
+    std::vector<std::string> args{"--mode",    "evaluate",      "--plumbing",
+                                  "--config",  h.config_path(), "--mixes",
+                                  h.path("mixes.json"), "--seeds", seeds,
+                                  "--out",     h.path(out)};
+    args.insert(args.end(), extra.begin(), extra.end());
+    return h.run(args);
+}
+
+// The small config with a quote size per dealer that no fixed maker has by default.
+Config swapBase() {
+    Config config = equilibrium::learn_test::base();
+    std::get<equilibrium::CompetitiveDealerConfig>(config.seats[1]).quote_qty = 17;
+    std::get<equilibrium::CompetitiveDealerConfig>(config.seats[3]).quote_qty = 13;
+    return config;
+}
+
+const std::string kQuotesHeader = "step,agent,bid,ask,inventory_before_act\n";
+
+}  // namespace
+
+TEST_CASE("evaluate --swap seats a fixed maker on one learning seat and leaves the rest as drawn",
+          "[modes][evaluate][swap]") {
+    Harness h("swap_pairing", swapBase());
+    spit(h.path("mixes.json"), mixesText(h, true));
+    er::MixesFile mixes;
+    REQUIRE(er::parseMixesFile(mixesText(h, true), mixes) == "");
+    REQUIRE(evaluateSwap(h, "plain", "100..107") == 0);
+    const auto plain = snapshotDir(h.dir.path() / "plain");
+    const Json plain_meta = Json::parse(plain.at("run_meta.json"));
+    CHECK_FALSE(plain_meta.contains("swap"));
+
+    struct Case {
+        std::size_t seat;
+        std::size_t other;
+        std::int64_t half_spread;
+        std::int64_t quote_qty;
+    };
+    for (const Case& c : {Case{1, 3, 5, 17}, Case{3, 1, 2, 13}}) {
+        INFO("swapped seat " << c.seat);
+        const std::string value = std::to_string(c.seat) + ":" + std::to_string(c.half_spread);
+        const std::string out = "swapped" + std::to_string(c.seat);
+        REQUIRE(evaluateSwap(h, out, "100..107", {"--swap", value}) == 0);
+        const auto swapped = snapshotDir(h.dir.path() / out);
+        REQUIRE(swapped.size() == plain.size());
+
+        std::set<std::string> other_strategies;
+        for (std::uint64_t seed = 100; seed <= 107; ++seed) {
+            INFO("seed " << seed);
+            const std::string dir = "seed_" + std::to_string(seed) + "/";
+            const auto profile = equilibrium::drawProfile(kSeats, mixes.mixes, seed);
+            Config expected =
+                equilibrium::profileConfigs(h.config, kSeats, profile, seed).front();
+            expected.seats[c.seat] =
+                equilibrium::FixedSpreadMakerConfig{c.half_spread, c.quote_qty};
+            const Json meta = Json::parse(swapped.at(dir + "run_meta.json"));
+            const Json& config = meta.at("config");
+            CHECK(config == Json::parse(equilibrium::io::toJson(expected)));
+            const Json before = Json::parse(plain.at(dir + "run_meta.json")).at("config");
+            REQUIRE(config.at("seats").size() == before.at("seats").size());
+            for (std::size_t i = 0; i < before.at("seats").size(); ++i) {
+                INFO("seat " << i);
+                CHECK((config.at("seats")[i] == before.at("seats")[i]) == (i != c.seat));
+            }
+            other_strategies.insert(config.at("seats")[c.other].dump());
+
+            // One dealer fewer: 60 rows, all of the other dealer (seat i is agent i + 1).
+            REQUIRE(meta.at("dealers").size() == 1);
+            const std::string& quotes = swapped.at(dir + "quotes.csv");
+            REQUIRE(quotes.rfind(kQuotesHeader, 0) == 0);
+            std::istringstream rows(quotes.substr(kQuotesHeader.size()));
+            std::size_t n = 0;
+            for (std::string row; std::getline(rows, row); ++n) {
+                CHECK(row.substr(row.find(','), 3) == "," + std::to_string(c.other + 1) + ",");
+            }
+            CHECK(n == 60);
+        }
+        CHECK(other_strategies.size() > 1);  // the pairing above is not of a constant
+
+        Json meta = Json::parse(swapped.at("run_meta.json"));
+        CHECK(meta.at("swap") == Json{{"seat", c.seat},
+                                      {"half_spread_ticks", c.half_spread},
+                                      {"quote_qty", c.quote_qty}});
+        meta.erase("swap");
+        CHECK(meta == plain_meta);
+
+        REQUIRE(evaluateSwap(h, out + "_four", "100..107", {"--swap", value, "--threads", "4"}) ==
+                0);
+        CHECK(snapshotDir(h.dir.path() / (out + "_four")) == swapped);
+        REQUIRE(evaluateSwap(h, out + "_summary", "100..107",
+                             {"--swap", value, "--log", "summary"}) == 0);
+        CHECK(slurp(h.dir.path() / (out + "_summary") / "summary.csv") ==
+              swapped.at("summary.csv"));
+    }
+}
+
+TEST_CASE("evaluate --swap of the only dealer leaves an empty quote log",
+          "[modes][evaluate][swap]") {
+    Config config = equilibrium::engine_test::makeConfig(7, 60);
+    equilibrium::engine_test::addFixedMaker(config, 4);
+    config.seats.emplace_back(equilibrium::learn_test::dealer());
+    equilibrium::engine_test::addFixedMaker(config, 6);
+    Harness h("swap_only_dealer", config);
+    spit(h.path("mixes.json"), mixesText(h, true, 500.0, true, {1}, {uniformMix()}));
+    REQUIRE(evaluateSwap(h, "out", "100..101", {"--swap", "1:3"}) == 0);
+    INFO(h.err.str());
+    const auto files = snapshotDir(h.dir.path() / "out");
+    for (std::uint64_t seed = 100; seed <= 101; ++seed) {
+        const std::string dir = "seed_" + std::to_string(seed) + "/";
+        CHECK(files.at(dir + "quotes.csv") == kQuotesHeader);
+        const Json meta = Json::parse(files.at(dir + "run_meta.json"));
+        CHECK_FALSE(meta.contains("dealers"));
+        Config expected = config;
+        expected.run.seed = seed;
+        expected.seats[1] = equilibrium::FixedSpreadMakerConfig{3, 10};
+        CHECK(meta.at("config") == Json::parse(equilibrium::io::toJson(expected)));
+    }
+    CHECK(files.at("summary.csv").find("\n101,2,") != std::string::npos);
+}
+
+TEST_CASE("evaluate --swap refuses a seat or a half-spread that does not fit",
+          "[modes][evaluate][swap]") {
+    Harness h("swap_refusals");
+    spit(h.path("mixes.json"), mixesText(h, true));
+    const auto refused = [&h](const std::string& value, const std::string& message) {
+        const int code = evaluateSwap(h, "out", "100..101", {"--swap", value});
+        INFO(value << ": " << h.err.str());
+        CHECK(code == 2);
+        CHECK(h.err.str().find(message) != std::string::npos);
+        CHECK_FALSE(fs::exists(h.dir.path() / "out"));
+    };
+    // Seats 0 and 2 hold fixed makers; there is no seat 4.
+    for (const char* value : {"0:2", "2:2", "4:2", "99:2"}) {
+        refused(value, "learning seat");
+    }
+    for (const char* value : {"1:0", "1:10001", "3:9223372036854775807"}) {
+        refused(value, "half_spread_ticks");
+    }
+    // Both ends of the range of validate() are accepted.
+    for (const std::string value : {"1:1", "1:10000"}) {
+        INFO(value);
+        CHECK(evaluateSwap(h, "ok" + value.substr(2), "100..100",
+                           {"--swap", value, "--log", "summary"}) == 0);
+    }
 }
 
 // --- divergence (ADR-011 s3) ---------------------------------------------------------------

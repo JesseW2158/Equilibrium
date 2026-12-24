@@ -14,6 +14,7 @@
 #include <stdexcept>
 #include <system_error>
 #include <utility>
+#include <variant>
 
 #include "equilibrium/learn/frozen.hpp"
 #include "equilibrium/learn/strategy_grid.hpp"
@@ -468,8 +469,32 @@ Json frozenMeta(const ModeContext& context, const char* mode, const CliOptions& 
     return meta;
 }
 
+// The maker that --swap puts on a learning seat, at the quote size of the dealer it replaces
+// (ADR-012 Decision 4); none without the flag.
+std::optional<FixedSpreadMakerConfig> swapMaker(const CliOptions& options, const Frozen& frozen,
+                                                const ModeContext& context) {
+    if (!options.swap) {
+        return std::nullopt;
+    }
+    const std::size_t seat = options.swap->seat;
+    const std::vector<std::size_t>& seats = frozen.provenance.learning_seats;
+    if (std::find(seats.begin(), seats.end(), seat) == seats.end()) {
+        fail("--swap: seat " + std::to_string(seat) + " is not a learning seat of the input");
+    }
+    const FixedSpreadMakerConfig maker{
+        options.swap->half_spread_ticks,
+        std::get<CompetitiveDealerConfig>(frozen.base.seats[seat]).quote_qty};
+    Config swapped = frozen.base;  // only to have validate() judge the maker
+    swapped.seats[seat] = maker;
+    if (!validateOrReport(swapped, context.err)) {
+        fail("--swap: cannot use a fixed_spread_maker with that half-spread");
+    }
+    return maker;
+}
+
 int evaluateMode(const CliOptions& options, const ModeContext& context) {
     const Frozen frozen = loadFrozen(options, context, SeedMode::Evaluate);
+    const std::optional<FixedSpreadMakerConfig> swap = swapMaker(options, frozen, context);
     const fs::path out(*options.out_dir);
     createOutput(out);
     const LogMode log = options.log.value_or(LogMode::Full);
@@ -486,7 +511,10 @@ int evaluateMode(const CliOptions& options, const ModeContext& context) {
     parallelFor(per_seed.size(), options.threads.value_or(1), [&](std::size_t s) {
         const std::uint64_t seed = options.seeds->first + s;
         const std::vector<std::size_t> profile = drawProfile(seats, frozen.mixes, seed);
-        const Config config = profileConfigs(frozen.base, seats, profile, seed).front();
+        Config config = profileConfigs(frozen.base, seats, profile, seed).front();
+        if (swap) {
+            config.seats[options.swap->seat] = *swap;
+        }
         PerSeed& slot = per_seed[s];
         slot.result = runSeed(config, log, out / ("seed_" + std::to_string(seed)), slot.summary,
                               summary_path, build, slot.err, log == LogMode::Full);
@@ -516,6 +544,13 @@ int evaluateMode(const CliOptions& options, const ModeContext& context) {
     Json meta = frozenMeta(context, "evaluate", options, frozen);
     meta["log"] = log == LogMode::Full ? "full" : "summary";
     meta["diverged_runs"] = diverged_seeds;  // one run per seed
+    if (swap) {
+        Json seat = Json::object();
+        seat["seat"] = options.swap->seat;
+        seat["half_spread_ticks"] = swap->half_spread_ticks;
+        seat["quote_qty"] = swap->quote_qty;
+        meta["swap"] = std::move(seat);
+    }
     writeOut(out / "run_meta.json", meta.dump(2) + "\n", context);
     return modeExit(false, diverged_seeds > 0, overflow);
 }
