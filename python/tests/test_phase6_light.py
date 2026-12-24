@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import subprocess
@@ -45,10 +46,11 @@ EXPECTED_LEVERS = {
     "L2": ("entry_threshold_ticks", 3.0, 9.0),
     "L3": ("max_participation", 0.5, 0.25),
     "L4": ("order_qty", 10, 5),
+    "L5": ("entry_threshold_ticks", 3.0, 12.0),
 }
 
 
-@pytest.mark.parametrize("arm", ["L1", "L2", "L3", "L4"])
+@pytest.mark.parametrize("arm", ["L1", "L2", "L3", "L4", "L5"])
 def test_candidate_differs_from_t_in_one_field_of_the_three_informed_seats(arm) -> None:
     base = json.loads(T_PATH.read_text(encoding="utf-8"))
     cfg = pl.light_config(arm)
@@ -68,16 +70,18 @@ def test_candidate_differs_from_t_in_one_field_of_the_three_informed_seats(arm) 
     assert all(type(s[key]) is type(new) for s in cfg["seats"][:3])
 
 
-@pytest.mark.parametrize("arm", ["L1", "L2", "L3", "L4"])
+@pytest.mark.parametrize("arm", ["L1", "L2", "L3", "L4", "L5"])
 def test_committed_config_equals_the_generated_one(arm) -> None:
     path = REPO / "configs" / "phase6" / f"light_{arm}.json"
     assert path.read_bytes() == pl.pc.canonical_text(pl.light_config(arm)).encode("utf-8")
 
 
-def test_configs_subcommand_writes_the_four_files(tmp_path) -> None:
+def test_configs_subcommand_writes_the_five_files(tmp_path) -> None:
     assert pl.main(["configs", "--out", str(tmp_path)]) == 0
-    assert sorted(p.name for p in tmp_path.iterdir()) == [f"light_L{i}.json" for i in (1, 2, 3, 4)]
-    for i in (1, 2, 3, 4):
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        f"light_L{i}.json" for i in (1, 2, 3, 4, 5)
+    ]
+    for i in (1, 2, 3, 4, 5):
         got = (tmp_path / f"light_L{i}.json").read_bytes()
         assert got == (REPO / "configs" / "phase6" / f"light_L{i}.json").read_bytes()
 
@@ -215,13 +219,13 @@ def make_item(
 
 
 # L1 is not lighter, L2 passes, L3 is lighter but too far from V, L4 passes.
-QTY = {"T": 20, "L1": 18, "L2": 10, "L3": 10, "L4": 8}
-ERR = {"T": 2.0, "L1": 2.0, "L2": 2.0, "L3": 9.0, "L4": 2.0}
+QTY = {"T": 20, "L1": 18, "L2": 10, "L3": 10, "L4": 8, "L5": 10}
+ERR = {"T": 2.0, "L1": 2.0, "L2": 2.0, "L3": 9.0, "L4": 2.0, "L5": 2.0}
 
 
-def write_batch(root: Path, *, seeds=SEEDS, qty=None, per_arm=None, tweak=None) -> Path:
+def write_batch(root: Path, *, seeds=SEEDS, qty=None, per_arm=None, tweak=None, arms=ARMS) -> Path:
     qty = {**QTY, **(qty or {})}
-    for arm in ARMS:
+    for arm in arms:
         (root / arm).mkdir(parents=True)
         for seed in seeds:
             kw = {"qty": qty[arm] + seed % 2, "err": ERR[arm], **(per_arm or {}).get(arm, {})}
@@ -384,11 +388,26 @@ def test_plumbing_analysis_takes_only_1900_to_1949(tmp_path) -> None:
         pl.analyze(write_batch(tmp_path / "b"), plumbing=True, settings=SET)
 
 
+def test_round_2_judges_only_l5_against_t_by_the_same_rule(tmp_path, capsys) -> None:
+    settings = dataclasses.replace(SET, round=2)
+    good = write_batch(tmp_path / "good", arms=("T", "L5"))
+    report = pl.analyze(good, settings=settings)
+    assert list(report.arms) == ["T", "L5"] and report.selected == "L5" and report.round == 2
+    heavy = write_batch(tmp_path / "heavy", arms=("T", "L5"), qty={"L5": 19})
+    report = pl.analyze(heavy, settings=settings)
+    assert report.selected is None and report.selection == "none qualifies: goes to the user"
+    assert cond(report, "L5", 1)[0].passed is False
+    # the command line picks the round; round 1 needs L1 to L4, which are not there
+    assert pl.main(["analyze", "--dir", str(good), "--round", "2"], settings=SET) == 0
+    assert "round 2" in capsys.readouterr().out
+    assert pl.main(["analyze", "--dir", str(good)], settings=SET) == 2
+
+
 def test_analyze_subcommand_writes_markdown_and_json(batch, tmp_path, capsys) -> None:
     out = tmp_path / "report"
     assert pl.main(["analyze", "--dir", str(batch), "--out", str(out)], settings=SET) == 0
     text = (tmp_path / "report.md").read_text(encoding="utf-8")
-    assert "selected: L2" in text and "selected: L2" in capsys.readouterr().out
+    assert "round 1: selected: L2" in text and "selected: L2" in capsys.readouterr().out
     for arm in ARMS:
         assert f"| {arm} |" in text
     doc = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
@@ -501,9 +520,22 @@ def test_run_runs_every_arm_on_2000_to_2199_with_absolute_paths(exe, tmp_path, m
     assert record["seeds"] == [2000, 2199]
 
 
+def test_run_round_2_runs_t_and_l5_on_3500_to_3699(exe, tmp_path) -> None:
+    code, fake = run(exe, tmp_path / "out", "--round", "2")
+    assert code == 0
+    assert {c[c.index("--seeds") + 1] for c in fake.runs} == {"3500..3699"}
+    names = sorted(Path(c[c.index("--config") + 1]).name for c in fake.runs)
+    assert names == ["T.json", "light_L5.json"]
+    record = json.loads((tmp_path / "out" / "run.json").read_text(encoding="utf-8"))
+    assert record["round"] == 2 and record["seeds"] == [3500, 3699]
+
+
 @pytest.mark.parametrize(
     "extra",
     [
+        ["--seeds", "3500..3699"],
+        ["--round", "2", "--seeds", "2000..2199"],
+        ["--round", "2", "--seeds", "3500..3599"],
         ["--seeds", "1900..1903"],
         ["--seeds", "2000..2099"],
         ["--seeds", "2200..2399"],

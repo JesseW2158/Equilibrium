@@ -40,4 +40,10 @@ One run, 1,000 simulations, every integrity item passes in all five arms. Raw ou
 2. Accept L2 by moving the bound to 0.65 after the result. Cheaper, but it changes a threshold to fit a known number.
 3. Drop the light regime: two cells, and the spec's definition of done changes.
 
+## Round 2, before the run (2026-12-24)
+
+- **User decision (2026-12-24): option 1.** One more candidate, **L5: entry 12 ticks**, against T, seeds 3,500-3,699, same rule and bounds, same runner build, one run. L5 was chosen after seeing round 1's table, and Phase 6's write-up must say so. No maker number was read.
+- If L5 fails, nothing further is tried without the user.
+- **Prediction:** ratio 0.50-0.58, passes condition 1 (about 85%); level about 1.3 times T's, passes; anchoring and stationarity pass. Selected: about 80%.
+
 **A note on the report:** it prints informed shares and the informed share of volume, as the ADR asks. Together they give the market's total volume, which is close to what all four makers trade together. It is not a payoff and no condition uses it.

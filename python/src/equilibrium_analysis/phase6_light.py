@@ -2,7 +2,7 @@
 
 The specification is ``.10x/adrs/ADR-012-informed-light-regime.md``, Decision 1, fixed before any
 run; this module only computes it. The arms are T (``configs/phase4a/T.json``, the heavy
-reference) and the candidates L1-L4, each T with one lever changed on all three informed seats.
+reference) and the candidates L1-L5, each T with one lever changed on all three informed seats.
 The first candidate in that order that meets all of conditions 1 to 4 is selected.
 
 Definitions are reused, not copied: CONS, MK4, CAP, INF-PX, PAR, ANCHOR, ST1-ST3 and CAPSHARE
@@ -14,7 +14,8 @@ No maker number is read: no PnL, edge, spread or volume of a maker. Each seed is
 taken; this module calls no maker function (a test enforces it).
 
 Three subcommands: ``configs`` (write ``configs/phase6/light_L*.json``), ``run`` (the runner on
-seeds 2,000-2,199, or 1,900-1,949 with ``--plumbing``) and ``analyze``.
+the round's seeds, or 1,900-1,949 with ``--plumbing``) and ``analyze``. Round 1 is L1-L4 on seeds
+2,000-2,199, where none qualified; round 2 is L5 on 3,500-3,699, added by the user afterwards.
 """
 
 from __future__ import annotations
@@ -54,11 +55,15 @@ LEVERS: dict[str, tuple[str, float | int]] = {
     "L2": ("entry_threshold_ticks", 9.0),
     "L3": ("max_participation", 0.25),
     "L4": ("order_qty", 5),
+    "L5": ("entry_threshold_ticks", 12.0),  # added by the user after round 1 was seen
 }
-CANDIDATES = tuple(LEVERS)
-ARMS = (REFERENCE, *CANDIDATES)
 
 LIGHT_SEEDS = (2_000, 2_199)
+# Round -> (its candidates, its seeds). Round 1 is the ADR's; none of its candidates qualified.
+ROUNDS: dict[int, tuple[tuple[str, ...], tuple[int, int]]] = {
+    1: (("L1", "L2", "L3", "L4"), LIGHT_SEEDS),
+    2: (("L5",), (3_500, 3_699)),
+}
 PLUMBING_SEEDS = (1_900, 1_949)
 STEPS = 10_000
 PROBE_STEPS = 100  # the runner refuses run.steps below the largest informed lag (20)
@@ -76,7 +81,12 @@ class Settings:
     window_b: tuple[int, int] = ps.WINDOW_B
     window_full: tuple[int, int] = ps.WINDOW_FULL  # steps 1,001-10,000
     n_resamples: int = ps.BOOTSTRAP_RESAMPLES
-    seeds: tuple[int, ...] | None = None  # unit tests only: in place of 2,000-2,199
+    seeds: tuple[int, ...] | None = None  # unit tests only: in place of the round's seeds
+    round: int = 1  # the one field the command line sets
+
+    @property
+    def arms(self) -> tuple[str, ...]:
+        return (REFERENCE, *ROUNDS[self.round][0])
 
     def p3(self) -> p3.Settings:
         return p3.Settings(
@@ -112,7 +122,7 @@ def light_config(arm: str, base: pc.Config | None = None) -> pc.Config:
 
 
 def arm_configs() -> dict[str, pc.Config]:
-    return {REFERENCE: base_config(), **{arm: light_config(arm) for arm in CANDIDATES}}
+    return {REFERENCE: base_config(), **{arm: light_config(arm) for arm in LEVERS}}
 
 
 def config_path(arm: str, light_dir: Path = LIGHT_DIR) -> Path:
@@ -120,9 +130,7 @@ def config_path(arm: str, light_dir: Path = LIGHT_DIR) -> Path:
 
 
 def write_light_configs(out_dir: str | Path) -> list[Path]:
-    return [
-        pc.write_config(light_config(arm), config_path(arm, Path(out_dir))) for arm in CANDIDATES
-    ]
+    return [pc.write_config(light_config(arm), config_path(arm, Path(out_dir))) for arm in LEVERS]
 
 
 # --------------------------------------------------------------------------------------
@@ -131,22 +139,19 @@ def write_light_configs(out_dir: str | Path) -> list[Path]:
 
 
 def check_seeds(seeds: Sequence[int], *, plumbing: bool, settings: Settings = REAL) -> None:
-    """Exactly 2,000-2,199; with ``plumbing``, at least two seeds within 1,900-1,949."""
+    """Exactly the round's seeds; with ``plumbing``, at least two seeds within 1,900-1,949."""
     got = sorted(seeds)
     if plumbing:
         seedrange.check_range(got, [PLUMBING_SEEDS])
         if len(got) < 2:
             raise seedrange.SeedRangeError("a plumbing run needs at least 2 seeds")
         return
-    want = (
-        sorted(settings.seeds)
-        if settings.seeds is not None
-        else list(range(LIGHT_SEEDS[0], LIGHT_SEEDS[1] + 1))
-    )
+    low, high = ROUNDS[settings.round][1]
+    want = sorted(settings.seeds) if settings.seeds is not None else list(range(low, high + 1))
     if got != want:
         raise seedrange.SeedRangeError(
-            f"the selection uses seeds {want[0]}-{want[-1]} ({len(want)} seeds) only; other "
-            f"seeds need --plumbing ({PLUMBING_SEEDS[0]}-{PLUMBING_SEEDS[1]})"
+            f"round {settings.round} uses seeds {want[0]}-{want[-1]} ({len(want)} seeds) only; "
+            f"other seeds need --plumbing ({PLUMBING_SEEDS[0]}-{PLUMBING_SEEDS[1]})"
         )
 
 
@@ -185,7 +190,7 @@ def run_arms(
     *,
     plumbing: bool = False,
     settings: Settings = REAL,
-    processes: int = len(ARMS),
+    processes: int = 5,
     light_dir: str | Path = LIGHT_DIR,
     launcher: meas.Launcher = meas.default_launcher,
 ) -> Path:
@@ -199,9 +204,9 @@ def run_arms(
         raise InputError(f"output directory {out} already exists")
     if processes < 1:
         raise InputError("--processes must be >= 1")
-    configs = {arm: config_path(arm, Path(light_dir).resolve()) for arm in ARMS}
+    configs = {arm: config_path(arm, Path(light_dir).resolve()) for arm in settings.arms}
     expected = arm_configs()
-    for arm in CANDIDATES:
+    for arm in settings.arms[1:]:
         path = configs[arm]
         if not path.is_file() or path.read_text(encoding="utf-8") != pc.canonical_text(
             expected[arm]
@@ -213,6 +218,7 @@ def run_arms(
     record = {
         "runner": str(runner),
         "git_commit": commit,
+        "round": settings.round,
         "seeds": [lo, hi],
         "steps": settings.steps,
         "plumbing": plumbing,
@@ -233,7 +239,7 @@ def run_arms(
             "--log",
             "full",
         ]  # fmt: skip
-        for arm in ARMS
+        for arm in settings.arms
     }
     with ThreadPoolExecutor(max_workers=processes) as pool:
         results = dict(zip(commands, pool.map(launcher, commands.values()), strict=True))
@@ -405,12 +411,12 @@ def _reported(reduced: _Arm, ratio: float | None) -> dict[str, Any]:
 def select(
     qualifies: Mapping[str, bool], integrity_failures: Sequence[str]
 ) -> tuple[str | None, str]:
-    """The first candidate in the order L1..L4 that meets every condition. An integrity failure
-    in any arm means no selection."""
+    """The first candidate in the order of ``LEVERS`` that meets every condition. An integrity
+    failure in any arm means no selection."""
     if integrity_failures:
         return None, f"no selection: integrity failure ({', '.join(integrity_failures)})"
-    for arm in CANDIDATES:
-        if qualifies[arm]:
+    for arm in LEVERS:
+        if qualifies.get(arm):
             return arm, f"selected: {arm}"
     return None, "none qualifies: goes to the user"
 
@@ -433,6 +439,7 @@ class Report:
     seeds: list[int]
     git_commit: str
     plumbing: bool
+    round: int
 
 
 # --------------------------------------------------------------------------------------
@@ -443,7 +450,7 @@ class Report:
 def _scans(run_dir: Path, plumbing: bool, settings: Settings) -> dict[str, list]:
     """Every arm's (seed, directory, run_meta), refused unless the seeds, configs, log mode,
     step count and commit are as the rule needs."""
-    scans = {arm: lh._scan(run_dir / arm) for arm in ARMS}
+    scans = {arm: lh._scan(run_dir / arm) for arm in settings.arms}
     block = [s for s, _, _ in scans[REFERENCE]]
     try:
         check_seeds(block, plumbing=plumbing, settings=settings)
@@ -474,7 +481,7 @@ def analyze(run_dir: str | Path, *, plumbing: bool = False, settings: Settings =
     ref = reduced[REFERENCE]
     arms: dict[str, ArmReport] = {}
     failures: list[str] = []
-    for arm in ARMS:
+    for arm in settings.arms:
         integrity = pr.integrity_checks(reduced[arm].summaries, arm)
         failures += [f"{arm}: {r.id}" for r in integrity if r.passed is not True]
         conditions = _conditions(arm, reduced[arm], ref, settings)
@@ -490,7 +497,7 @@ def analyze(run_dir: str | Path, *, plumbing: bool = False, settings: Settings =
             _reported(reduced[arm], ratio),
             str(scans[arm][0][2]["config_hash"]),
         )
-    selected, text = select({a: bool(arms[a].qualifies) for a in CANDIDATES}, failures)
+    selected, text = select({a: bool(arms[a].qualifies) for a in settings.arms[1:]}, failures)
     return Report(
         arms,
         selected,
@@ -499,6 +506,7 @@ def analyze(run_dir: str | Path, *, plumbing: bool = False, settings: Settings =
         ref.seeds,
         str(scans[REFERENCE][0][2]["git_commit"]),
         plumbing,
+        settings.round,
     )
 
 
@@ -522,6 +530,7 @@ def _check_dict(r: CheckResult) -> dict[str, Any]:
 
 def report_json(report: Report) -> str:
     doc = {
+        "round": report.round,
         "selected": report.selected,
         "selection": report.selection,
         "integrity_failures": report.integrity_failures,
@@ -562,7 +571,7 @@ def report_markdown(report: Report) -> str:
     lines = ["# ADR-012 Decision 1: the informed-light population", ""]
     if report.plumbing:
         lines += ["**PLUMBING RUN: not a result.**", ""]
-    lines += [f"**{report.selection}**", ""]
+    lines += [f"**round {report.round}: {report.selection}**", ""]
 
     summary = []
     for arm, a in report.arms.items():
@@ -656,18 +665,20 @@ def report_markdown(report: Report) -> str:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="phase6_light", description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    configs = sub.add_parser("configs", help="write the four candidate configs")
+    configs = sub.add_parser("configs", help="write the candidate configs")
     configs.add_argument("--out", default=str(LIGHT_DIR))
-    run = sub.add_parser("run", help="run T and the four candidates")
+    run = sub.add_parser("run", help="run T and the round's candidates")
     run.add_argument("--runner", required=True)
     run.add_argument("--out", required=True, help="a new directory")
-    run.add_argument("--seeds", help="a..b (default 2000..2199; required with --plumbing)")
+    run.add_argument("--seeds", help="a..b (default: the round's; required with --plumbing)")
     run.add_argument("--plumbing", action="store_true", help="seeds 1900-1949 only")
-    run.add_argument("--processes", type=int, default=len(ARMS))
+    run.add_argument("--processes", type=int, default=5)
     analysis = sub.add_parser("analyze", help="apply the selection rule to a run directory")
     analysis.add_argument("--dir", required=True)
     analysis.add_argument("--out", help="path prefix; writes .md and .json")
     analysis.add_argument("--plumbing", action="store_true")
+    for command in (run, analysis):
+        command.add_argument("--round", type=int, choices=sorted(ROUNDS), default=1)
     return parser
 
 
@@ -680,6 +691,7 @@ def main(
     """Exit 0: done; 1: analyze found an integrity failure; 2: an input error, a refused seed
     set or a failed runner. ``settings`` and ``launcher`` are overridden only by the unit tests."""
     args = _parser().parse_args(argv)
+    settings = replace(settings, round=getattr(args, "round", 1))
     try:
         if args.command == "configs":
             write_light_configs(args.out)
@@ -687,7 +699,7 @@ def main(
         if args.command == "run":
             if args.seeds is None and args.plumbing:
                 raise InputError("--plumbing needs --seeds")
-            seeds = LIGHT_SEEDS if args.seeds is None else pt._seed_pair(args.seeds)
+            seeds = ROUNDS[settings.round][1] if args.seeds is None else pt._seed_pair(args.seeds)
             run_arms(
                 args.runner,
                 args.out,
