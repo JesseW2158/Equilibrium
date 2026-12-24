@@ -13,3 +13,13 @@ Advisor: Opus 5.6. Nothing under `data/` was opened, and no 4c payoff, mix or re
 
 ## Orchestrator's addition after review 2 (2026-12-23), before any data was read; not reviewed by the advisor
 - Phase 5: the implementer pointed out that seeds with different variances also raise W-K, which had no check, and that "disagree" had no rule. Added: W-K-1 with each seed's own variance; the rule that a within-regime row is called clustering or fat tails inside a run only if its own-seed version is also above 0 and larger than V's; the same warning for the unconditional rows; and the note that a pure delay gives a W-VC of about 0.
+
+## ADR-012, review 3: the edge rule's stop (2026-12-24)
+
+Asked after step 1's result. Verdict: changes required; keep L5 but rename it, accept the stop, amend ADR-012 before any run. **Waiting for the user's decision.**
+
+- L5 is a valid second market but is not light in cost. The orchestrator repeated the reviewer's 10-seed check on all 200 seeds; the table is in .10x/sanity/phase-6-light-tuning.md.
+- If the user keeps L5: rename the regimes (proposed: "frequent" and "selective"); amend the spec's "informed-light" and ADR-006; accept w* = 20; run the focal maker at 17, 18, 19 and 64 against three at 20 on 2,200-2,399, once, and take the largest mean E, an edge winner included; use the base widths plus 17, 18, 19, 24, 32, 48 and 64 in step 7 in both regimes, with the same reading of an edge winner; report C and E by seat in step 1b without gating on them.
+- May claim: whether the headline holds in two different informed markets. May not claim: a trend in informed intensity.
+- If L5 fails step 1b, drop the second regime. No further candidate.
+- Rejected: selecting again on cost. The trader levers all raise it, so it would mean changing V's volatility after maker results were seen.

@@ -33,6 +33,22 @@ Base grid 24,200 runs, N = 1 profile 2,200, extension (whole 14 x 14 matrix, sam
 
 Heavy numbers are 4a's tuning runs on seeds 701-900.
 
-**Reading: the light regime trades less but takes more.** At a 12-tick entry threshold the informed traders skip the small mispricings and trade only the large ones, and the price drifts further from V because they correct it less. Each share is about 2.4 times as costly to whoever is on the other side, and the informed traders' total edge is 25% higher than in the heavy market, not lower. Decision 1 selected on informed **shares**; it never measured what informed trading costs the other side. That gap is in the design (mine), not in the tuning code.
+**Reading (corrected after advisor review, 2026-12-24).** The light regime trades less but informed trading costs the others more. Checked on the selection runs, 200 seeds per arm, paired, four makers at 16 (`edge_fund`, whole run):
+
+| Arm | lag 0 | lag 5 | lag 20 | Sum C | C over T's [95% CI] |
+|---|---|---|---|---|---|
+| T, round 1 | 337,801 | 196,848 | -74,533 | 460,115 | 1 |
+| L1, entry 6 | 349,689 | 201,624 | -34,735 | 516,578 | 1.12 [1.12, 1.13] |
+| L2, entry 9 | 356,137 | 205,244 | -9,722 | 551,658 | 1.20 [1.19, 1.21] |
+| L3, participation 0.25 | 339,280 | 200,047 | -45,581 | 493,745 | 1.07 [1.07, 1.08] |
+| L4, order size 5 | 273,503 | 201,799 | 31,737 | 507,038 | 1.10 [1.09, 1.11] |
+| T, round 2 | 330,867 | 193,217 | -72,491 | 451,593 | 1 |
+| **L5, entry 12** | 352,275 | 204,003 | 8,847 | 565,125 | **1.25 [1.24, 1.26]** |
+
+- **72% of L5's rise is the lag-20 trader no longer losing money.** In T it trades on an old V after the fresher traders have moved the price. A 12-tick threshold filters those trades out. The two fresher traders earn 6% more, on far fewer shares.
+- Of the 113,532 rise, the four makers together bear 58,359, the institutional trader 25,983 and noise 29,191.
+- **Every candidate raises C.** None of the levers tried makes informed trading cheaper for the others.
+- **The field is not broken.** g(20) = 5,984 against 27,914 in heavy, and when all four share a width, each earns 4,183 at 24, 14,586 at 32 and 27,401 at 48. What fails is narrower: against three makers at 20, no width up to 48 earns a lone fixed-spread maker more than 2,195. Widths 17 to 19 were not run.
+- Decision 1 selected on informed **shares** and said that this was not a claim about cost ("each one may cost the maker more"). The cost was not measured before the choice.
 
 **Predictions:** w* of 12 or 16 (65%), wrong. Best response narrower than w* (80%), wrong on the extended grid. No equilibrium width (85%), right.
