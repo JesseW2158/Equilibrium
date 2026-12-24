@@ -71,6 +71,17 @@ ADR-006 requires the baseline to be tuned in the field and regime it is tested i
 
 Spec 7 (Phase 6) also asks for volatility multiplier by informed activity. That grid shows how the **frozen** 4c mixes behave away from where they learned. It needs no learning run and is labelled out-of-regime. Its activity axis is the entry threshold, which passes through the light regime (12 ticks). With a half-life of 1e6 the dealer's skew does not respond to volatility, so the volatility axis tests a dealer whose volatility estimate is wrong by design. The report says that too.
 
+## Decision 4: how a fixed-spread maker is seated against frozen dealers (2026-12-24)
+
+Step 7 and Phase 6's learned-field swap need one seat of a frozen population replaced by a fixed-spread maker.
+
+- **`--mode evaluate ... --swap <seat>:<half_spread>`.** `--config`, the mixes file, its hashes and the seed guard are checked exactly as without the flag. The profile is drawn for every learning seat as before. Then the named seat becomes a `fixed_spread_maker` with that half-spread and the quote size of the dealer it replaces, and the run goes ahead.
+- **Pairing holds by construction:** draws are keyed by seat, so the other dealers play the same strategies with and without the swap on the same seed.
+- The seat must be one of the learning seats. The root `run_meta.json` gets a `swap` object only when the flag is used, so existing output does not change by a byte.
+- **No change to the core or to any public header.** The swap lives in the runner.
+- **Seeds:** the manifest gains shadow 2,600-2,699, pilot 2,800-2,899 and evaluate 2,900-3,499, on this branch only until 4c's attempt is done. Which block belongs to which step and regime is checked by the analysis tools.
+- *Alternative rejected:* generating one config per drawn profile in Python. It would repeat the drawing rule outside the core and lose the provenance checks.
+
 ## Work this needs
 
 Nothing in `python/` or `configs/seeds.json` on 4c's branch changes before 4c's attempt is done. After that:
@@ -79,7 +90,7 @@ Nothing in `python/` or `configs/seeds.json` on 4c's branch changes before 4c's 
 - `phase4b_distinct`'s 4c analysis requires 1,400-1,499, and the stability module is tied to 4c's seeds;
 - seed-manifest intervals for the new distinctness, stability, pilot and evaluate blocks;
 - `pilot_select` needs exactly four pilots on 1,500-1,599 and chooses the estimator again;
-- a runner path that seats a fixed-spread maker against frozen dealers (step 7); `evaluate` draws a profile for every learning seat and refuses another config. Its design belongs to Phase 6;
+- the runner path of Decision 4, and the analysis of step 7;
 - an ADR-006 note that assigns seeds 2,000-3,699, none of which has a recorded use.
 
 ## Alternatives considered
@@ -91,4 +102,4 @@ Nothing in `python/` or `configs/seeds.json` on 4c's branch changes before 4c's 
 
 ## Open
 
-- Nothing for the user. The step 7 runner path still needs its design.
+- Nothing for the user.
