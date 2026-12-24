@@ -1,6 +1,6 @@
 # ADR-012: The informed-light regime for Phase 6
 
-**Status:** Proposed (draft 3, 2026-12-23; advisor reviews 1 and 2 applied; the user has not yet decided on the number of cells).
+**Status:** Accepted (2026-12-24; advisor reviews 1 and 2 applied). **User decision, 2026-12-24: four cells,** both fields in both regimes. The light regime's learning runs start only after 4c is finished and the makers are refitted.
 **Decision 1's result: L5, entry threshold 12 ticks** (`configs/phase6/light_L5.json`). Round 1 (2026-12-23): none of L1 to L4 qualified, all failing condition 1 only. The user then approved one more candidate, L5, chosen after seeing that table; it met all four conditions on fresh seeds 3,500-3,699 (2026-12-24): 0.535 of T's informed volume, 1.32 times T's distance from V. See `.10x/sanity/phase-6-light-selection.md`. Written while 4c's learning runs were going, before any 4c payoff, mix or regret was read.
 **Spec:** sections 1 (done means, 1), 2 (C10), 6. **Closes:** the open item of ADR-006 (note of 2026-11-26) and ADR-009.
 
@@ -65,7 +65,7 @@ ADR-006 requires the baseline to be tuned in the field and regime it is tested i
 - **Also carried over unchanged:** eta = 0, the sigma half-life of 1e6, h, the order-flow window, the memory of a, the inventory limit and the strategy grid.
 - **N = 2 and N = 1 are not repeated.** The equilibrium checks on the light N = 4 run are reported, not gated.
 - The two regimes' mixes come from the same episode seeds, so they share market paths and are not independent replications.
-- **Cost:** the learning is about 62% of 4c's queue, so about 20 hours on the second laptop.
+- **Cost:** the learning is about 62% of 4c's queue, so about 14 to 15 hours on the second laptop, going by 4c's actual times for the same two populations (3.6 and 10.7 hours).
 
 ## Decision 3: the sensitivity grid is separate
 
@@ -91,4 +91,4 @@ Nothing in `python/` or `configs/seeds.json` on 4c's branch changes before 4c's 
 
 ## Open
 
-- The user decides between four cells (recommended), three, or two. Decision 1 can run before that; it reads no 4c output.
+- Nothing for the user. The step 7 runner path still needs its design.
