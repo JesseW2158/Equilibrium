@@ -127,3 +127,9 @@ Four makers at 20 against T, seeds 3,300-3,499, 400 runs, every integrity item p
 
 - **Predictions:** distinctness, stability and no divergence right. The largest gap is smaller than 4c's, not larger: wrong. S within a factor of 1.5: right for N4, wrong for FF.
 - **Next:** step 6, the two learning runs on the second laptop, only after 4c is finished.
+
+## The 24-width grid, before the runs (2026-12-24; rule in `phase-6-headline-plan.md`)
+
+- **Frequent:** 7, 9, 11, 13, 14, 15, 17, 18, 19, 24, 32, 48 and 64 against three at 16, seeds 701-900. First, one cell already run (10 against 16) is repeated with the new runner and must match 4a's `summary.csv` byte for byte.
+- **Selective:** 7, 9, 11, 13, 14 and 15 against three at 20, seeds 2,200-2,399.
+- **Predictions.** Frequent: the best width moves off 10 (75%), to 13, 14 or 15 (70%), at a mean E of 27,000 to 40,000. Nothing at 17 or wider wins. Selective: 19 stays the best (97%).

@@ -23,7 +23,7 @@ CONFIGS = {
     "heavy": REPO / "configs" / "phase4c" / "N4.json",
 }
 BLOCKS = {"light": (2900, 3099), "heavy": (3100, 3299)}
-GRID = (1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 17, 18, 19, 20, 24, 32, 48, 64)
+GRID = (*range(1, 21), 24, 32, 48, 64)
 SEEDS = (2900, 2901, 2902, 2903)
 SET = pb.Settings(seeds=SEEDS, n_resamples=200)
 HASH = "0123456789abcdef"
@@ -204,7 +204,7 @@ def test_runs_of_the_other_regimes_config_are_refused(tmp_path, regime, message)
         pb.analyze(write_runs(tmp_path, regime=other), regime, settings=SET)
 
 
-@pytest.mark.parametrize("widths", [GRID[:-1], (*GRID, 7), ()])
+@pytest.mark.parametrize("widths", [GRID[:-1], (*GRID, 21), ()])
 def test_missing_or_extra_widths_are_refused(tmp_path, widths) -> None:
     root = write_runs(tmp_path / "r", widths=widths) if widths else tmp_path
     with pytest.raises(InputError, match="width"):
@@ -412,7 +412,7 @@ def run(tmp_path, *extra, regime="light", fake=None, drop=None):
 @pytest.mark.parametrize("regime", ["light", "heavy"])
 def test_run_swaps_every_width_on_the_regimes_block(tmp_path, regime) -> None:
     code, fake = run(tmp_path, "--threads", "3", regime=regime)
-    assert code == 0 and len(fake.runs) == 18
+    assert code == 0 and len(fake.runs) == 24
     lo, hi = BLOCKS[regime]
     for w, cmd in zip(GRID, fake.runs, strict=True):
         assert cmd[1:] == [
@@ -433,7 +433,7 @@ def test_run_swaps_every_width_on_the_regimes_block(tmp_path, regime) -> None:
 
 def test_run_plumbing_runs_on_1600_to_1699(tmp_path) -> None:
     code, fake = run(tmp_path, "--plumbing", "--seeds", "1600..1603")
-    assert code == 0 and len(fake.runs) == 18
+    assert code == 0 and len(fake.runs) == 24
     assert all(c[-1] == "--plumbing" for c in fake.runs)
 
 

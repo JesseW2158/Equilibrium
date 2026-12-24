@@ -43,7 +43,7 @@ REGIMES: dict[str, tuple[Path, tuple[int, int]]] = {
     "light": (pl.population_paths("N4")[pl.RECHECK], (2_900, 3_099)),
     "heavy": (pl.population_paths("N4")[pl.REFERENCE], (3_100, 3_299)),
 }
-WIDTHS = tuple(sorted((*pt.EXTENDED_GRID, *pt.FOCAL_GAP)))
+WIDTHS = pt.GRID24
 FOCAL_SEAT = 4  # account 5, phase4a_tune's first maker
 EDGE_WIDTHS = (WIDTHS[0], WIDTHS[-1])
 NOT_QUOTING_WIDTHS = (48, 64)

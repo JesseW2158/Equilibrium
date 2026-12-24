@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -784,6 +785,47 @@ def test_focal_cli(tmp_path: Path, capsys) -> None:
     assert pt.main([*args, "--regime", "light", "--w-star", "20"]) == 0
     assert json.loads((tmp_path / "f.json").read_text(encoding="utf-8"))["focal"] == 1
     assert "focal baseline = 1" in (tmp_path / "f.md").read_text(encoding="utf-8")
+
+
+# ---- Phase 6 headline plan: every baseline on one 24-width grid ----------------------------
+
+
+def grid24_cells(root: Path, edges: dict[int, float], *, regime: str, w_star: int) -> None:
+    base = pc.regime_base(regime)
+    seeds = {"light": [2200, 2201], "heavy": [701, 702]}[regime]
+    have = {w: part for part, widths in pt.GRID24_HAVE[regime].items() for w in widths}
+    for w, e in edges.items():
+        path = root / have.get(w, "grid24") / pt.matrix_name(w, w_star)
+        cfg = pc.matrix_cell(w, w_star, base=base)
+        write_run(path, seeds, maker_edge=e, config=cfg)
+
+
+def test_grid24_plans_only_the_widths_not_yet_run(tmp_path: Path) -> None:
+    assert pt.GRID24 == (*range(1, 21), 24, 32, 48, 64)
+    for regime, w_star, missing in (
+        ("light", 20, (7, 9, 11, 13, 14, 15)),
+        ("heavy", 16, (7, 9, 11, 13, 14, 15, 17, 18, 19, 24, 32, 48, 64)),
+    ):
+        jobs = pt.plan_grid24(tmp_path / regime, w_star, regime=regime)
+        assert [j.name for j in jobs] == [f"m_{w}_{w_star}" for w in missing]
+        cfg = json.loads(jobs[0].config_path.read_text(encoding="utf-8"))
+        assert cfg == pc.matrix_cell(7, w_star, base=pc.regime_base(regime))
+
+
+@pytest.mark.parametrize("regime, w_star", [("light", 20), ("heavy", 16)])
+def test_grid24_baseline_over_every_directory(tmp_path: Path, regime: str, w_star: int) -> None:
+    edges = {w: float(-w) for w in pt.GRID24} | {14: 7.0, 48: 7.0}
+    grid24_cells(tmp_path, edges, regime=regime, w_star=w_star)
+    args = ["analyze", "grid24", "--dir", str(tmp_path), "--report", str(tmp_path / "g")]
+    args += ["--regime", regime]
+    assert pt.main(args) == 2  # needs --w-star
+    assert pt.main([*args, "--w-star", str(w_star)]) == 0
+    out = json.loads((tmp_path / "g.json").read_text(encoding="utf-8"))
+    assert out["focal"] == 14 and len(out["edge"]) == 24  # a tie goes to the smaller width
+    assert "24-width grid" in (tmp_path / "g.md").read_text(encoding="utf-8")
+    shutil.rmtree(tmp_path / "grid24" / pt.matrix_name(15, w_star))
+    with pytest.raises(pt.RefusedError, match="m_15_"):
+        pt.analyze_grid24_dir(tmp_path, w_star, regime=regime)
 
 
 def cost_runs(root: Path, arms: dict[str, tuple[dict, dict[int, float]]], seeds=(3300, 3301)):

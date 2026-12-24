@@ -1,6 +1,6 @@
 # Phase 6 headline test: plan
 
-**Status:** draft 2, committed 2026-12-24 while 4c's last learning run was going, before any 4c payoff, mix or regret was read. The advisor's review 1 is applied. **Waiting for the user:** the grid, the target and cap, and the divergence rule.
+**Status:** draft 2, committed 2026-12-24 while 4c's last learning run was going, before any 4c payoff, mix or regret was read. The advisor's review 1 is applied. **User decision, 2026-12-24, still before any 4c result was read:** the 24-width grid, the target of 2,000 with a cap of 50,000, and the divergence rule are approved.
 
 ADR-006 fixes the protocol. This file fills in what it leaves open. Later edits only fill in baseline widths, sds, n and hashes; any other edit is listed at the end with its reason.
 
@@ -20,7 +20,7 @@ ADR-006 fixes the protocol. This file fills in what it leaves open. Later edits 
 
 - **The gap.** In the frequent field (three at 16), widths 10 and 12 earn 26,520 and 26,280, and 16 earns -1,398. Widths 13, 14 and 15 were never run. In the selective field the same kind of gap hid the best width: 19, at 5,291, against 2,195 for the best on the coarse grid.
 - **Rule.** Every cell's rival is the best of 24 widths: 1 to 20, 24, 32, 48 and 64. The missing widths are run once, on the seeds of the widths already run (701-900 frequent, 2,200-2,399 selective). Largest mean E, ties to the smaller. An edge winner is accepted and described as in ADR-012. No further extension. On these seeds this can only make the rival stronger.
-- This lifts ADR-012's "no further extension" for step 1c and widens step 7's 18 widths, before any run of either.
+- This lifts ADR-012's "no further extension" for step 1c and widens step 7's 18 widths, before any run on the added widths.
 - **The field stays at 16 and 20.** g(16), and possibly w*, would change on the finer grid. 4b's B10 was the best width on the grid, not the best width; its D minus B10 is not recomputed. The frequent dealer's parameters were measured with the focal maker at 10, and stay.
 
 ## Number of seeds
@@ -83,4 +83,4 @@ Seats 5-7 are the frozen average mixes of one co-training run. That is ADR-006's
 
 ## Edits after this commit
 
-None yet.
+- 2026-12-24: the user's approval recorded in the status line; "before any run of either" corrected, because step 1c itself had run.

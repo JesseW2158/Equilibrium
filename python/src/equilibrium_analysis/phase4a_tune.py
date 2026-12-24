@@ -45,6 +45,11 @@ GRID = (1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20)
 EXTENSION = (24, 32, 48)
 EXTENDED_GRID = (*GRID, *EXTENSION)
 FOCAL_GAP = (17, 18, 19, 64)  # ADR-012 step 1c, chosen after the light matrix was seen
+GRID24 = (*range(1, 21), 24, 32, 48, 64)  # every Phase 6 baseline (headline plan)
+GRID24_HAVE = {  # the w* column's widths that were already run, by run directory
+    "heavy": {"matrix": GRID},
+    "light": {"extension": EXTENDED_GRID, "focal": FOCAL_GAP},
+}
 TUNE_SEEDS = (701, 900)
 LIGHT_TUNE_SEEDS = (2_200, 2_399)
 RECHECK_SEEDS = (3_300, 3_499)  # ADR-012 step 1b
@@ -414,8 +419,18 @@ def plan_n1(run_dir: str | Path, grid: Sequence[int], *, regime: str = "heavy") 
 
 def plan_focal(run_dir: str | Path, w_star: int, *, regime: str) -> list[Job]:
     """ADR-012 step 1c: the first maker at each width of ``FOCAL_GAP``, the others at w*."""
+    return _plan_column(run_dir, FOCAL_GAP, w_star, regime)
+
+
+def plan_grid24(run_dir: str | Path, w_star: int, *, regime: str) -> list[Job]:
+    """The widths of ``GRID24`` not yet run against three makers at w*."""
+    have = {w for widths in GRID24_HAVE[regime].values() for w in widths}
+    return _plan_column(run_dir, [w for w in GRID24 if w not in have], w_star, regime)
+
+
+def _plan_column(run_dir: str | Path, widths: Sequence[int], w_star: int, regime: str) -> list[Job]:
     base = pc.regime_base(regime)
-    items = [(matrix_name(w, w_star), pc.matrix_cell(w, w_star, base=base)) for w in FOCAL_GAP]
+    items = [(matrix_name(w, w_star), pc.matrix_cell(w, w_star, base=base)) for w in widths]
     return _plan(Path(run_dir), items)
 
 
@@ -632,12 +647,26 @@ def analyze_focal_dir(root: str | Path, w_star: int, *, regime: str) -> dict[str
     """ADR-012 step 1c: the focal fixed-spread baseline against three makers at w*, the largest
     mean edge over the extension's column (``extension/``) and ``FOCAL_GAP`` (``focal/``), ties
     to the smaller width. A winner at the edge of the grid is accepted."""
+    parts = dict.fromkeys(EXTENDED_GRID, "extension") | dict.fromkeys(FOCAL_GAP, "focal")
+    return _analyze_column(root, parts, w_star, regime)
+
+
+def analyze_grid24_dir(root: str | Path, w_star: int, *, regime: str) -> dict[str, Any]:
+    """The same rule over ``GRID24``: the widths already run and those in ``grid24/``."""
+    parts = dict.fromkeys(GRID24, "grid24")
+    for part, widths in GRID24_HAVE[regime].items():
+        parts |= dict.fromkeys(widths, part)
+    return _analyze_column(root, parts, w_star, regime)
+
+
+def _analyze_column(
+    root: str | Path, parts: Mapping[int, str], w_star: int, regime: str
+) -> dict[str, Any]:
     base = pc.regime_base(regime)
     cells = {}
-    for w in sorted((*EXTENDED_GRID, *FOCAL_GAP)):
-        part = "focal" if w in FOCAL_GAP else "extension"
+    for w in sorted(parts):
         cells[w] = load_cell(
-            Path(root) / part / matrix_name(w, w_star),
+            Path(root) / parts[w] / matrix_name(w, w_star),
             expected_config=pc.matrix_cell(w, w_star, base=base),
             regime=regime,
         )
@@ -666,9 +695,11 @@ def width_table(edge: Mapping[int, Mapping[str, float]]) -> list[str]:
     ]
 
 
-def focal_markdown(report: Mapping[str, Any]) -> str:
+def focal_markdown(
+    report: Mapping[str, Any], title: str = "ADR-012 step 1c: focal baseline"
+) -> str:
     lines = [
-        f"# ADR-012 step 1c: focal baseline against three makers at {report['w_star']} "
+        f"# {title} against three makers at {report['w_star']} "
         f"({report['regime']} regime, n = {report['n_seeds']} seeds)",
         "",
         f"focal baseline = {report['focal']}",
@@ -716,27 +747,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     t.add_argument("--processes", type=int, required=True)
     t.add_argument("--out", default=str(RUN_DIR_DEFAULT / "timing"))
     r = sub.add_parser("run", help="run the matrix, the extension or the N = 1 profile")
-    r.add_argument("kind", choices=["matrix", "extension", "n1", "focal"])
+    r.add_argument("kind", choices=["matrix", "extension", "n1", "focal", "grid24"])
     r.add_argument("--runner", required=True)
     r.add_argument("--processes", type=int, required=True)
     r.add_argument("--seeds", required=True, help="a..b")
     r.add_argument("--out", help=f"default: {RUN_DIR_DEFAULT}; light: {LIGHT_RUN_DIR_DEFAULT}")
     a = sub.add_parser("analyze", help="read a run directory and write the report")
-    a.add_argument("kind", choices=["matrix", "extension", "n1", "focal"])
+    a.add_argument("kind", choices=["matrix", "extension", "n1", "focal", "grid24"])
     a.add_argument("--dir", required=True)
     a.add_argument("--report", required=True, help="path prefix; writes .json and .md")
     for command in (r, a):
         command.add_argument("--regime", choices=list(pc.REGIME_BASES), default="heavy")
-        command.add_argument("--w-star", type=int, help="focal only: the field's width")
+        command.add_argument("--w-star", type=int, help="focal and grid24: the field's width")
     c = sub.add_parser("cost", help="ADR-012 step 1b: the informed seats' edge against T")
     c.add_argument("--dir", required=True, help="the --out of phase6_light run --config")
     c.add_argument("--config", required=True)
     c.add_argument("--report", required=True, help="path prefix; writes .json")
     args = parser.parse_args(argv)
     try:
-        focal = getattr(args, "kind", None) == "focal"
+        focal = getattr(args, "kind", None) in ("focal", "grid24")
         if args.command != "timing" and focal != (getattr(args, "w_star", None) is not None):
-            raise RefusedError("--w-star is needed by focal and by nothing else")
+            raise RefusedError("--w-star is needed by focal and grid24, and by nothing else")
         if args.command == "timing":
             out = timing([args.runner], args.out, processes=args.processes)
             print(json.dumps(out, indent=2))
@@ -746,7 +777,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             root = Path(args.out or default) / args.kind
             use = "n1" if args.kind == "n1" else "matrix"
             if focal:
-                jobs = plan_focal(root, args.w_star, regime=args.regime)
+                column = plan_focal if args.kind == "focal" else plan_grid24
+                jobs = column(root, args.w_star, regime=args.regime)
             else:
                 plan = plan_n1 if args.kind == "n1" else plan_matrix
                 jobs = plan(root, grid, regime=args.regime)
@@ -763,9 +795,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             Path(args.report + ".json").write_text(report_json(cost), encoding="utf-8")
         else:
             root = Path(args.dir)
-            if focal:
+            if args.kind == "focal":
                 rep = analyze_focal_dir(root, args.w_star, regime=args.regime)
                 text, md = report_json(rep), focal_markdown(rep)
+            elif args.kind == "grid24":
+                rep = analyze_grid24_dir(root, args.w_star, regime=args.regime)
+                title = "Phase 6 headline plan, 24-width grid: focal baseline"
+                text, md = report_json(rep), focal_markdown(rep, title)
             elif args.kind == "n1":
                 rep: dict[str, Any] = analyze_n1_dir(root, GRID, regime=args.regime)
                 text = report_json(rep)
