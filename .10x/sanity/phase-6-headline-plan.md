@@ -8,13 +8,13 @@ ADR-006 fixes the protocol. This file fills in what it leaves open. Later edits 
 
 | Cell | Field (three seats) | Adaptive agent in seat 4 | Fixed-spread rival in seat 4 |
 |---|---|---|---|
-| A. fixed, frequent | makers at 16 | the FF mix | best width against that field |
-| B. fixed, selective | makers at 20 | the selective FF mix | best width against that field (19 so far) |
+| A. fixed, frequent | makers at 16 | the FF mix | 14 |
+| B. fixed, selective | makers at 20 | the selective FF mix | 19 |
 | C. learned, frequent | seats 5-7 of N4, frozen | seat 4's own N4 mix | step 7's width, frequent |
 | D. learned, selective | seats 5-7 of selective N4, frozen | seat 4's own mix | step 7's width, selective |
 
 - Every arm is `--mode evaluate`; the rival is `--swap 4:<width>`. The other dealers' drawn strategies are the same in both arms of a seed.
-- **Descriptive arms, outside the four-cell family:** the rival at 16 in cell B; and the rival at 10 in cell A if the baseline there moves off 10, as a link to 4b.
+- **Descriptive arms, outside the four-cell family:** the rival at 16 in cell B; and the rival at 10 in cell A, as a link to 4b (the baseline there moved from 10 to 14).
 
 ## The baseline grid
 
@@ -84,3 +84,4 @@ Seats 5-7 are the frozen average mixes of one co-training run. That is ADR-006's
 ## Edits after this commit
 
 - 2026-12-24: the user's approval recorded in the status line; "before any run of either" corrected, because step 1c itself had run.
+- 2026-12-24: baseline widths of cells A and B filled in (14 and 19).

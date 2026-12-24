@@ -133,3 +133,16 @@ Four makers at 20 against T, seeds 3,300-3,499, 400 runs, every integrity item p
 - **Frequent:** 7, 9, 11, 13, 14, 15, 17, 18, 19, 24, 32, 48 and 64 against three at 16, seeds 701-900. First, one cell already run (10 against 16) is repeated with the new runner and must match 4a's `summary.csv` byte for byte.
 - **Selective:** 7, 9, 11, 13, 14 and 15 against three at 20, seeds 2,200-2,399.
 - **Predictions.** Frequent: the best width moves off 10 (75%), to 13, 14 or 15 (70%), at a mean E of 27,000 to 40,000. Nothing at 17 or wider wins. Selective: 19 stays the best (97%).
+
+## The 24-width grid, results (2026-12-24)
+
+The repeated cell (10 against 16) is byte-identical to 4a's. 3,800 runs, none refused or failed. Reports: `grid24_report` in `phase4a_tune` and `phase4a_tune_light`.
+
+| Frequent, w' | 9 | 10 | 11 | 12 | 13 | **14** | 15 | 16 | 64 |
+|---|---|---|---|---|---|---|---|---|---|
+| mean E | 26,162 | 26,516 | 24,956 | 26,281 | 27,805 | **28,980** | 26,505 | -1,398 | 5,869 |
+
+- **Frequent: the baseline is 14**, 28,980 [25,434, 32,364], against 26,516 for 10. The top is flat from 9 to 15, so the choice inside it is close to a tie. The coarse grid understated the rival by about 2,500 tick-shares, which is small next to 4b's lead of 71,340 over the 10-tick maker (other seeds, so not a recomputed difference).
+- **Selective: 19 stays the baseline**, 5,291. None of the added widths earns more than 0.
+- **Field:** with this column, g(16) is 30,378 instead of 27,914. The field stays at 16.
+- **Predictions:** all right. The mean E is at the low end of the predicted 27,000 to 40,000.
