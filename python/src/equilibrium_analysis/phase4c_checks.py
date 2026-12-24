@@ -101,7 +101,7 @@ def structural_from_play(profiles: np.ndarray) -> np.ndarray:
 @dataclass(frozen=True)
 class Pair:
     """One (seat, k) deviation. ``upper``, ``lower`` and ``boot_upper`` are None for a
-    zero-sample-variance d_k that is not structurally zero."""
+    zero-sample-variance d_k that is neither structurally zero nor ``concentrated``."""
 
     seat: int  # learner index
     k: int
@@ -113,6 +113,37 @@ class Pair:
     boot_upper: float | None
     structural: bool
     zero_variance: bool
+    concentrated: bool = False
+
+
+@dataclass(frozen=True)
+class Concentrated:
+    """Check 3b, a learner that played k on every sampled profile but not in every non-voided
+    episode (ADR-011 s7). d_k is 0 on every seed only because the sample never drew the other
+    episodes. Those hold the exact share ``other_share`` of the joint distribution, so
+    |E[d_k]| <= 2 x payoff_bound x other_share, if no expected payoff exceeds payoff_bound."""
+
+    seat: int  # learner index
+    k: int
+    other_share: float  # 1 - p_k
+    payoff_bound: float  # B
+
+    @property
+    def bound(self) -> float:
+        return 2.0 * self.payoff_bound * self.other_share
+
+
+def concentrated_play(
+    sampled: np.ndarray, played: np.ndarray, payoff_bound: float
+) -> list[Concentrated]:
+    """``sampled`` [seed, learner] and ``played`` [non-voided episode, learner]."""
+    out = []
+    for i in range(sampled.shape[1]):
+        k = int(sampled[0, i])
+        other = float(np.mean(played[:, i] != k))
+        if np.all(sampled[:, i] == k) and other > 0.0:
+            out.append(Concentrated(i, k, other, payoff_bound))
+    return out
 
 
 @dataclass(frozen=True)
@@ -126,17 +157,22 @@ class GainReading:
 
 
 def pair_bounds(
-    d: np.ndarray, seat: int, k: int, structural: bool, *, alpha_lower: float, n_resamples: int
-) -> Pair:
+    d: np.ndarray, seat: int, k: int, structural: bool, *, alpha_lower: float, n_resamples: int,
+    concentrated: Concentrated | None = None,
+) -> Pair:  # fmt: skip
     """The bounds of one (seat, k): the t upper bound at ALPHA, the t lower bound at
     ``alpha_lower`` and the percentile-bootstrap upper bound at ALPHA. The t quantile is
     ``phase4b_gate``'s, so at least 11 seeds are needed.
 
     When every value of d_k is equal there is no bound and the item is inconclusive, unless d_k
-    is structurally zero (bound exactly 0). Only the bootstrap items, such as HS-4, return the
-    constant as their bound."""
+    is structurally zero (bound exactly 0) or ``concentrated`` (its known bound, and the
+    negative of it below, which can never read "against"). Only the bootstrap items, such as
+    HS-4, return the constant as their bound."""
     if structural:  # gain 0 exactly
         return Pair(seat, k, 0.0, 0.0, None, 0.0, 0.0, 0.0, True, False)
+    if concentrated is not None:
+        b = concentrated.bound
+        return Pair(seat, k, 0.0, 0.0, None, b, -b, b, False, False, concentrated=True)
     d = np.asarray(d, dtype=float)
     n = d.size
     mean = float(np.mean(d))
@@ -167,6 +203,7 @@ def read_gains(
     *,
     delta: float = DELTA,
     n_resamples: int = pm.BOOTSTRAP_RESAMPLES,
+    concentrated: Sequence[Concentrated] = (),
 ) -> GainReading:
     """The three-way reading of one item. ``gains`` [seed, learner, 12]; the lower bounds are
     Bonferroni over the 12 x N pairs. "supports" needs every upper bound, t and bootstrap, at or
@@ -174,10 +211,11 @@ def read_gains(
     gains = np.asarray(gains, dtype=float)
     n_learners = gains.shape[1]
     alpha_lower = ALPHA / (NUM_STRATEGIES * n_learners)
+    known = {(x.seat, x.k): x for x in concentrated}
     pairs = [
         pair_bounds(
             gains[:, i, k], i, k, bool(structural[i][k]),
-            alpha_lower=alpha_lower, n_resamples=n_resamples,
+            alpha_lower=alpha_lower, n_resamples=n_resamples, concentrated=known.get((i, k)),
         )
         for i in range(n_learners)
         for k in range(NUM_STRATEGIES)

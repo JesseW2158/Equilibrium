@@ -232,6 +232,39 @@ def test_constant_zero_gains_are_inconclusive_unless_structural():
     assert r.pairs[3].structural and r.pairs[3].upper == 0.0 and r.pairs[3].lower == 0.0
 
 
+def test_concentrated_play_is_found_from_the_sample_and_the_episodes():
+    played = np.array([[3, 0], [3, 1], [3, 0], [5, 0]])  # p_3 = 3/4 at seat 0, p_0 = 3/4 at 1
+    found = c.concentrated_play(np.array([[3, 0], [3, 1], [3, 0]]), played, 1_000.0)
+    assert found == [c.Concentrated(0, 3, 0.25, 1_000.0)]  # seat 1's sample is mixed
+    assert found[0].bound == 500.0
+    # never anything else: that is the structural case, not this one
+    assert c.concentrated_play(np.full((3, 1), 3), np.full((9, 1), 3), 1_000.0) == []
+
+
+@pytest.mark.parametrize(
+    "other_share, reading, eps", [(0.01, "supports", 3_000.0), (0.02, "inconclusive", 6_000.0)]
+)
+def test_the_concentrated_bound_decides_and_never_reads_against(other_share, reading, eps):
+    d = gains_of({3: np.zeros(20)}, 20)
+    rule = [c.Concentrated(0, 3, other_share, 150_000.0)]
+    assert read(d).reading == "inconclusive"  # without the rule
+    r = read(d, concentrated=rule)
+    p = r.pairs[3]
+    assert r.reading == reading and r.epsilon_upper == pytest.approx(eps)
+    assert p.concentrated and not p.structural and not p.zero_variance
+    assert p.upper == p.boot_upper == -p.lower == pytest.approx(eps)
+    assert not r.above_zero
+
+
+def test_the_concentrated_rule_touches_no_other_zero_variance_pair():
+    d = gains_of({3: np.zeros(20), 4: np.zeros(20)}, 20)
+    r = read(d, concentrated=[c.Concentrated(0, 3, 0.001, 1_000.0)])
+    assert r.reading == "inconclusive" and r.pairs[4].zero_variance
+    wiggle = np.where(np.arange(20) % 2 == 0, 1.0, -1.0)
+    d = gains_of({3: np.zeros(20), 5: 6_000.0 + wiggle}, 20)
+    assert read(d, concentrated=[c.Concentrated(0, 3, 0.001, 1_000.0)]).reading == "against"
+
+
 def test_against_from_one_valid_pair_beside_a_zero_variance_pair():
     wiggle = np.where(np.arange(20) % 2 == 0, 1.0, -1.0)
     r = read(gains_of({3: np.zeros(20), 5: 6_000.0 + wiggle}, 20))

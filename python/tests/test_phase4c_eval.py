@@ -12,6 +12,7 @@ import dataclasses
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -1647,6 +1648,64 @@ FAILS = {
     "inconclusive": (ff_deviation(lambda s: 30_000.0 * (-1) ** s), "FF-BR", "inconclusive"),
     "Ho-Stoll": ({"eval_seed": higher_quotes_with_inventory}, "HS-4", None),
 }
+
+
+@pytest.mark.parametrize(
+    "scale, big_u, void_other, status, other_share, payoff_bound",
+    [
+        (1_000.0, None, False, "pass", 0.2, 1_000.0),
+        (100_000.0, None, False, "fail", 0.2, 100_000.0),
+        (1_000.0, 60_000.0, False, "fail", 0.2, 60_000.0),  # an evaluation above S raises B
+        (1_000.0, None, True, "pass", 1 / 9, 1_000.0),  # voided: neither in p_k nor in B
+    ],
+)
+def test_a_concentrated_learner_is_bounded_and_not_failed_by_its_sampling(
+    tmp_path, monkeypatch, scale, big_u, void_other, status, other_share, payoff_bound
+):
+    """N = 4, learner 0 plays 3 except in episodes 8 and 9, which no evaluation seed draws."""
+    plain = episode_profiles
+
+    def concentrated(pop):
+        profiles = plain(pop)
+        if pop == "n4":
+            for ep, profile in enumerate(profiles):
+                profile[0] = 5 if ep >= 8 else 3
+        return profiles
+
+    monkeypatch.setattr(sys.modules[__name__], "episode_profiles", concentrated)
+
+    def episodes(pop, header, lines):
+        header["scale"] = scale
+        if pop == "n4" and big_u is not None:
+            lines[2]["u"][1][7] = -big_u
+        if pop == "n4" and void_other:
+            lines[9].update(voided=True, u=None, u_other=None)
+
+    def draw(pop, source, seed, line):
+        if pop == "n4" and source == "joint" and line["source_episode"] >= 8:
+            line.update(source_episode=0, profile=concentrated(pop)[0])
+
+    world = build(tmp_path, tweaks={
+        "episodes": episodes, "final": lambda pop, doc: doc.update(scale=scale), "dev_line": draw,
+    })  # fmt: skip
+    run(world, tmp_path / "out")
+    report = report_of(tmp_path / "out")
+    item = one(report, "CCE-4")
+    assert item["status"] == status
+    (found,) = item["detail"]["concentrated"]
+    assert (found["seat"], found["k"], found["payoff_bound"]) == (4, 3, payoff_bound)
+    assert found["other_share"] == pytest.approx(other_share)
+    assert found["bound"] == pytest.approx(2 * payoff_bound * other_share)
+    assert item["detail"]["reading_without_the_rule"] == "inconclusive"
+    assert "without the concentrated-play rule: inconclusive" in item["note"]
+    # the reported variants keep the zero-variance rule, and check 3 has no such pair
+    others = [i for i in report["items"] if "pairs" in i["detail"] and i is not item]
+    assert others and all(i["detail"]["concentrated"] == [] for i in others)
+    variants = [
+        i for i in others
+        if i["config"].startswith("n4") and i["detail"]["pairs"][3]["zero_variance"]
+    ]  # fmt: skip
+    assert len(variants) == 2 and all(i["detail"]["reading"] == "inconclusive" for i in variants)
 
 
 @pytest.mark.parametrize("name", list(FAILS))

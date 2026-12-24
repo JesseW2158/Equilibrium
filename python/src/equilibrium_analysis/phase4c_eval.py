@@ -27,6 +27,7 @@ import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -225,24 +226,41 @@ def gains_item(
         raise Unevaluable(f"{pop} {source}: seeds missing or halted")
     u = run.u[_payoff_key(learning.estimator, variant)]
     learners = range(len(learning.seats))
+    concentrated: list[c.Concentrated] = []
     if source == "frozen":
         gains = [c.deviation_gains(u[:, i], learning.mixes[i]) for i in learners]
         structural = np.array([c.structural_from_mix(learning.mixes[i]) for i in learners])
         baseline = [u[:, i] @ learning.mixes[i] for i in learners]
     else:
         gains = [c.realized_gains(u[:, i], run.profiles[:, i]) for i in learners]
-        structural = c.structural_from_play(learning.profiles[~learning.voided])
+        ok = ~learning.voided
+        structural = c.structural_from_play(learning.profiles[ok])
+        if variant == "primary":  # S and the episodes' payoffs are in this payoff's units
+            payoff_bound = max(learning.scale, float(np.max(np.abs(learning.u[ok]))))
+            concentrated = c.concentrated_play(run.profiles, learning.profiles[ok], payoff_bound)
         baseline = [u[np.arange(len(u)), i, run.profiles[:, i]] for i in learners]
-    reading = c.read_gains(
-        np.stack(gains, axis=1), structural,
+    read = partial(
+        c.read_gains, np.stack(gains, axis=1), structural,
         delta=settings.delta, n_resamples=settings.n_resamples,
     )  # fmt: skip
+    reading = read(concentrated=concentrated)
+    without_rule = read().reading if concentrated else reading.reading
     over_uniform = c.uniform_gain(u)
     notes = [reading.reading]
     if reading.reading == "supports" and c.vacuous(over_uniform, settings.delta):
         notes[0] = NOT_DISCRIMINATING
     if reading.above_zero:
         notes.append("some deviation's lower bound is above 0")
+    if concentrated:
+        notes.append(
+            "concentrated play (seat, k, 1 - p_k, B, bound): "
+            + ", ".join(
+                f"({learning.seats[x.seat]}, {x.k}, {x.other_share:.4g}, {x.payoff_bound:.6g}, "
+                f"{x.bound:.6g})"
+                for x in concentrated
+            )
+            + f"; without the concentrated-play rule: {without_rule}"
+        )
     seats = []
     for i, seat in enumerate(learning.seats):
         mean = float(np.mean(baseline[i]))
@@ -280,6 +298,11 @@ def gains_item(
             "discriminating": not c.vacuous(over_uniform, settings.delta),
             "payoff": _payoff_key(learning.estimator, variant),
             "seats": seats,
+            "concentrated": [
+                {**vars(x), "seat": learning.seats[x.seat], "bound": x.bound}
+                for x in concentrated
+            ],
+            "reading_without_the_rule": without_rule,
             "pairs": [
                 {**vars(p), "seat": learning.seats[p.seat]} for p in reading.pairs
             ],
