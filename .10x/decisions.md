@@ -971,3 +971,13 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 - **Integrity:** all pass, and no run diverges in about 4 million learning runs. The largest gap in the stability test was 269 ticks of 1,000.
 - **LOOK** not flagged. **Too-good trigger (a)** may fire (35%): the learner picks the best of 12 strategies, and 4b's D0 was already at 112,967 against 130,000. (b) does not fire.
 - **inventory_fund:** every interval contains 0. **ANCHOR** passes at FF and N = 4 (85%); N = 1 is the likeliest to fail (30%), because one dealer faces no other maker.
+
+### 2026-12-24 — The four learning runs finished clean; the `learning` analysis (checks 1 and 2) is done
+- All on `home`, build 8a7e053 (gcc-release, clean; core, io and apps are identical to d0446a0, on which REPRO passed): FF 12-23 20:03 to 23:42, N4 to 12-24 10:26, N2 to 16:39, N1 to 19:21. Each exit 0, 40,000 of 40,000 episodes, 0 voided, 0 reproduce failures, 0 diverged, 0 integrity counts, **0 clipped evaluations** (so S was never reset). SHA-256 of every file matches after the copy to this laptop.
+- Accepted hashes, as recorded before: config FF 7ca7438b112d60dd, N4 61ce61a2c648785c, N2 3bfb012c2e2a64a8, N1 fd18eecf8f931559; learn FF 91e7e3355dfe2ff6, N4 2b3422dffc116836, N2 908a0841db74ed22, N1 aa7676b7eff70a63.
+- **Check 1** (raw epsilon, tick-shares per episode): at most 0.26 FF, 1.88 N4, 0.27 N2, 0.68 N1. **Check 2** (L1, average mix at E against E/2): at most 0.0044. Training diagnostics on one learning seed, not evidence of an equilibrium.
+- **Every learner settled on one strategy** (99.77% to 99.998% of its episodes). Epsilon is this small because of that: once one regret is positive and the rest are negative, play stops moving and epsilon falls as 1/E.
+- **Predictions:** check 1 right (below 500). Check 2 right at FF and N1; at N4 and N2 the learners did not chase each other, against my expectation. FF settles on one strategy: right.
+- **Consequence stated before the attempt:** 3b's concentrated-play rule will probably decide pairs in both CCE items. The reading without it is reported beside each.
+- The preconditions of the attempt hold. **Next: the attempt, once, on 51,200-51,399** (`C:/eqb/attempt.sh real`, the same binary), then the `attempt` analysis against d79cb89.
+- Output: `data/sim_results/phase4c_learn/` and `phase4c_learning_analysis/` (gitignored).
