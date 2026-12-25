@@ -1032,3 +1032,7 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 - `python -m equilibrium_analysis.charts`: the seven charts of spec section 7, static PNGs, one subcommand each. matplotlib is a new dependency. Rendered from 4b's and 4c's recorded runs; the seat-swap chart is ready but has only been drawn from a fabricated report. The regret curves equal 4c's learning analysis at every stored point.
 - Seen in the charts, not tested: the market spread widens every 500 steps in all four 4c populations, which is the institutional trader's cycle (100 steps active, 400 not).
 - **GitHub Actions refused every job from 6a6ab2f on (billing or spending limit).** No CI result exists for f03881c, 215ca7e or later. The full Python suite passed locally at 215ca7e's content (1949 passed, 3 skipped); no C++ file changed since the last green CI run (3724fca).
+
+### 2026-12-25 — Selective N4 learning rerun after a system crash
+- The `home` laptop crashed at about 02:17 (Windows bugcheck 0xEF, CRITICAL_PROCESS_DIED) and rebooted at 02:31. N4 had run since 00:08. Its `episodes.jsonl` was 0 bytes on disk, so no output was read or could be.
+- By the crash rule the job is rerun whole: same runner (SHA-256 70157e37...6d175, checked after the crash), config, learn file and arguments, from episode 0, started 02:36. The crashed folder is kept as `N4_crash1`. FF had finished and been copied before the crash; it is not affected.
