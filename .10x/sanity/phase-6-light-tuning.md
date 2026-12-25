@@ -196,3 +196,17 @@ The repeated cell (10 against 16) is byte-identical to 4a's. 3,800 runs, none re
 - Same build (19d4d6c). Step 8 on 3,300-3,499 for FF and N4, against 4c's mixes. Step 7 selective on 2,900-3,099, only if step 8 passes for N4.
 - **Step 8 predictions.** FF passes all conditions (85%), with a ratio of informed shares between 0.45 and 0.60 (85%). N4 passes all (70%); the likeliest failures are condition 1, since dealers that quote behind may cut informed volume in both markets, and the spread's stationarity. No diverged run (97%).
 - **Step 7 predictions.** The best width is 48 or 64 (80%). Every width from 1 to 4 loses money (85%). The best mean E is between 0 and 10,000 (85%).
+
+## Step 8: result (2026-12-25). FF passes, N4 fails condition 4
+
+Seeds 3,300-3,499, build 19d4d6c. Integrity passes in all four arms, no diverged run. mixes_hash: selective FF 14919bab7c9c3aeb, N4 c34a1b73bd11774f; 4c's as before.
+
+| Selective arm | 1 informed shares, ratio | 2 ANCHOR | 3 ln distance from V | 4 ST1 (spread) | ST2 | ST3 | Verdict |
+|---|---|---|---|---|---|---|---|
+| FF | 0.465 [0.462, 0.469] | -0.017 [-0.039, 0.004] | 0.375 [0.369, 0.381] | -0.016 [-0.039, 0.008] | pass | pass | passes |
+| N4 | 0.379 [0.375, 0.382] | -0.019 [-0.042, 0.005] | 0.421 [0.416, 0.427] | **-0.025 [-0.062, 0.013]** | pass | pass | **fails** |
+
+- **The failure:** ST1 needs the whole interval inside [-0.05, 0.05]. The estimate is inside and the interval contains 0, but its lower end is -0.062. By ADR-012 this goes to the user. Step 7 in the selective regime is held.
+- **Diagnosis, after the result, on the same runs** (no new seeds, no payoff read). The share of stressed steps is 1.2 points lower in the late window than in the early one on these seeds, the same in every arm because V's regime path is exogenous. The per-seed change in log spread correlates 0.87 with the per-seed change in that share. With that change regressed out the estimate is 0.005 +-0.018. In quiet steps alone the spread is 2.90 early and 2.87 late. All four arms, 4c's included, have the same sign, and their per-seed values correlate at 0.90 or more.
+- **Why this arm and not the others:** its stressed spread is 2.5 times its quiet one (7.3 against 2.9 ticks), so the same chance in the regime path moves it most: per-seed sd 0.268, against 0.131 to 0.170 in the other arms.
+- **Predictions:** FF right. For N4 I gave 70% to a pass; the failure is one of the two I named.
