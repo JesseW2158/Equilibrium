@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Analysis layer (metrics and plots) for the Equilibrium market-making simulator."
 requires-python = ">=3.12"
 dependencies = [
+    "matplotlib>=3.11.2",
     "numpy>=2.5.4",
 ]
 
