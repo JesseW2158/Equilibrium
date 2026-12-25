@@ -154,3 +154,10 @@ The repeated cell (10 against 16) is byte-identical to 4a's. 3,800 runs, none re
 - **Hashes:** config FF 2becbc93dc316df0, N4 36e1969b47c5e0d8; learn FF 240997886f7d0f1e, N4 d9f5bda8491e0d74.
 - **4c's rules apply:** clip.json, exit codes and counts are read first; more than 0.1% clipped resets S once and restarts from episode 0; a crash reruns whole; a diverged run stops learning.
 - **Predictions.** Both runs finish with nothing clipped or diverged (95%). Every learner ends on one strategy for more than 99% of its episodes (90%), with the last switch before episode 1,000 (85%). FF: join or behind with s = 1 (75%), f = 1 (80%). N4: at least three of four seats behind (75%), at least two on s = 4 (65%), at least three on f = 1 (70%). Whether seat 4 has the same strategy as in 4c: about 25%, no better than chance among the likely ones.
+
+## Step 7, frequent regime: before the run (2026-12-25)
+
+- **Order:** the plan lists step 7 after step 8. The frequent half uses only 4c's finished N = 4 mixes and nothing selective, so it is run now, while the selective N = 4 run is still learning. Step 8 cannot change it, and neither can its result change step 8. The selective half waits for step 8.
+- **Run:** seat 4 replaced by a fixed-spread maker, 24 widths, seeds 3,100-3,299, build 19d4d6c (`C:/eqb/l6`), config 61ce61a2c648785c, learn 2b3422dffc116836, mixes 4c's `N4/final.json`. Rule as in ADR-012: largest mean E, ties to the smaller.
+- **Premises.** The three dealers quote about 4 ticks each side of the price and follow it, so a narrow fixed maker competes with them for flow and is picked off by informed traders. A wide one trades only when the dealers' quotes are swept, mostly by the institutional trader.
+- **Predictions.** The best width is 14 or more (75%), and 20 or more (50%). Every width from 1 to 4 loses money (85%). The best mean E is above 0 (90%) and below the 28,980 of the fixed field (85%).
