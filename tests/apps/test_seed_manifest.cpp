@@ -220,6 +220,8 @@ TEST_CASE("seed manifest: the parser is strict", "[seed_manifest]") {
     mutated([](Json& j) { j.erase("test_from"); });
     mutated([](Json& j) { j.erase("modes"); });
     mutated([](Json& j) { j["modes"]["gate"] = Json::array(); });
+    mutated([](Json& j) { j["modes"][""] = Json::array(); });  // no key is optional there
+    mutated([](Json& j) { j[""] = 1; });
     mutated([](Json& j) { j["modes"].erase("shadow"); });
     mutated([](Json& j) { j["modes"] = Json::array(); });
     mutated([](Json& j) { j["test_from"] = "1000"; });

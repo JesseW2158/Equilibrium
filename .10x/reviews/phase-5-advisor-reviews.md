@@ -27,3 +27,9 @@ Asked after step 1's result. Verdict: changes required; keep L5 but rename it, a
 ## Phase 6 headline plan, review 1 (2026-12-24)
 
 Verdict on draft 1: changes required, 7 blocking and 7 non-blocking, all applied in draft 2. The main one: the target of 1,000 tick-shares would need about 128,000 seeds (4b's paired sd in `pnl_fund` is about 182,500), so the cap of 10,000 was certain to bind. The rest: the runner refuses test seeds in every mode, the too-good trigger could not be computed, a single diverged run could have deadlocked the void rule, and the plan did not say what "learned field" means if 4c's checks fail. The advisor asked for the user's yes on the grid, the target and cap, and the divergence rule.
+
+## Headline tool, code review (2026-12-24), at 19d4d6c
+
+Verdict: changes required, 2 blocking and 10 non-blocking; no re-review needed if applied as written. **Applied:** B1 (a builder violation alone holds the reading and does not void; `power` keeps the seed), B2 (outside plumbing `analyze` needs a committed `python/` and records its tree hash), N1 to N7 and N10, plus a `compare` subcommand for an interrupted run. **Left to do by hand:** compare n with `combine` when the test interval is committed, pin the interval in the manifest tests and remove it after the reading (N9), check disk space before the run (N8: 558 GB free on 2026-12-24). A builder violation and the `diverged_seeds` check have been tested only with a fake runner, because no plumbing seed diverged.
+
+The advisor's review of 4c's result added: keep seat 4, and show both arms' own means in the cell sentence. Applied, tests first.

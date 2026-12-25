@@ -165,7 +165,10 @@ class FakeRunner:
             mine[5]["mean_sq_inventory"] = f.msq
             mine[5]["max_drawdown_fund"] = f.drawdown
             rows += mine
-            if abs(f.ref_above_v) > 1_000:
+            if abs(f.ref_above_v) > 1_000 or any(
+                d["builder_violations"] or d["estimators_consistent"] is not True
+                for d in data.meta.get("dealers", [])
+            ):
                 diverged.append(seed)
             if log == "full":
                 seed_dir = write_item(out, (data, tr, []))
@@ -261,6 +264,8 @@ def make_world(root: Path, *, test_interval=BLOCK, commit: bool = True) -> World
     (repo / ".10x" / "sanity" / "phase-6-headline-plan.md").write_bytes(PLAN_TEXT)
     (repo / "configs").mkdir()
     (repo / "mixes").mkdir()
+    (repo / "python").mkdir()
+    (repo / "python" / "analysis.py").write_text("x = 1\n", "utf-8")
     for cell in CELLS:
         (repo / "configs" / f"{cell.lower()}.json").write_text(json.dumps(config(cell)), "utf-8")
         (repo / "mixes" / f"{cell}.json").write_text(f"mixes of {cell}", "utf-8")
@@ -425,13 +430,13 @@ def test_run_needs_committed_and_unmodified_files(tmp_path, capsys, path, state)
     file = world.repo / path
     if state == "modified":
         file.write_bytes(file.read_bytes() + b"\n")
+        why = "has uncommitted changes"
     else:
         git(world.repo, "rm", "-q", "--cached", path)
-        world_status = "is not committed"
         git(world.repo, "commit", "-q", "-m", "drop")
-        assert world_status
+        why = "is not committed"
     assert run(world, tmp_path / "run") == 2
-    assert path in capsys.readouterr().err
+    assert f"{path} {why}" in capsys.readouterr().err
     assert not (tmp_path / "run").exists()
 
 
@@ -543,7 +548,8 @@ def test_the_reading_of_a_clean_run(tmp_path, capsys) -> None:
     low, high = cell["pnl_fund"]["diff_98_75"]["low"], cell["pnl_fund"]["diff_98_75"]["high"]
     assert cell["sentence"] == (
         "In cell A (fixed field, frequent regime), the frozen adaptive maker earned more than the "
-        f"best fixed width on the grid, by {np.mean(a - r):.6g} [{low:.6g}, {high:.6g}]"
+        f"best fixed width on the grid, by {np.mean(a - r):.6g} [{low:.6g}, {high:.6g}]; "
+        f"mean per run: adaptive {np.mean(a):.6g}, fixed {np.mean(r):.6g}"
     )
     assert cell["diverged"]["adaptive"] == cell["diverged"]["rival"] == 0
     assert cell["diverged"]["without"] == cell["pnl_fund"]
@@ -557,7 +563,12 @@ def test_the_reading_of_a_clean_run(tmp_path, capsys) -> None:
     for statement in h.STATEMENTS:
         assert statement in markdown
     assert "PLUMBING" not in markdown
+    assert "diverged runs kept" not in markdown
+    assert "## Also reported\n\nThese rows are descriptive, not findings.\n" in markdown
     integrity = doc_of(tmp_path / "out", "integrity")
+    tree = ld._git(world.repo, "rev-parse", "HEAD:python").stdout.strip()
+    assert report["python_tree"] == integrity["python_tree"] == tree
+    assert len(tree) == 40
     assert integrity["void"] is False
     assert {i["status"] for i in integrity["items"]} == {"pass"}
     ids = {i["id"] for i in integrity["items"]}
@@ -593,7 +604,8 @@ def test_no_difference_and_a_field_that_does_not_hold(tmp_path) -> None:
     assert analyze(world, run_dir, tmp_path / "out") == 0
     report = doc_of(tmp_path / "out", "report")
     assert report["cells"]["C"]["sentence"] == (
-        "In cell C (learned field, frequent regime): no difference shown."
+        "In cell C (learned field, frequent regime): no difference shown; "
+        "mean per run: adaptive 80, fixed 80"
     )
     assert report["holds_in_both_markets"] == {"fixed": False, "learned": False}
 
@@ -618,17 +630,100 @@ def test_diverged_seeds_stay_in_the_headline_and_are_shown_without(tmp_path) -> 
     )
     markdown = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
     assert "diverged runs: adaptive 1, fixed 0" in markdown
+    kept_note = " (diverged runs kept: adaptive 1, fixed 0)"
+    assert cell["sentence"].startswith("In cell A (fixed field, frequent regime), the frozen")
+    assert "]; mean per run: adaptive " in cell["sentence"]
+    assert cell["sentence"].endswith(kept_note)
+    assert cell["sentence"] in markdown
 
 
-def test_diverged_seeds_that_are_not_named_are_said_so(tmp_path) -> None:
-    def root(cell, swap, log, meta):
-        if cell == "B" and swap == 19 and log == "summary":
-            meta["diverged_runs"] = 1  # no seed named and none of the full seeds shows it
+def test_a_cell_with_no_difference_still_says_its_diverged_runs(tmp_path) -> None:
+    def world_of(cell, swap, seed):
+        f = Fill(10)  # both arms alike
+        if cell == "C" and swap == 12 and seed == BLOCK[0]:
+            f.ref_above_v = 2_000
+        return f
 
-    world, run_dir = done(tmp_path, root_tweak=root)
+    world, run_dir = done(tmp_path, world=world_of)
     assert analyze(world, run_dir, tmp_path / "out") == 0
+    assert doc_of(tmp_path / "out", "report")["cells"]["C"]["sentence"] == (
+        "In cell C (learned field, frequent regime): no difference shown; "
+        "mean per run: adaptive 100, fixed 100 (diverged runs kept: adaptive 0, fixed 1)"
+    )
+
+
+def one_unnamed(cell, swap, log, meta):
+    if cell == "B" and swap == 19 and log == "summary":
+        meta["diverged_runs"] = 1  # no seed named and none of the full seeds shows it
+
+
+def one_extra_name(cell, swap, log, meta):
+    if cell == "A" and swap is None and log == "full":
+        meta["diverged_seeds"] = [BLOCK[0]]  # named, but not counted
+
+
+@pytest.mark.parametrize("root_tweak", [one_unnamed, one_extra_name])
+def test_diverged_seeds_that_do_not_match_their_count_are_refused(
+    tmp_path, capsys, root_tweak
+) -> None:
+    world, run_dir = done(tmp_path, root_tweak=root_tweak)
+    assert analyze(world, run_dir, tmp_path / "out") == 2
+    assert "diverged_seeds" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+def test_diverged_seeds_that_are_not_named_are_said_so_in_plumbing(tmp_path) -> None:
+    world = make_world(tmp_path, test_interval=None, commit=False)
+    fake = FakeRunner(world.repo, root_tweak=one_unnamed)
+    seeds = f"{PLUMBING[0]}..{PLUMBING[1]}"
+    assert run(world, tmp_path / "run", fake, extra=("--plumbing", "--seeds", seeds)) == 0
+    assert analyze(world, tmp_path / "run", tmp_path / "out", extra=("--plumbing",)) == 0
     diverged = doc_of(tmp_path / "out", "report")["cells"]["B"]["diverged"]
     assert diverged["rival"] == 1 and diverged["without"] is None
+
+
+# --------------------------------------------------------------------------------------
+# analyze: builder violations are held, not void
+# --------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "cell, swap, seed",
+    [
+        ("A", None, BLOCK[1]),  # beyond the full-log seeds: the summary run alone shows it
+        ("C", 12, BLOCK[0]),  # a rival with dealer seats, in both runs
+    ],
+)
+def test_a_builder_violation_holds_the_reading_and_keeps_the_seed(
+    tmp_path, capsys, cell, swap, seed
+) -> None:
+    name = f"{cell}_adaptive" if swap is None else f"{cell}_w{swap}"
+
+    def tweak(c, s, log, at, meta):
+        if (c, s, at) == (cell, swap, seed) and "dealers" in meta:
+            meta["dealers"][0]["builder_violations"] = 2
+
+    world, run_dir = done(tmp_path, tweak=tweak)
+    capsys.readouterr()
+    assert analyze(world, run_dir, tmp_path / "held") == 3
+    fired = [f"builder violation {name}"]
+    assert f"HELD for the advisor before any reading: {fired[0]}\n" in capsys.readouterr().out
+    integrity = doc_of(tmp_path / "held", "integrity")
+    assert integrity["void"] is False and integrity["held_for_advisor"] == fired
+    assert {i["status"] for i in integrity["items"]} == {"pass"}
+
+    release = ("--release", "no defect", "--held-run", str(tmp_path / "held"))
+    assert analyze(world, run_dir, tmp_path / "out", extra=release) == 0
+    report = doc_of(tmp_path / "out", "report")
+    assert report["held_for_advisor"] == fired
+    got = report["cells"][cell]
+    assert got["n"] == 4 and got["diverged"]["adaptive" if swap is None else "rival"] == 1
+    a, r = pnl(cell, None), pnl(cell, RIVAL[cell])
+    assert got["pnl_fund"]["diff_95"] == interval(pm.mean_diff_ci(a, r, n_resamples=200))
+    kept = np.array([s != seed for s in seeds_of()])
+    assert got["diverged"]["without"]["diff_95"] == interval(
+        pm.mean_diff_ci(a[kept], r[kept], n_resamples=200)
+    )
 
 
 # --------------------------------------------------------------------------------------
@@ -660,6 +755,16 @@ def floor_broken(cell, swap, log, seed, meta):
         meta["dealers"][1]["floor_violations"] = 1
 
 
+def floor_broken_full(cell, swap, log, seed, meta):
+    if cell == "C" and swap is None and log == "full" and seed == BLOCK[0]:
+        meta["dealers"][1]["floor_violations"] = 1
+
+
+def inconsistent(cell, swap, log, seed, meta):
+    if cell == "D" and swap is None and seed == BLOCK[1]:
+        meta["dealers"][0]["estimators_consistent"] = False
+
+
 def unpaired(cell, swap, log, seed, meta):
     if cell == "D" and swap == 7 and seed == BLOCK[0]:
         meta["config"]["seats"][6]["skew_multiplier"] += 1.0
@@ -672,6 +777,8 @@ def unpaired(cell, swap, log, seed, meta):
         ({"world": full_differs}, "FULL-EQ"),
         ({"tweak": rejected}, "MK4"),
         ({"tweak": floor_broken}, "DL-FLOOR"),
+        ({"tweak": floor_broken_full}, "DL-FLOOR"),
+        ({"tweak": inconsistent}, "DL-EST"),
         ({"tweak": unpaired}, "PAIR"),
     ],
 )
@@ -726,10 +833,48 @@ def test_an_unfinished_arm_is_refused(tmp_path) -> None:
     assert analyze(world, run_dir, tmp_path / "out") == 2
 
 
-def test_analyze_reads_only_the_manifests_test_block(tmp_path) -> None:
+def test_analyze_reads_only_the_manifests_test_block(tmp_path, capsys) -> None:
     world, run_dir = done(tmp_path)
     (world.repo / "configs" / "seeds.json").write_text(json.dumps(manifest_doc(None)), "utf-8")
+    world.commit()
+    capsys.readouterr()
     assert analyze(world, run_dir, tmp_path / "out") == 2
+    assert "test_interval" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "path, file",
+    [
+        ("python", "python/analysis.py"),
+        ("python", "python/untracked.py"),
+        ("configs/seeds.json", "configs/seeds.json"),
+    ],
+)
+def test_analyze_needs_the_analysis_paths_as_committed(tmp_path, capsys, path, file) -> None:
+    world = make_world(tmp_path)
+    with (world.repo / file).open("a", encoding="utf-8") as handle:
+        handle.write("\n")
+    # refused before any run is loaded: there is none here
+    assert analyze(world, tmp_path / "no run", tmp_path / "out") == 2
+    assert f"{path} has uncommitted changes" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_release_is_refused_after_python_changes(tmp_path, capsys) -> None:
+    world, run_dir = done(tmp_path, world=trigger_b)
+    assert analyze(world, run_dir, tmp_path / "held") == 3
+    release = ("--release", "x", "--held-run", str(tmp_path / "held"))
+    (world.repo / "python" / "analysis.py").write_text("x = 2\n", "utf-8")
+    world.commit()
+    capsys.readouterr()
+    assert analyze(world, run_dir, tmp_path / "no", extra=release) == 2
+    assert "not a held run" in capsys.readouterr().err
+    assert not (tmp_path / "no" / "report.json").exists()
+    # a commit outside python/ (the advisor's decision) does not stand in the way
+    (world.repo / "python" / "analysis.py").write_text("x = 1\n", "utf-8")
+    (world.repo / "decisions.md").write_text("released\n", "utf-8")
+    world.commit()
+    assert analyze(world, run_dir, tmp_path / "out", extra=release) == 0
 
 
 # --------------------------------------------------------------------------------------
@@ -936,6 +1081,19 @@ def test_power_shows_no_mean_and_no_sign(tmp_path, capsys) -> None:
     assert seen[0] == seen[1]
 
 
+def test_power_keeps_a_seed_with_a_builder_violation(tmp_path, capsys) -> None:
+    world = make_world(tmp_path)
+
+    def tweak(cell, swap, log, seed, meta):
+        if swap is None and seed == 3_301:
+            meta["dealers"][0]["builder_violations"] = 1
+
+    assert power(world, tmp_path / "p.json", FakeRunner(world.repo, tweak=tweak)) == 0
+    seeds = range(3_300, 3_306)
+    want = np.std(pnl("A", None, seeds) - pnl("A", 14, seeds), ddof=1)
+    assert doc_of(tmp_path, "p")["sd"] == pytest.approx(want)
+
+
 def test_power_refuses_a_failed_run_without_showing_a_number(tmp_path, capsys) -> None:
     world = make_world(tmp_path)
 
@@ -959,9 +1117,11 @@ def test_power_takes_the_plans_seeds_only(tmp_path) -> None:
     assert not fake.commands
 
 
-def write_power(path: Path, cell: str, sd: float, commit: str = COMMIT, plumbing=False) -> str:
+def write_power(
+    path: Path, cell: str, sd: float, commit: str = COMMIT, plumbing=False, arms="a" * 64
+) -> str:
     seeds = list(PLUMBING) if plumbing else [3_300, 3_499]
-    provenance = {"plumbing": plumbing, "seeds": seeds, "git_commit": commit}
+    provenance = {"plumbing": plumbing, "seeds": seeds, "git_commit": commit, "arms_sha256": arms}
     doc = {"cell": cell, "sd": sd, "n_power": h.n_power(sd), "provenance": provenance}
     path.write_text(json.dumps(doc), "utf-8")
     return str(path)
@@ -981,7 +1141,7 @@ def test_combine_gives_n(tmp_path, capsys) -> None:
     assert doc["n_power"]["C"] == h.n_power(182_500.0)
 
 
-@pytest.mark.parametrize("fault", ["missing", "twice", "commit", "plumbing", "seeds"])
+@pytest.mark.parametrize("fault", ["missing", "twice", "commit", "plumbing", "seeds", "arms"])
 def test_combine_refuses(tmp_path, fault) -> None:
     files = [write_power(tmp_path / f"{c}.json", c, 1e3) for c in CELLS]
     if fault == "missing":
@@ -992,11 +1152,102 @@ def test_combine_refuses(tmp_path, fault) -> None:
         write_power(tmp_path / "D.json", "D", 1e3, commit="e" * 40)
     elif fault == "plumbing":
         write_power(tmp_path / "D.json", "D", 1e3, plumbing=True)
+    elif fault == "arms":
+        write_power(tmp_path / "D.json", "D", 1e3, arms="b" * 64)
     else:
         doc = json.loads(Path(files[3]).read_text(encoding="utf-8"))
         doc["provenance"]["seeds"] = [3_300, 3_399]
         Path(files[3]).write_text(json.dumps(doc), "utf-8")
     assert h.main(["combine", "--power", *files]) == 2
+
+
+# --------------------------------------------------------------------------------------
+# The report's table
+# --------------------------------------------------------------------------------------
+
+
+def test_a_metric_on_fewer_seeds_says_how_many(tmp_path) -> None:
+    world, run_dir = done(tmp_path)
+    assert analyze(world, run_dir, tmp_path / "out") == 0
+    report = doc_of(tmp_path / "out", "report")
+    assert "of 4 seeds)" not in h.report_markdown(report)
+    report["cells"]["B"]["metrics"]["volume_share"]["seeds"] = 3
+    report["descriptive"]["A_w10"]["metrics"]["volume_share"]["seeds"] = 2
+    markdown = h.report_markdown(report)
+    assert "| B | volume_share (3 of 4 seeds) |" in markdown
+    assert "| A, fixed at 10 | volume_share (2 of 4 seeds) |" in markdown
+
+
+# --------------------------------------------------------------------------------------
+# compare: an interrupted run against its rerun
+# --------------------------------------------------------------------------------------
+
+
+def two_runs(tmp_path: Path) -> tuple[Path, Path]:
+    world = make_world(tmp_path)
+    for name in ("first", "second"):
+        assert run(world, tmp_path / name, FakeRunner(world.repo)) == 0
+    return tmp_path / "first", tmp_path / "second"
+
+
+def compare(first: Path, second: Path) -> int:
+    return h.main(["compare", "--first", str(first), "--second", str(second)])
+
+
+# 10 arms, each 3 full-log and 4 summary-log seed directories
+ALL = 70
+
+
+def test_compare_counts_the_seed_directories_that_repeat(tmp_path, capsys) -> None:
+    first, second = two_runs(tmp_path)
+    capsys.readouterr()
+    assert compare(first, second) == 0
+    assert capsys.readouterr().out == (
+        f"seed directories complete in the first run: {ALL}; identical in the second: {ALL}; "
+        "different: 0; missing: 0\n"
+    )
+
+
+def test_compare_skips_what_the_first_run_did_not_finish(tmp_path, capsys) -> None:
+    first, second = two_runs(tmp_path)
+    (first / "A_adaptive" / "full" / f"seed_{BLOCK[0]}" / "run_meta.json").unlink()
+    (first / "A_w14" / "summary" / f"seed_{BLOCK[0]}" / "run_meta.json").write_text("{", "utf-8")
+    capsys.readouterr()
+    assert compare(first, second) == 0
+    assert f"first run: {ALL - 2}; identical in the second: {ALL - 2};" in capsys.readouterr().out
+
+
+def test_compare_finds_a_difference_and_a_missing_seed(tmp_path, capsys) -> None:
+    first, second = two_runs(tmp_path)
+    trades = second / "B_adaptive" / "full" / f"seed_{BLOCK[0]}" / "trades.csv"
+    trades.write_bytes(trades.read_bytes() + b"\n")
+    seed = second / "C_adaptive" / "summary" / f"seed_{BLOCK[1]}"
+    (seed / "run_meta.json").unlink()
+    seed.rmdir()
+    (second / "D_w7" / "full" / f"seed_{BLOCK[0]}" / "parents.csv").unlink()
+    capsys.readouterr()
+    assert compare(first, second) == 1
+    assert capsys.readouterr().out == (
+        f"seed directories complete in the first run: {ALL}; identical in the second: {ALL - 3}; "
+        "different: 2; missing: 1\n"
+    )
+
+
+@pytest.mark.parametrize("key, value", [("seeds", [1_000_000, 1_000_009]), ("arms", [])])
+def test_compare_refuses_runs_of_other_arms_or_seeds(tmp_path, capsys, key, value) -> None:
+    first, second = two_runs(tmp_path)
+    record = doc_of(second, "run")
+    record[key] = value
+    (second / "run.json").write_text(json.dumps(record), "utf-8")
+    assert compare(first, second) == 2
+    assert "same arms and seeds" in capsys.readouterr().err
+
+
+def test_compare_refuses_a_first_run_with_no_finished_seed(tmp_path) -> None:
+    first, second = two_runs(tmp_path)
+    for meta in first.glob("*/*/seed_*/run_meta.json"):
+        meta.unlink()
+    assert compare(first, second) == 2
 
 
 # --------------------------------------------------------------------------------------

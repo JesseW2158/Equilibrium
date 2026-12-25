@@ -33,7 +33,7 @@ std::string checkKeys(const Json& value, const std::string& name,
     }
     for (const auto& item : value.items()) {
         if (std::ranges::find(keys, std::string_view(item.key())) == keys.end() &&
-            item.key() != optional) {
+            (optional.empty() || item.key() != optional)) {
             return name + ": unknown key " + item.key();
         }
     }

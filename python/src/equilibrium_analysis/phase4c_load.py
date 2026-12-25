@@ -709,12 +709,17 @@ def cons_t_problems(rows: Sequence[Mapping[str, float]], seed: int) -> list[str]
     ]
 
 
-def dealer_problems(dealers: Sequence[Mapping[str, Any]], seed: int) -> tuple[list[str], list[str]]:
-    """(DL-FLOOR, DL-EST) of one seed's dealers entries."""
+def dealer_problems(
+    dealers: Sequence[Mapping[str, Any]],
+    seed: int,
+    floor_keys: Sequence[str] = ("floor_violations", "builder_violations"),
+) -> tuple[list[str], list[str]]:
+    """(DL-FLOOR, DL-EST) of one seed's dealers entries. ``floor_keys``: the counts DL-FLOOR
+    fails on (4c: both)."""
     floor = [
         f"seed {seed} agent {d['agent_id']}: {k} = {d[k]}"
         for d in dealers
-        for k in ("floor_violations", "builder_violations")
+        for k in floor_keys
         if d[k] != 0
     ]
     estimators = [

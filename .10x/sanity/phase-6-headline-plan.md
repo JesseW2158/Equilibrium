@@ -48,7 +48,7 @@ ADR-006 fixes the protocol. This file fills in what it leaves open. Later edits 
 
 Computed first. The tool prints only whether each fired. If any fires, nothing else is read until the advisor has decided.
 
-- (a) In any arm, the interval of the focal seat's mean `inventory_fund` excludes 0 (two-sided, level 1 - 0.05/8 over the 8 headline arms). Its expectation is exactly 0 unless something sees future V.
+- (a) In any of the 8 headline arms, the interval of the focal seat's mean `inventory_fund` excludes 0 (two-sided, level 1 - 0.05/8 over the 8 headline arms). Its expectation is exactly 0 unless something sees future V.
 - (b) In any cell, the mean difference in E, adaptive minus fixed, is above 75,549, the upper end of the largest difference examined so far (4b, D minus B10). This is a prompt to look, not a bound.
 - (c) In any cell, the adaptive agent's pooled V-based adverse part per share, s(V_t - c_t), is at or above 0.
 - **LOOK** (4c's statistic, horizon 10): on the first 200 test seeds, the per-seed total of s q (V_t+10 - V_t) over all fills of the dealer seats of each cell's adaptive arm (seat 4 in A and B, seats 4 to 7 in C and D). Four statistics, two-sided at level 1 - 0.05/4. An interval that excludes 0 is handled like a fired trigger. If a test then shows a defect the attempt is void; otherwise the reading is labelled "LOOK flagged, no defect found".
@@ -59,12 +59,14 @@ Computed first. The tool prints only whether each fired. If any fires, nothing e
 - **Void:** a failed integrity item (4c's list), a halted run, a missing or unreadable seed from a job that reported success, or a simulation defect found later. Both runs are kept and the reason is recorded.
 - The void block, 1,100,000 to 1,100,000 + n - 1, is used once, only after a defect is fixed with a test that failed first. A second void stops Phase 6 and goes to the user.
 - **Diverged run with no defect behind it:** no rerun and no seed dropped, because either would select on the outcome. The headline keeps every seed, is labelled with the number of diverged runs per arm, and is shown beside the same interval without them. This replaces ADR-011 s3's rule for Phase 6 only.
+- **Builder violation:** a runaway price alone can cause one (a computed price that is not finite or out of range), so a builder violation does not void. This narrows 4c's DL-FLOOR item for Phase 6 only. The seed counts as diverged, under the rule above, and nothing is read until the hold "builder violation <arm>" is released, as for a fired trigger. A floor violation or an inconsistent estimator still voids.
+- **On a void nothing is read.** The void run's numbers may be computed, marked void, only after the second attempt has been read.
 - **Crash, input-check failure, analysis defect:** 4c's rules in `phase-4c-thresholds.md`, unchanged.
 
 ## Reading
 
 - Intervals: percentile bootstrap, 10,000 resamples of seed pairs, seed 20261113. The Sharpe difference is recomputed inside each resample. Every cell shows its 95% and 98.75% interval.
-- Wording per cell, from the 98.75% interval in `pnl_fund`: "In [cell], the frozen adaptive maker earned [more / less] than the best fixed width on the grid, by X [interval]", or "no difference shown". It never appears without the other three cells. No pass or fail.
+- Wording per cell, from the 98.75% interval in `pnl_fund`: "In [cell], the frozen adaptive maker earned [more / less] than the best fixed width on the grid, by X [interval]", or "no difference shown". The sentence also gives each arm's own mean, because "earned more" can mean "lost less". It never appears without the other three cells. No pass or fail.
 - "Holds in both markets" needs both cells of a field to have the same sign and 98.75% intervals that exclude 0. No trend in informed intensity.
 - If E excludes 0 and `pnl_fund` does not, the cell still reads "no difference shown". The E row is reported beside it, not as a finding.
 - `u` equals `pnl_fund` because eta = 0; the report says so.
@@ -76,7 +78,7 @@ Computed first. The tool prints only whether each fired. If any fires, nothing e
 Seats 5-7 are the frozen average mixes of one co-training run. That is ADR-006's definition, and it does not require an equilibrium. C and D are run and reported whatever 4c's checks say.
 
 - The seats draw independently from their average mixes, so the field is a product of marginals. 4c's CCE-4 is about the joint play and does not certify this field even if it passes.
-- If CCE-4 does not read "supports", or passes without discriminating, or for D the reported selective check does not, the text says "co-trained dealers, not shown to be near an equilibrium".
+- 4c's CCE-4 reads "supports" and discriminates (attempt 1, 2026-12-24), so C does not need the label below for that reason. For D, if the reported selective check does not support, the text says "co-trained dealers, not shown to be near an equilibrium".
 - The fixed-spread maker is outside the 12-strategy grid. If it wins in C or D, that is a profitable deviation outside the grid and does not contradict a CCE pass.
 - The other three dealers learned against a dealer in seat 4 and do not adapt to the fixed-spread maker. The cell measures a one-seat replacement.
 - Only seat 4 is compared. It was fixed before any mix was read, and the result is about that seat's mix.
@@ -87,3 +89,7 @@ Seats 5-7 are the frozen average mixes of one co-training run. That is ADR-006's
 - 2026-12-24: the user's approval recorded in the status line; "before any run of either" corrected, because step 1c itself had run.
 - 2026-12-24: LOOK, named in this section without a definition, defined as in 4c; before any 4c result was read.
 - 2026-12-24: baseline widths of cells A and B filled in (14 and 19).
+- 2026-12-24, after the advisor's review of the headline tool: trigger (a) reads "any of the 8 headline arms", where it said both "any arm" and "over the 8 headline arms".
+- 2026-12-24, after the same review: a builder violation alone holds the reading and no longer voids, because a runaway price can cause it and a diverged run with no defect behind it is kept.
+- 2026-12-24, after the same review: on a void nothing is read; the void run's numbers may be computed, marked void, only after the second attempt has been read.
+- 2026-12-24, **after 4c's result was read** (this also holds for the three edits above): each cell's sentence carries both arms' own means, on the advisor's request, because seat 4 of N = 4 loses money. The CCE-4 condition is replaced by its outcome. No arm, seat, statistic, level or seed changed. The builder-violation edit follows the user's divergence rule of 17:43 and was asked for by the review of the tool's code, not by any result.

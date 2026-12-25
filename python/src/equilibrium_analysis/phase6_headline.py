@@ -8,15 +8,17 @@ are descriptive (10 in cell A, 16 in cell B). The arms come from one committed J
                "mixes": "...", "config_hash": "...", "learn_hash": "...", "mixes_hash": "...",
                "swap": null}, ...]}
 
-(``swap``: the fixed-spread maker's half-spread, null for the adaptive arm.) Four subcommands:
+(``swap``: the fixed-spread maker's half-spread, null for the adaptive arm.) Five subcommands:
 
 * ``power``: one cell's two arms on seeds 3,300-3,499; the sd of the paired ``pnl_fund`` difference,
   n_power and provenance, and nothing else. The runner's own files are deleted.
 * ``combine``: the four power files give n.
 * ``run``: every arm on the test interval of ``configs/seeds.json``: ``--log full`` on its first 200
   seeds, ``--log summary`` on all.
-* ``analyze``: integrity and void, then LOOK and the too-good triggers, then the reading. Exit
-  codes: 0 read, 1 void, 2 refused, 3 held for the advisor, 4 a defect in this analysis.
+* ``analyze``: integrity and void, then LOOK, the too-good triggers and builder violations, then
+  the reading. Exit codes: 0 read, 1 void, 2 refused, 3 held for the advisor, 4 a defect in this
+  analysis.
+* ``compare``: an interrupted run against its rerun, seed directory by seed directory; counts only.
 
 With ``--plumbing`` (seeds 1,600-1,699, synthetic mixes) the output is marked as not a result.
 """
@@ -24,6 +26,7 @@ With ``--plumbing`` (seeds 1,600-1,699, synthetic mixes) the output is marked as
 from __future__ import annotations
 
 import argparse
+import filecmp
 import hashlib
 import itertools
 import json
@@ -268,9 +271,7 @@ def _plumbing_block(text: str | None) -> tuple[int, int]:
     if text is None:
         raise InputError("--plumbing needs --seeds")
     low, high = pt._seed_pair(text)
-    seedrange.check_range(range(low, high + 1), [pt.FIELD7_PLUMBING_SEEDS])
-    if high <= low:
-        raise InputError("a plumbing run needs at least 2 seeds")
+    pb.check_seeds(range(low, high + 1), "", plumbing=True)  # the regime plays no part here
     return low, high
 
 
@@ -417,6 +418,7 @@ class ArmData:
     diverged: set[int] = field(default_factory=set)  # the diverged seeds that are named
     recorded: int = 0  # the runner's count of diverged runs
     commits: set[str] = field(default_factory=set)
+    built: set[int] = field(default_factory=set)  # seeds with a builder violation
 
 
 def _expected(arm: Arm) -> tuple[pc.Config, dict[str, Any] | None, list[int], list[int]]:
@@ -440,6 +442,12 @@ def _root(
         directory, plumbing=plumbing, seeds=seeds, swap=swap, allow_diverged=True
     )
     where = directory / "run_meta.json"
+    named = len(meta.get("diverged_seeds", []))  # the runner names them in test runs only
+    if not plumbing and seeds[0] >= TEST_STARTS[0] and named != meta["diverged_runs"]:
+        raise InputError(
+            f"{where}: diverged_seeds names {named} seed(s), diverged_runs is "
+            f"{meta['diverged_runs']}"
+        )
     for key, value in (
         ("config_hash", arm.config_hash),
         ("learn_hash", arm.learn_hash),
@@ -461,6 +469,14 @@ def _summary_rows(directory: Path) -> dict[int, list[dict[str, float]]]:
         return sn.read_summary(directory)
     except c4c.UNREADABLE:  # every seed then has no rows, which is an OUTPUT failure
         return {}
+
+
+def _dealer_checks(entries: Sequence[Mapping[str, Any]], seed: int) -> tuple[list, list, bool]:
+    """(DL-FLOOR, DL-EST, a builder violation). A runaway price alone can cause a builder
+    violation, so here it does not void: the seed counts as diverged and the reading is held
+    (headline plan, "Void")."""
+    floor, estimators = c4c.dealer_problems(entries, seed, ("floor_violations",))
+    return floor, estimators, any(d["builder_violations"] != 0 for d in entries)
 
 
 def load_summary(
@@ -494,7 +510,7 @@ def load_summary(
                 entries = meta.get("dealers", [])
                 if [d["agent_id"] for d in entries] != [s + 1 for s in dealers]:
                     raise InputError("the dealers entries are not the dealer seats")
-                floor, estimators = c4c.dealer_problems(entries, seed)
+                floor, estimators, built = _dealer_checks(entries, seed)
                 short = [] if meta["steps_requested"] == settings.steps else ["steps"]
                 focal = sn._row(mine, FOCAL_AGENT, str(where))
                 makers = sum(
@@ -530,7 +546,9 @@ def load_summary(
             data.values[key][i] = value
         data.drawn[seed] = drawn
         data.commits.add(commit)
-        if floor or estimators:
+        if built:
+            data.built.add(seed)
+        if built or estimators:
             data.diverged.add(seed)
     return data
 
@@ -543,6 +561,7 @@ class FullData:
     recorded: int
     adverse: tuple[float, float] = (0.0, 0.0)  # (sum s q (V_t - c_t), sum q) of seat 4
     look: list[float] = field(default_factory=list)  # by seed, over the arm's dealer seats
+    built: set[int] = field(default_factory=set)  # seeds with a builder violation
 
     def diverged(self) -> set[int]:
         return {s for s, found in self.run.checks["DIVERGED"].items() if found}
@@ -570,6 +589,10 @@ def load_full(
                     out.run, seed, where, meta, rows, dealers, settings.checks()
                 )
                 out.run.commits.add(str(meta.get("git_commit") or ""))
+                floor, _, built = _dealer_checks(meta.get("dealers", []), seed)
+                out.run.checks["DL-FLOOR"][seed] = floor  # without the builder violations
+                if built:
+                    out.built.add(seed)
                 if arm.role == "adaptive":
                     opening = sn._opening(data.meta)
                     parts = pm.decomposition_parts(
@@ -743,13 +766,9 @@ def _compare(
     }
 
 
-def _mean(x: np.ndarray) -> float:
-    return float(np.mean(x))
-
-
 def _metric_rows(a: ArmData, r: ArmData, settings: Settings) -> dict[str, Any]:
     rows = {
-        key: _compare(a.values[key], r.values[key], _mean, settings.n_resamples)
+        key: _compare(a.values[key], r.values[key], np.mean, settings.n_resamples)
         for key in ("E", "pnl_fund", "max_drawdown", "mean_sq_inventory", "volume_share")
     }
     rows["sharpe"] = _compare(
@@ -758,20 +777,30 @@ def _metric_rows(a: ArmData, r: ArmData, settings: Settings) -> dict[str, Any]:
     return rows
 
 
-def sentence(cell: str, diff: Mapping[str, float]) -> str:
-    """The plan's wording, from the 98.75% interval of adaptive minus fixed."""
+def sentence(
+    cell: str,
+    diff: Mapping[str, float],
+    means: tuple[float, float],
+    diverged: tuple[int, int] = (0, 0),
+) -> str:
+    """The plan's wording, from the 98.75% interval of adaptive minus fixed, with the two arms'
+    own means (adaptive, fixed): "earned more" can mean "lost less". Then the diverged runs of
+    the two arms, where there are any."""
     info = CELLS[cell]
     name = f"cell {cell} ({info.field} field, {info.regime} regime)"
     estimate, low, high = diff["estimate"], diff["low"], diff["high"]
+    own = f"; mean per run: adaptive {pl._num(means[0])}, fixed {pl._num(means[1])}"
+    if any(diverged):
+        own += f" (diverged runs kept: adaptive {diverged[0]}, fixed {diverged[1]})"
     if low > 0.0:
         word = "more"
     elif high < 0.0:
         word, estimate, low, high = "less", -estimate, -high, -low
     else:
-        return f"In {name}: no difference shown."
+        return f"In {name}: no difference shown{own}"
     return (
         f"In {name}, the frozen adaptive maker earned {word} than the best fixed width on the "
-        f"grid, by {pl._num(estimate)} [{pl._num(low)}, {pl._num(high)}]"
+        f"grid, by {pl._num(estimate)} [{pl._num(low)}, {pl._num(high)}]{own}"
     )
 
 
@@ -795,7 +824,12 @@ def read_cell(
         "rival_edge_of_grid": rival_width in pb.EDGE_WIDTHS,
         "rival_close_to_not_quoting": rival_width in pb.NOT_QUOTING_WIDTHS,
         "n": int(pnl[0].size),
-        "sentence": sentence(cell, whole["diff_98_75"]),
+        "sentence": sentence(
+            cell,
+            whole["diff_98_75"],
+            (float(np.mean(pnl[0])), float(np.mean(pnl[1]))),
+            (a.recorded, r.recorded),
+        ),
         "pnl_fund": whole,
         "diverged": {"adaptive": a.recorded, "rival": r.recorded, "without": without},
         "metrics": _metric_rows(a, r, settings),
@@ -821,11 +855,17 @@ def _ci(i: Mapping[str, float]) -> str:
     return f"{pl._num(estimate)} [{pl._num(low)}, {pl._num(high)}]"
 
 
-def _metric_table(rows: Sequence[tuple[str, str, Mapping[str, Any]]]) -> list[str]:
+def _metric_table(rows: Sequence[tuple[str, str, Mapping[str, Any]]], n: int) -> list[str]:
     return pl._table(
         ["cell", "metric (95%)", "adaptive", "fixed", "adaptive minus fixed"],
         [
-            [cell, key, _ci(m["adaptive"]), _ci(m["rival"]), _ci(m["difference"])]
+            [
+                cell,
+                key if m["seeds"] == n else f"{key} ({m['seeds']} of {n} seeds)",
+                _ci(m["adaptive"]),
+                _ci(m["rival"]),
+                _ci(m["difference"]),
+            ]
             for cell, key, m in rows
         ],
     )
@@ -871,9 +911,9 @@ def report_markdown(report: Mapping[str, Any]) -> str:
         ["cell", "fixed width", "95%", "98.75%", "without diverged seeds (95%; 98.75%)", "notes"],
         rows,
     )
-    lines += ["", "## Also reported", ""]
+    lines += ["", "## Also reported", "", "These rows are descriptive, not findings.", ""]
     lines += _metric_table(
-        [(name, key, m) for name, c in cells.items() for key, m in c["metrics"].items()]
+        [(name, key, m) for name, c in cells.items() for key, m in c["metrics"].items()], n
     )
     lines += ["", "## Descriptive arms (outside the four-cell family)", ""]
     lines += _metric_table(
@@ -881,7 +921,8 @@ def report_markdown(report: Mapping[str, Any]) -> str:
             (f"{d['cell']}, fixed at {d['width']}", key, m)
             for d in report["descriptive"].values()
             for key, m in d["metrics"].items()
-        ]
+        ],
+        n,
     )
     lines += ["", "Diverged runs: " + ", ".join(
         f"{name} {d['diverged']}" for name, d in report["descriptive"].items()
@@ -914,7 +955,8 @@ def analyze(
     settings: Settings = REAL,
 ) -> int:
     """In the plan's order: integrity (a failure voids, and nothing is read), the too-good
-    triggers (any one holds the reading), the reading."""
+    triggers and builder violations (any one holds the reading), the reading. Outside plumbing
+    the analysis code and the seed manifest must be as committed."""
     run_dir, out = Path(run_dir).resolve(), Path(out)
     if release is not None and not release.strip():
         raise InputError("--release needs the recorded reason")
@@ -922,6 +964,16 @@ def analyze(
         raise InputError("--release and --held-run go together")
     if out.exists():
         raise InputError(f"output path {out} already exists")
+    repo = Path(settings.repo)
+    if not plumbing:
+        for required in c4c.ANALYSIS_PATHS:
+            problem = c4c.uncommitted(repo, required)
+            if problem is not None:
+                raise InputError(f"{required} {problem}")
+    head_commit = c4c.git_head(repo, required=not plumbing)
+    tree = c4c._git(repo, "rev-parse", "HEAD:python")
+    if tree.returncode != 0 and not plumbing:
+        raise InputError(f"git cannot name the python tree of {repo}'s HEAD")
     path = run_dir / "run.json"
     record = c4c._object(c4c._read(path), path)
     c4c._expect(record, "plumbing", plumbing, path)
@@ -954,6 +1006,8 @@ def analyze(
 
     void = any(i["status"] != "pass" for i in items)
     held = [] if void else too_good(arms, summaries, fulls, settings)
+    if not void:
+        held += [f"builder violation {a}" for a in arms if summaries[a].built | fulls[a].built]
     head = {
         "plumbing": plumbing,
         "seeds": [low, high, high - low + 1],
@@ -961,11 +1015,12 @@ def analyze(
         "plan_sha256": record["plan_sha256"],
         "arms_sha256": record["arms_sha256"],
         "release": release,
+        "python_tree": tree.stdout.strip() if tree.returncode == 0 else "unknown",
     }
     out.mkdir(parents=True)
     integrity = {
         **head,
-        "head_commit": c4c.git_head(settings.repo),
+        "head_commit": head_commit,
         "void": void,
         "held_for_advisor": held,
         "items": items,
@@ -1108,9 +1163,11 @@ def combine(files: Sequence[str | Path], *, settings: Settings = REAL) -> dict[s
                 f"--power needs one file of each cell, got {[d['cell'] for d in docs]}"
             )
         provenance = [d["provenance"] for d in docs]
-        same = {(p["plumbing"], p["git_commit"]) for p in provenance}
+        same = {(p["plumbing"], p["git_commit"], p["arms_sha256"]) for p in provenance}
         if len(same) != 1:
-            raise InputError(f"the power files differ in plumbing or build: {sorted(same)}")
+            raise InputError(
+                f"the power files differ in plumbing, build or arms file: {sorted(same)}"
+            )
         plumbing = provenance[0]["plumbing"]
         if not plumbing and any(tuple(p["seeds"]) != settings.power_seeds for p in provenance):
             raise InputError(f"a power file is not of seeds {list(settings.power_seeds)}")
@@ -1129,6 +1186,56 @@ def combine(files: Sequence[str | Path], *, settings: Settings = REAL) -> dict[s
         "n": n,
         "test_interval": [TEST_STARTS[0], TEST_STARTS[0] + n - 1],
     }
+
+
+# --------------------------------------------------------------------------------------
+# compare
+# --------------------------------------------------------------------------------------
+
+
+def _parses(path: Path) -> bool:
+    try:
+        json.loads(path.read_bytes())
+    except ValueError:
+        return False
+    return True
+
+
+def _repeats(directory: Path, other: Path) -> bool:
+    names = sorted(p.name for p in directory.iterdir())
+    return names == sorted(p.name for p in other.iterdir()) and all(
+        filecmp.cmp(directory / name, other / name, shallow=False) for name in names
+    )
+
+
+def compare(first: str | Path, second: str | Path) -> int:
+    """Every seed directory that an interrupted run finished (its run_meta.json, which the runner
+    writes last, parses) against the same one of the rerun, byte for byte: a seed's files hold no
+    wall time. Counts only, never a value. 0 when all are identical, 1 otherwise."""
+    first, second = Path(first), Path(second)
+    records = [c4c._object(c4c._read(d / "run.json"), d / "run.json") for d in (first, second)]
+    keys = ("plumbing", "seeds", "full_seeds", "arms")
+    if any(records[0].get(k) != records[1].get(k) for k in keys):
+        raise InputError("the two run directories are not of the same arms and seeds")
+    same = different = missing = 0
+    for meta in first.glob("*/*/seed_*/run_meta.json"):
+        if not _parses(meta):
+            continue
+        other = second / meta.parent.relative_to(first)
+        if not other.is_dir():
+            missing += 1
+        elif _repeats(meta.parent, other):
+            same += 1
+        else:
+            different += 1
+    total = same + different + missing
+    if total == 0:
+        raise InputError(f"{first} holds no finished seed directory")
+    print(
+        f"seed directories complete in the first run: {total}; identical in the second: {same}; "
+        f"different: {different}; missing: {missing}"
+    )
+    return 0 if same == total else 1
 
 
 # --------------------------------------------------------------------------------------
@@ -1157,6 +1264,9 @@ def _parser() -> argparse.ArgumentParser:
     analysis.add_argument("--out", required=True, help="a new directory")
     analysis.add_argument("--release", help="the recorded reason that releases a held reading")
     analysis.add_argument("--held-run", help="the held run's --out, with --release")
+    again = sub.add_parser("compare", help="an interrupted run against its rerun, counts only")
+    again.add_argument("--first", required=True, help="the interrupted run's directory")
+    again.add_argument("--second", required=True, help="the rerun's directory")
     for command in (one, every, analysis):
         command.add_argument("--plumbing", action="store_true", help="seeds 1600-1699 only")
     return parser
@@ -1180,6 +1290,8 @@ def main(
                 held_run=args.held_run,
                 settings=settings,
             )
+        if args.command == "compare":
+            return compare(args.first, args.second)
         if args.command == "combine":
             text = json.dumps(combine(args.power, settings=settings), indent=2) + "\n"
             if args.out:
