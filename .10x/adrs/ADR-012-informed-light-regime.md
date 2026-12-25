@@ -79,6 +79,8 @@ ADR-006 requires the baseline to be tuned in the field and regime it is tested i
 
 Spec 7 (Phase 6) also asks for volatility multiplier by informed activity. That grid shows how the **frozen** 4c mixes behave away from where they learned. It needs no learning run and is labelled out-of-regime. Its activity axis is the entry threshold, which passes through the light regime (12 ticks). With a half-life of 1e6 the dealer's skew does not respond to volatility, so the volatility axis tests a dealer whose volatility estimate is wrong by design. The report says that too.
 
+**Scope, fixed on 2026-12-24 before any run:** the fixed field only, with 4c's FF learner as its most-played strategy (99.8% of its mix). The learned field would mostly test four misfitted dealers at once. Plan: `.10x/sanity/phase-6-grid-plan.md`. It runs after the headline test has been read.
+
 ## Decision 4: how a fixed-spread maker is seated against frozen dealers (2026-12-24)
 
 Step 7 and Phase 6's learned-field swap need one seat of a frozen population replaced by a fixed-spread maker.

@@ -37,3 +37,7 @@ The advisor's review of 4c's result added: keep seat 4, and show both arms' own 
 ## Phase 5 result (2026-12-24), at 339911c
 
 Verdict: the result stands, no rerun; six blocking text corrections, all applied as worded, except that the sentence comparing with liquid markets was deleted instead of cited. All numbers checked against the report. The 0.48 autocorrelation at N = 4 shows no sign of a defect; the reviewer corrected the orchestrator's guess at its cause. The non-blocking additions are in too. On ADR-012: seeds 3,700-3,899 are sound and delta stays at 5,000 for comparability only. Not applying findings 4 and 7 of the 4c final review: agreed.
+
+## Phase 6 grid plan, review 1 (2026-12-24)
+
+Verdict on draft 1: changes required, 5 blocking and 6 non-blocking, all text, all applied in draft 2; no re-review needed. The main ones: summary logs cannot produce the planned statistics; cell (1, 3) would preview headline cell A, so the grid runs after the headline; the dealer's profit floor does adapt to volatility; an integrity failure stops the whole grid; cells that stop being a working market are labelled.
