@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
+import numpy as np
 import pytest
 
 from equilibrium_analysis import phase4a_sanity as sn
@@ -44,6 +48,16 @@ def test_check_range_refuses_outside_empty_or_repeated(got: list[int]) -> None:
         seeds.check_range(got, [(1_000, 1_199)])
 
 
+@pytest.mark.parametrize("got", [[5.0], [5.5], [True], [False], ["5"], [None], [[5]], [4, 5.0]])
+def test_check_range_refuses_non_integer_seeds(got: list) -> None:
+    with pytest.raises(seeds.SeedRangeError, match="integer"):
+        seeds.check_range(got, [(0, 10)])
+
+
+def test_check_range_accepts_numpy_integers() -> None:
+    seeds.check_range(np.arange(1_000, 1_005), [(1_000, 1_199)])
+
+
 def test_check_range_refuses_reserved_and_test_even_if_allowed() -> None:
     for s in (50_500, 51_000, 59_999, 1_000_000):
         with pytest.raises(seeds.SeedRangeError):
@@ -73,3 +87,165 @@ def test_tune_and_sanity_use_the_shared_definition(monkeypatch) -> None:
             sn.check_seed_guard("explore", [s])
     with pytest.raises(pt.SeedRangeError):
         pt.check_seed_range("matrix", 900, 51_000)
+
+
+# The seed manifest (ADR-011 s7, Guards): the Python side of apps/runner/seed_manifest.
+
+MANIFEST = Path(__file__).resolve().parents[2] / "configs" / "seeds.json"
+MODES = ("learn", "plumbing", "pilot", "shadow", "evaluate", "deviations")
+UINT64_MAX = 2**64 - 1
+
+
+def repo_intervals() -> list[tuple[str, int, int]]:
+    modes = json.loads(MANIFEST.read_text(encoding="utf-8"))["modes"]
+    return [(mode, lo, hi) for mode in MODES for lo, hi in modes[mode]]
+
+
+def accepted(mode: str, first: int, count: int, **kwargs) -> bool:
+    try:
+        seeds.check_mode_range(mode, first, count, **kwargs)
+    except seeds.SeedRangeError:
+        return False
+    return True
+
+
+def document() -> dict:
+    return {
+        "reserved": [[100, 199]],
+        "test_from": 1000,
+        "modes": {mode: [[50, 2000]] for mode in MODES},
+    }
+
+
+def test_the_committed_manifest() -> None:
+    m = seeds.parse_manifest(MANIFEST.read_text(encoding="utf-8"))
+    assert m.reserved == ((50_000, 50_999), (51_000, 59_999))
+    assert m.test_from == 1_000_000
+    assert m.modes == {
+        "learn": ((60_000, 99_999),),
+        "plumbing": ((1_600, 1_699), (1_950, 1_999)),
+        "pilot": ((1_500, 1_599),),
+        "shadow": ((1_200, 1_299), (1_400, 1_499), (1_900, 1_949)),
+        "evaluate": ((51_200, 51_399),),
+        "deviations": ((51_200, 51_399),),
+    }
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_the_void_block_is_in_no_mode(mode: str) -> None:
+    for lo, hi in seeds.parse_manifest(MANIFEST.read_text(encoding="utf-8")).modes[mode]:
+        assert hi < 51_400 or lo > 51_599
+    assert not accepted(mode, 51_400, 1)
+    assert not accepted(mode, 51_599, 1)
+    assert not accepted(mode, 51_400, 200)
+
+
+@pytest.mark.parametrize(("mode", "lo", "hi"), repo_intervals())
+def test_interval_ends(mode: str, lo: int, hi: int) -> None:
+    n = hi - lo + 1
+    assert accepted(mode, lo, 1) and accepted(mode, hi, 1) and accepted(mode, lo, n)
+    assert not accepted(mode, lo - 1, 1)
+    assert not accepted(mode, hi + 1, 1)
+    assert not accepted(mode, lo - 1, 2)
+    assert not accepted(mode, hi, 2)
+    assert not accepted(mode, lo, n + 1)
+
+
+def test_a_range_across_two_intervals_is_refused() -> None:
+    assert not accepted("shadow", 1_299, 102)
+    assert not accepted("shadow", 1_200, 750)
+    assert not accepted("plumbing", 1_699, 252)
+    doc = document()
+    doc["modes"]["learn"] = [[1, 2], [3, 4]]
+    m = seeds.parse_manifest(json.dumps(doc))
+    assert accepted("learn", 3, 2, manifest=m)
+    assert not accepted("learn", 2, 2, manifest=m)
+
+
+@pytest.mark.parametrize(
+    ("first", "count"),
+    [
+        (60_000, 0),
+        (60_000, -1),
+        (-1, 1),
+        (-60_000, 1),
+        (60_000.0, 1),
+        (60_000, 1.0),
+        (60_000, 1.5),
+        ("60000", 1),
+        (None, 1),
+        (True, 1),
+        (60_000, True),
+        (60_000, UINT64_MAX),
+        (UINT64_MAX, 2),
+        (2**64, 1),
+    ],
+)
+def test_mode_range_refuses_overflow_negative_and_non_integer(first, count) -> None:
+    with pytest.raises(seeds.SeedRangeError):
+        seeds.check_mode_range("learn", first, count)
+
+
+def test_unknown_mode_is_refused() -> None:
+    with pytest.raises(seeds.SeedRangeError):
+        seeds.check_mode_range("gate", 60_000, 1)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_test_seeds_and_reserved_blocks_override_the_intervals(mode: str) -> None:
+    m = seeds.parse_manifest(json.dumps(document()))  # reserved 100..199, test_from 1000
+    assert accepted(mode, 999, 1, manifest=m)
+    assert not accepted(mode, 1_000, 1, manifest=m)
+    assert not accepted(mode, 999, 2, manifest=m)
+    may_read_reserved = mode in ("evaluate", "deviations")
+    for first, count in ((100, 1), (199, 1), (99, 2)):
+        assert accepted(mode, first, count, manifest=m) == may_read_reserved
+    assert accepted(mode, 99, 1, manifest=m) and accepted(mode, 200, 1, manifest=m)
+
+
+def _set(key: str, value):
+    return lambda d: d.__setitem__(key, value)
+
+
+def _set_mode(mode: str, value):
+    return lambda d: d["modes"].__setitem__(mode, value)
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        _set("extra", 1),
+        lambda d: d.pop("reserved"),
+        lambda d: d.pop("test_from"),
+        lambda d: d.pop("modes"),
+        _set_mode("gate", []),
+        lambda d: d["modes"].pop("shadow"),
+        _set("modes", []),
+        _set("test_from", "1000"),
+        _set("test_from", -1),
+        _set("test_from", 1000.0),
+        _set("test_from", True),
+        _set("test_from", 2**64),
+        _set("reserved", 100),
+        _set_mode("learn", {}),
+        *[
+            _set_mode("learn", [bad])
+            for bad in ([1], [1, 2, 3], [1.5, 2], [1, "2"], [-1, 2], [True, 2], 1, [2, 1])
+        ],
+        _set("reserved", [[2, 1]]),
+        _set_mode("learn", [[1, 5], [5, 9]]),
+        _set_mode("learn", [[10, 20], [1, 15]]),
+        _set("reserved", [[100, 199], [150, 160]]),
+    ],
+)
+def test_manifest_strictness(mutate) -> None:
+    doc = document()
+    mutate(doc)
+    with pytest.raises(seeds.SeedRangeError):
+        seeds.parse_manifest(json.dumps(doc))
+
+
+@pytest.mark.parametrize("text", ["", "{", "[]", "null", "3"])
+def test_manifest_that_is_not_an_object_is_refused(text: str) -> None:
+    with pytest.raises(seeds.SeedRangeError):
+        seeds.parse_manifest(text)

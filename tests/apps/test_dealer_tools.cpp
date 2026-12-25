@@ -71,14 +71,41 @@ constexpr const char* kMarketHeaderNoRef =
     "step,fundamental,regime,best_bid,best_ask,mid,spread,reference_price,bid_depth,ask_depth,"
     "trades,volume\n";
 
+// The run_meta.json of a completed full-log run with one fixed-spread maker seat: the fields
+// that `measure` reads, as the runner writes them.
+nlohmann::json runMeta(std::uint64_t seed, std::size_t steps, std::size_t trades) {
+    return {{"seed", seed},
+            {"config_hash", "abcdef0123456789"},
+            {"steps_requested", steps},
+            {"steps_completed", steps},
+            {"status", "running"},
+            {"log", "full"},
+            {"config", {{"seats", nlohmann::json::array({{{"type", "fixed_spread_maker"}}})}}},
+            {"stats", {{"trades", trades}}}};
+}
+
+// Rewrites dir/run_meta.json through `change`.
+template <typename Change>
+void editMeta(const fs::path& dir, Change change) {
+    std::ifstream in(dir / "run_meta.json", std::ios::binary);
+    auto meta = nlohmann::json::parse(
+        std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()});
+    in.close();
+    change(meta);
+    writeFile(dir / "run_meta.json", meta.dump());
+}
+
 // Writes market.csv (ref[i] is the pre-arrival reference of step i + 1), trades.csv and
-// run_meta.json (seed and config_hash only) into `dir`.
+// run_meta.json into `dir`.
 void writeRun(const fs::path& dir, const std::vector<double>& ref,
               const std::vector<TapeTrade>& trades, std::uint64_t seed, bool with_ref = true) {
     std::ostringstream market;
     market << (with_ref ? kMarketHeader : kMarketHeaderNoRef);
     for (std::size_t i = 0; i < ref.size(); ++i) {
-        market << (i + 1) << ",100,quiet,99,101,100,2,100,0,0,0,0";
+        const auto in_step = std::count_if(trades.begin(), trades.end(), [i](const TapeTrade& t) {
+            return t.step == static_cast<std::int64_t>(i + 1);
+        });
+        market << (i + 1) << ",100,quiet,99,101,100,2,100,0,0," << in_step << ",0";
         if (with_ref) {
             market << ',' << ref[i];
         }
@@ -94,8 +121,7 @@ void writeRun(const fs::path& dir, const std::vector<double>& ref,
              << (t.side == 'B' ? "buy" : "sell") << ",1,0\n";
     }
     writeFile(dir / "trades.csv", tape.str());
-    writeFile(dir / "run_meta.json",
-              "{\"seed\": " + std::to_string(seed) + ", \"config_hash\": \"abcdef0123456789\"}\n");
+    writeFile(dir / "run_meta.json", runMeta(seed, ref.size(), trades.size()).dump());
 }
 
 struct Outcome {
@@ -315,13 +341,20 @@ TEST_CASE("measure: the gate refuses a wrong or missing hash, a bad seed, or no 
 TEST_CASE("measure: a run dir with a dealer seat needs --plumbing on seeds 1900-1999 outside the gate",
           "[dealer_tools]") {
     TempDir dir("dealer_seat");
-    const auto write = [&](std::uint64_t seed, const std::string& dealers) {
+    // `dealers` null leaves the diagnostics out; a non-empty one comes with its seat.
+    const auto write = [&](std::uint64_t seed, const nlohmann::json& dealers) {
         writeRun(dir.path(), kRef, kTrades, seed);
-        writeFile(dir.path() / "run_meta.json",
-                  "{\"seed\": " + std::to_string(seed) +
-                      ", \"config_hash\": \"abcdef0123456789\"" + dealers + "}\n");
+        editMeta(dir.path(), [&](nlohmann::json& meta) {
+            if (dealers.is_null()) {
+                return;
+            }
+            meta["dealers"] = dealers;
+            if (!dealers.empty()) {
+                meta["config"]["seats"].push_back({{"type", "competitive_dealer"}});
+            }
+        });
     };
-    const std::string with_dealer = ", \"dealers\": [{\"seat\": 4}]";
+    const nlohmann::json with_dealer = nlohmann::json::array({{{"seat_index", 1}}});
 
     write(1900, with_dealer);
     Outcome o = measure(dir.path(), "1900", {"--h", "2", "--plumbing"});
@@ -339,9 +372,9 @@ TEST_CASE("measure: a run dir with a dealer seat needs --plumbing on seeds 1900-
     CHECK(measure(dir.path(), "2000", {"--h", "2", "--plumbing"}).code == 2);
 
     // An empty or absent dealers array is not a dealer run.
-    write(7, ", \"dealers\": []");
+    write(7, nlohmann::json::array());
     CHECK(measure(dir.path(), "7", {"--h", "2"}).code == 0);
-    write(7, "");
+    write(7, nullptr);
     CHECK(measure(dir.path(), "7", {"--h", "2"}).code == 0);
 
     // The gate path takes a dealer run with its hash, on a gate seed, without --plumbing.
@@ -452,4 +485,196 @@ TEST_CASE("measure: on a real full-log dealer run the burn-in mean ties to run_m
         CHECK(j.at("ofi_consistent").get<bool>());
         CHECK(j.at("adverse_selection_consistent").get<bool>());
     }
+}
+
+TEST_CASE("measure: an h beyond the run length leaves the OLS sums empty", "[dealer_tools]") {
+    TempDir dir("huge_h");
+    writeRun(dir.path(), kRef, kTrades, 7);
+    for (const char* h : {"6", "7", "9223372036854775807"}) {
+        const Outcome o = measure(dir.path(), "7", {"--h", h});
+        CAPTURE(h, o.err);
+        REQUIRE(o.code == 0);
+        CHECK(nlohmann::json::parse(o.out).at("ols").at("n").get<std::int64_t>() == 0);
+    }
+}
+
+TEST_CASE("measure: a run that is not a completed full-log run is refused", "[dealer_tools]") {
+    TempDir dir("incomplete");
+    const auto refused = [&](const std::string& word) {
+        const Outcome o = measure(dir.path(), "7", {"--h", "2"});
+        CAPTURE(word, o.err);
+        CHECK(o.code == 2);
+        CHECK(o.out.empty());
+        CHECK(o.err.find(word) != std::string::npos);
+    };
+    const auto with = [&](const std::string& key, const nlohmann::json& value) {
+        writeRun(dir.path(), kRef, kTrades, 7);
+        editMeta(dir.path(), [&](nlohmann::json& meta) { meta[key] = value; });
+    };
+    with("status", "ledger_overflow");
+    refused("status");
+    with("log", "summary");
+    refused("log");
+    with("steps_requested", 10);
+    refused("steps_requested");
+    for (const char* key : {"status", "log", "steps_requested", "steps_completed", "stats"}) {
+        writeRun(dir.path(), kRef, kTrades, 7);
+        editMeta(dir.path(), [&](nlohmann::json& meta) { meta.erase(key); });
+        refused(key);
+    }
+}
+
+TEST_CASE("measure: a truncated or inconsistent market.csv or trades.csv is refused",
+          "[dealer_tools]") {
+    TempDir dir("truncated");
+    const auto refused = [&] {
+        const Outcome o = measure(dir.path(), "7", {"--h", "2"});
+        CAPTURE(o.err);
+        CHECK(o.code == 2);
+        CHECK(o.out.empty());
+    };
+    // Cuts dir/name after its first `lines` lines.
+    const auto cut = [&](const char* name, std::size_t lines) {
+        std::ifstream in(dir.path() / name, std::ios::binary);
+        std::string kept;
+        std::string line;
+        for (std::size_t i = 0; i < lines && std::getline(in, line); ++i) {
+            kept += line + '\n';
+        }
+        in.close();
+        writeFile(dir.path() / name, kept);
+    };
+    // trades.csv cut to its header.
+    writeRun(dir.path(), kRef, kTrades, 7);
+    cut("trades.csv", 1);
+    refused();
+    // Both files cut at the end of step 5.
+    writeRun(dir.path(), kRef, kTrades, 7);
+    cut("market.csv", 6);
+    cut("trades.csv", 6);
+    refused();
+    // The totals agree and the per-step counts do not: the last trade is in step 5, not 6.
+    writeRun(dir.path(), kRef, kTrades, 7);
+    std::vector<TapeTrade> moved = kTrades;
+    moved.back().step = 5;
+    std::ostringstream tape;
+    tape << "step,seq,price,qty,aggressor\n";
+    for (std::size_t i = 0; i < moved.size(); ++i) {
+        tape << moved[i].step << ',' << (i + 1) << ",100," << moved[i].qty << ",buy\n";
+    }
+    writeFile(dir.path() / "trades.csv", tape.str());
+    refused();
+    // run_meta counts another number of trades.
+    writeRun(dir.path(), kRef, kTrades, 7);
+    editMeta(dir.path(), [](nlohmann::json& meta) { meta["stats"]["trades"] = 7; });
+    refused();
+}
+
+TEST_CASE("measure: run_meta numbers that are not non-negative integers are refused",
+          "[dealer_tools]") {
+    TempDir dir("meta_numbers");
+    for (const nlohmann::json& seed :
+         {nlohmann::json(7.9), nlohmann::json(1e30), nlohmann::json(-7), nlohmann::json("7")}) {
+        writeRun(dir.path(), kRef, kTrades, 7);
+        editMeta(dir.path(), [&](nlohmann::json& meta) { meta["seed"] = seed; });
+        const Outcome o = measure(dir.path(), "7", {"--h", "2"});
+        CAPTURE(seed.dump(), o.err);
+        CHECK(o.code == 2);
+        CHECK(o.out.empty());
+        CHECK(o.err.find("seed") != std::string::npos);
+    }
+    writeRun(dir.path(), kRef, kTrades, 7);
+    editMeta(dir.path(), [](nlohmann::json& meta) { meta["steps_completed"] = 6.0; });
+    CHECK(measure(dir.path(), "7", {"--h", "2"}).code == 2);
+}
+
+TEST_CASE("measure: the dealer seat comes from the resolved config and the diagnostics match it",
+          "[dealer_tools]") {
+    TempDir dir("dealer_meta");
+    const nlohmann::json seat = {{"type", "competitive_dealer"}};
+    const nlohmann::json one = nlohmann::json::array({{{"seat_index", 1}}});
+    const auto code = [&](const auto& change) {
+        writeRun(dir.path(), kRef, kTrades, 1900);
+        editMeta(dir.path(), change);
+        return measure(dir.path(), "1900", {"--h", "2", "--plumbing"}).code;
+    };
+    // A dealer seat whose diagnostics are missing, malformed or of another count.
+    CHECK(code([&](nlohmann::json& m) { m["config"]["seats"].push_back(seat); }) == 2);
+    for (const nlohmann::json& dealers :
+         {nlohmann::json::object(), nlohmann::json::array(), nlohmann::json("x")}) {
+        CHECK(code([&](nlohmann::json& m) {
+                  m["config"]["seats"].push_back(seat);
+                  m["dealers"] = dealers;
+              }) == 2);
+    }
+    CHECK(code([&](nlohmann::json& m) {
+              m["config"]["seats"].push_back(seat);
+              m["config"]["seats"].push_back(seat);
+              m["dealers"] = one;
+          }) == 2);
+    // Diagnostics without a seat.
+    CHECK(code([&](nlohmann::json& m) { m["dealers"] = one; }) == 2);
+    // No readable seat configuration.
+    CHECK(code([](nlohmann::json& m) { m.erase("config"); }) == 2);
+    CHECK(code([](nlohmann::json& m) { m["config"]["seats"] = nlohmann::json::object(); }) == 2);
+    CHECK(code([](nlohmann::json& m) { m["config"]["seats"][0].erase("type"); }) == 2);
+    // The consistent forms.
+    CHECK(code([](nlohmann::json&) {}) == 0);
+    CHECK(code([&](nlohmann::json& m) {
+              m["config"]["seats"].push_back(seat);
+              m["dealers"] = one;
+          }) == 0);
+}
+
+TEST_CASE("measure: --gate and --expect-config-hash go together and exclude --plumbing",
+          "[dealer_tools]") {
+    TempDir dir("flags");
+    const std::string hash = "abcdef0123456789";
+    writeRun(dir.path(), kRef, kTrades, 7);
+    Outcome o = measure(dir.path(), "7", {"--h", "2", "--expect-config-hash", "0000000000000000"});
+    CHECK(o.code == 2);
+    CHECK(o.out.empty());
+    writeRun(dir.path(), kRef, kTrades, 51000);
+    o = measure(dir.path(), "51000",
+                {"--h", "2", "--gate", "--expect-config-hash", hash, "--plumbing"});
+    CHECK(o.code == 2);
+    CHECK(o.out.empty());
+}
+
+TEST_CASE("measure: a trade with a seq, price or qty out of bounds is refused",
+          "[dealer_tools]") {
+    TempDir dir("trade_bounds");
+    // One trade in step 1 (seq, price, qty), then one in step 2.
+    const auto code = [&](const std::string& first, const std::string& second) {
+        writeRun(dir.path(), kRef, {{1, 'B', 10}, {2, 'S', 4}}, 7);
+        writeFile(dir.path() / "trades.csv",
+                  "step,seq,price,qty,aggressor\n1," + first + ",buy\n2," + second + ",sell\n");
+        return measure(dir.path(), "7", {"--h", "2"}).code;
+    };
+    CHECK(code("1,100,10", "2,100,4") == 0);
+    CHECK(code("1,1,1", "2,1000000000,100000") == 0);
+    CHECK(code("1,100,10", "1,100,4") == 2);  // duplicate seq
+    CHECK(code("1,100,10", "3,100,4") == 2);  // gap
+    CHECK(code("2,100,10", "3,100,4") == 2);  // does not start at 1
+    CHECK(code("1,100,0", "2,100,4") == 2);
+    CHECK(code("1,100,100001", "2,100,4") == 2);
+    CHECK(code("1,0,10", "2,100,4") == 2);
+    CHECK(code("1,1000000001,10", "2,100,4") == 2);
+}
+
+TEST_CASE("measure: a result line that cannot be written is exit code 2", "[dealer_tools]") {
+    // Accepts the bytes and fails when flushed, as a full disk does.
+    struct FailsOnFlush : std::stringbuf {
+        int sync() override { return -1; }
+    };
+    TempDir dir("stdout");
+    writeRun(dir.path(), kRef, kTrades, 7);
+    const std::string run_dir = dir.path().string();
+    const std::vector<std::string_view> args{"measure", "--run-dir", run_dir, "--seed", "7",
+                                             "--h",     "2"};
+    FailsOnFlush buffer;
+    std::ostream out(&buffer);
+    std::ostringstream err;
+    CHECK(equilibrium::dealer_tools::run(args, out, err) == 2);
+    CHECK(err.str().find("cannot write") != std::string::npos);
 }

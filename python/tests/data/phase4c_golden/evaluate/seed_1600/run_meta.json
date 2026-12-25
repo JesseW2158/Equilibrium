@@ -1,0 +1,188 @@
+{
+  "seed": 1600,
+  "steps_requested": 40,
+  "steps_completed": 40,
+  "status": "running",
+  "log": "full",
+  "config": {
+    "run": {
+      "seed": 1600,
+      "steps": 40
+    },
+    "market": {
+      "opening_price_ticks": 10000,
+      "drift_per_step": 0.0,
+      "sigma_quiet": 0.0002,
+      "sigma_stressed": 0.001,
+      "p_quiet_to_stressed": 0.001,
+      "p_stressed_to_quiet": 0.01
+    },
+    "noise": {
+      "arrival_rate": 2.0,
+      "p_market": 0.3,
+      "offset_mean_ticks": 4.0,
+      "size_log_mu": 2.3,
+      "size_log_sigma": 0.5,
+      "max_order_qty": 1000,
+      "lifetime_mean_steps": 30.0
+    },
+    "seats": [
+      {
+        "type": "informed_trader",
+        "entry_threshold_ticks": 3.0,
+        "exit_threshold_ticks": 1.0,
+        "inventory_cap": 10000,
+        "order_qty": 10,
+        "lag_steps": 0,
+        "max_participation": 0.5
+      },
+      {
+        "type": "informed_trader",
+        "entry_threshold_ticks": 3.0,
+        "exit_threshold_ticks": 1.0,
+        "inventory_cap": 10000,
+        "order_qty": 10,
+        "lag_steps": 5,
+        "max_participation": 0.5
+      },
+      {
+        "type": "informed_trader",
+        "entry_threshold_ticks": 3.0,
+        "exit_threshold_ticks": 1.0,
+        "inventory_cap": 10000,
+        "order_qty": 10,
+        "lag_steps": 20,
+        "max_participation": 0.5
+      },
+      {
+        "type": "institutional_trader",
+        "parent_qty": 500,
+        "duration_steps": 100,
+        "slices": 10,
+        "gap_steps": 400,
+        "limit_offset_ticks": 10.0
+      },
+      {
+        "type": "competitive_dealer",
+        "quote_qty": 10,
+        "placement": "improve",
+        "skew_multiplier": 1.0,
+        "floor_multiplier": 1.0,
+        "gamma": 0.009962831558985233,
+        "beta_ticks": 6.514402596117337,
+        "horizon_steps": 10,
+        "ofi_window_steps": 10,
+        "sigma_prior_ticks": 3.1681709401025966,
+        "sigma_half_life_steps": 1000000.0,
+        "a_prior_ticks": 3.659115666175702,
+        "a_volume_memory_shares": 1000.0,
+        "default_markup_ticks": 1.0,
+        "inventory_limit_shares": 1000
+      },
+      {
+        "type": "competitive_dealer",
+        "quote_qty": 10,
+        "placement": "join",
+        "skew_multiplier": 1.0,
+        "floor_multiplier": 1.0,
+        "gamma": 0.009962831558985233,
+        "beta_ticks": 6.514402596117337,
+        "horizon_steps": 10,
+        "ofi_window_steps": 10,
+        "sigma_prior_ticks": 3.1681709401025966,
+        "sigma_half_life_steps": 1000000.0,
+        "a_prior_ticks": 3.659115666175702,
+        "a_volume_memory_shares": 1000.0,
+        "default_markup_ticks": 1.0,
+        "inventory_limit_shares": 1000
+      }
+    ]
+  },
+  "config_hash": "5160cf8867e96c8d",
+  "git_commit": "1111111111111111111111111111111111111111",
+  "version": "golden",
+  "seats": [
+    {
+      "agent": 1,
+      "type": "informed_trader"
+    },
+    {
+      "agent": 2,
+      "type": "informed_trader"
+    },
+    {
+      "agent": 3,
+      "type": "informed_trader"
+    },
+    {
+      "agent": 4,
+      "type": "institutional_trader"
+    },
+    {
+      "agent": 5,
+      "type": "competitive_dealer"
+    },
+    {
+      "agent": 6,
+      "type": "competitive_dealer"
+    }
+  ],
+  "stats": {
+    "orders_submitted": 264,
+    "trades": 101,
+    "noise_orders": 65,
+    "noise_dropped_price": 0,
+    "noise_expired": 4,
+    "rejected_orders": 0,
+    "rejected_cancels": 0,
+    "maker_marketable": 0
+  },
+  "dealers": [
+    {
+      "seat_index": 4,
+      "agent_id": 5,
+      "floor_violations": 0,
+      "steps_acted": 40,
+      "steps_quoted": 40,
+      "floor_binding_share": 0.5,
+      "fallback_share": 0.025,
+      "limit_binding_share": 0.0,
+      "fractional_shift_share": 0.925,
+      "small_rival_share": 0.6,
+      "sigma_mean": 3.1682161158060547,
+      "kappa_q05": 0.9999993453112932,
+      "kappa_q50": 1.0000359189711636,
+      "kappa_q95": 1.0000389557895286,
+      "abs_shift_q05": 0.0,
+      "abs_shift_q50": 1.5698108279984648,
+      "abs_shift_q95": 7.514401348543657,
+      "raw_markout_mean_after_burnin": null,
+      "burnin_shares": 0.0,
+      "estimators_consistent": true,
+      "builder_violations": 0
+    },
+    {
+      "seat_index": 5,
+      "agent_id": 6,
+      "floor_violations": 0,
+      "steps_acted": 40,
+      "steps_quoted": 40,
+      "floor_binding_share": 0.25,
+      "fallback_share": 0.0,
+      "limit_binding_share": 0.0,
+      "fractional_shift_share": 0.925,
+      "small_rival_share": 0.575,
+      "sigma_mean": 3.1682161158060547,
+      "kappa_q05": 0.9999993453112932,
+      "kappa_q50": 1.0000359189711636,
+      "kappa_q95": 1.0000389557895286,
+      "abs_shift_q05": 0.0,
+      "abs_shift_q50": 1.4685057840336606,
+      "abs_shift_q95": 6.714402353534067,
+      "raw_markout_mean_after_burnin": null,
+      "burnin_shares": 0.0,
+      "estimators_consistent": true,
+      "builder_violations": 0
+    }
+  ]
+}

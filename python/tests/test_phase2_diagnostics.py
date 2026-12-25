@@ -279,3 +279,14 @@ def test_cli_bad_agent_exit_2(tmp_path):
     root = tmp_path / "b"
     write_seed(root, 1, rng_series(60, 1), np.full(60, 100.0), np.full(60, 100.0))
     assert pd_.main(["--maker", str(root), "--agent", "7"]) == 2
+
+
+@pytest.mark.parametrize("field", ["pnl_mid", "pnl_fund"])
+@pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+def test_d1_identity_fails_a_nonfinite_terminal_value(tmp_path, field, bad):
+    root = tmp_path / "b"
+    write_seed(root, 1, [0, 1, 2], [100, 103, 105], [100, 101, 101])
+    seeds = load(root)
+    getattr(seeds[0], field)[-1, 1] = bad
+    failures, worst = pd_.d1_identity(seeds, 1)
+    assert failures == [1] and worst == float("inf")

@@ -1,0 +1,12 @@
+{
+  "mode": "learn",
+  "git_commit": "1111111111111111111111111111111111111111",
+  "version": "golden",
+  "config_hash": "bac8ce27e6cac47d",
+  "seed_manifest_hash": "f8b3932efd88ffa4",
+  "plumbing": false,
+  "learn_hash": "34a87eda60b00b6a",
+  "learning_seed": 1,
+  "first_episode_seed": 1600,
+  "episodes_requested": 3
+}

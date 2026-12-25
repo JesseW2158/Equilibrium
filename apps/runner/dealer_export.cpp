@@ -36,9 +36,7 @@ std::vector<DealerSeatReport> DealerSeatCollector::collect() const {
         report.agent_id = static_cast<std::uint32_t>(dealer_seats_[k] + 1);
         report.diagnostics = dealer.diagnostics();
         report.burnin_shares = dealer.policy().adverseSelection().burnInShares();
-        const DealerDiagnostics& d = report.diagnostics;
-        report.estimators_consistent = d.ofi_consistent && d.volatility_consistent &&
-                                       d.adverse_selection_consistent && d.policy_consistent;
+        report.estimators_consistent = report.diagnostics.estimatorsConsistent();
         reports.push_back(std::move(report));
     }
     return reports;

@@ -1,0 +1,8 @@
+{
+  "learning_seats": [4, 5, 6, 7],
+  "learning_seed": 2,
+  "first_episode_seed": 60000,
+  "estimator": "pnl_fund",
+  "eta": 0.0,
+  "scale": 178777.82355361435
+}

@@ -632,6 +632,7 @@ def test_inf_px_failure_voids(tmp_path):
             trades.buy = np.append(trades.buy, True)
             trades.resting = np.append(trades.resting, 5)
             trades.incoming = np.append(trades.incoming, 1)
+            data.meta["stats"]["trades"] += 1
 
     void_case(tmp_path, tweak, "INF-PX", "T")
 
@@ -1474,3 +1475,65 @@ def test_reference_headers_match_a_fresh_runner_output_when_built(tmp_path):
     assert done.returncode == 0, done.stderr
     real = shapes_of(out, out / "seed_901")
     assert real == json.loads(HEADERS.read_text(encoding="utf-8"))
+
+
+# --------------------------------------------------------------------------------------
+# Damaged input is refused, never analysed
+# --------------------------------------------------------------------------------------
+
+
+def test_replication_refuses_a_truncated_trade_log(tmp_path):
+    dirs = dirs_of(explore_world(tmp_path, t_kw={"leak": (2,)}))
+    for path in Path(dirs["T"]).glob("seed_*/trades.csv"):
+        header = path.read_text(encoding="utf-8").splitlines()[0]
+        path.write_text(header + "\n", encoding="utf-8")
+    with pytest.raises(InputError, match="trades"):
+        sn.replicate(sn.Flag("LOOK", "T", 2, "above", (4, 4, 4, 4)), dirs, SET, hashes=HASHES)
+
+
+def drop_account_1(target):
+    def tweak(label, seed, data, trades, rows, parents):
+        if label == target and seed == GATE_SEEDS[0]:
+            del rows[1]  # zero balances and zero accounting terms: every sum stays 0
+
+    return tweak
+
+
+@pytest.mark.parametrize("label", ["H", "TC(1)"])
+def test_a_summary_without_every_account_is_refused(tmp_path, label):
+    manifest = build_world(tmp_path, tweak=drop_account_1(label))
+    with pytest.raises(InputError, match="accounts"):
+        sn.run_gate(sn.load_manifest(manifest), SET)
+
+
+def write_text_summary(tmp_path: Path, header: str, row: str) -> Path:
+    (tmp_path / "summary.csv").write_text(f"{header}\n{row}\n", encoding="utf-8")
+    return tmp_path
+
+
+def summary_line(**override) -> str:
+    cells = dict.fromkeys(SUMMARY_HEADER.split(","), "0")
+    cells["status"] = "running"
+    cells.update(override)
+    return ",".join(cells.values())
+
+
+@pytest.mark.parametrize(
+    "column",
+    ["seed", "agent", "final_inventory", "final_cash", "final_pnl_fund", "edge_fund",
+     "inventory_fund", "volume", "steps", "mean_sq_inventory"],
+)  # fmt: skip
+@pytest.mark.parametrize("bad", ["inf", "-inf", "nan"])
+def test_read_summary_refuses_nonfinite_fields(tmp_path, column, bad):
+    d = write_text_summary(tmp_path, SUMMARY_HEADER, summary_line(**{column: bad}))
+    with pytest.raises(InputError, match=column):
+        sn.read_summary(d)
+
+
+def test_read_summary_refuses_a_short_row_and_a_missing_steps_column(tmp_path):
+    short = summary_line().rsplit(",", 4)[0]
+    with pytest.raises(InputError, match="summary.csv"):
+        sn.read_summary(write_text_summary(tmp_path, SUMMARY_HEADER, short))
+    header = SUMMARY_HEADER.replace("steps,", "")
+    with pytest.raises(InputError, match="steps"):
+        sn.read_summary(write_text_summary(tmp_path, header, summary_line().replace("0,", "", 1)))

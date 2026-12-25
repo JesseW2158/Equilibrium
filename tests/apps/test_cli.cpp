@@ -1,8 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <cstddef>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "cli.hpp"
 
@@ -270,7 +273,7 @@ TEST_CASE("parseArgs rejects a repeated run flag", "[cli]") {
                     "--log");
 }
 
-TEST_CASE("parseArgs does not know --seats or --mode yet", "[cli]") {
+TEST_CASE("parseArgs does not know --seats or a mode it has not got", "[cli]") {
     checkErrorNames(parseList("--config", "c", "--out", "d", "--seats", "x"), "--seats");
     checkErrorNames(parseList("--config", "c", "--out", "d", "--mode", "x"), "--mode");
 }
@@ -291,5 +294,167 @@ TEST_CASE("usageText lists the run flags", "[cli]") {
                              "--log full|summary"}) {
         INFO("flag " << flag);
         CHECK(text.find(flag) != std::string::npos);
+    }
+}
+
+namespace {
+
+using Args = std::vector<std::string_view>;
+
+CliParseResult parseVector(const Args& args) { return parseArgs(args); }
+
+const Args kLearn{"--mode",     "learn", "--config", "c", "--learn", "l",
+                  "--episodes", "5",     "--out",    "d"};
+const Args kPilot{"--mode", "pilot", "--config", "c",       "--learning-seats", "4,5",
+                  "--eta",  "0",     "--seeds",  "1500..1599", "--out",         "d"};
+const Args kEvaluate{"--mode",  "evaluate", "--config", "c", "--mixes", "m",
+                     "--seeds", "1..2",     "--out",    "d"};
+const Args kFrozen{"--mode",  "deviations", "--source", "frozen", "--config", "c",
+                   "--mixes", "m",          "--seeds",  "1..2",   "--out",    "d"};
+const Args kJoint{"--mode",          "deviations", "--source", "joint", "--config", "c",
+                  "--episodes-file", "e",          "--seeds",  "1..2",  "--out",    "d"};
+
+Args with(Args args, const Args& extra) {
+    args.insert(args.end(), extra.begin(), extra.end());
+    return args;
+}
+
+// args without the flag and its value.
+Args without(Args args, std::string_view flag) {
+    for (std::size_t i = 0; i + 1 < args.size(); ++i) {
+        if (args[i] == flag) {
+            args.erase(args.begin() + static_cast<std::ptrdiff_t>(i),
+                       args.begin() + static_cast<std::ptrdiff_t>(i) + 2);
+            break;
+        }
+    }
+    return args;
+}
+
+}  // namespace
+
+TEST_CASE("parseArgs accepts every 4c mode with its flags", "[cli]") {
+    const auto learn = parseVector(with(kLearn, {"--threads", "4", "--plumbing",
+                                                 "--expect-config-hash", "ab",
+                                                 "--expect-learn-hash", "cd"}));
+    REQUIRE(learn.error == "");
+    CHECK(learn.options.mode == equilibrium::runner::RunnerMode::Learn);
+    CHECK(learn.options.learn_path == "l");
+    CHECK(learn.options.episodes == 5);
+    CHECK(learn.options.threads == 4U);
+    CHECK(learn.options.plumbing);
+    CHECK(learn.options.expect_config_hash == "ab");
+    CHECK(learn.options.expect_learn_hash == "cd");
+
+    const auto pilot = parseVector(kPilot);
+    REQUIRE(pilot.error == "");
+    CHECK(pilot.options.mode == equilibrium::runner::RunnerMode::Pilot);
+    CHECK(pilot.options.learning_seats == std::vector<std::size_t>{4, 5});
+    CHECK(pilot.options.eta == 0.0);
+    REQUIRE(pilot.options.seeds.has_value());
+    CHECK(pilot.options.seeds->last == 1599);
+
+    const auto evaluate = parseVector(with(kEvaluate, {"--log", "summary", "--plumbing"}));
+    REQUIRE(evaluate.error == "");
+    CHECK(evaluate.options.mixes_path == "m");
+
+    const auto frozen = parseVector(kFrozen);
+    REQUIRE(frozen.error == "");
+    CHECK(frozen.options.source == equilibrium::runner::DeviationSource::Frozen);
+    const auto joint = parseVector(kJoint);
+    REQUIRE(joint.error == "");
+    CHECK(joint.options.source == equilibrium::runner::DeviationSource::Joint);
+    CHECK(joint.options.episodes_path == "e");
+}
+
+TEST_CASE("parseArgs refuses a missing flag of a 4c mode", "[cli]") {
+    const std::vector<std::pair<Args, std::vector<std::string_view>>> required{
+        {kLearn, {"--config", "--learn", "--episodes", "--out"}},
+        {kPilot, {"--config", "--learning-seats", "--eta", "--seeds", "--out"}},
+        {kEvaluate, {"--config", "--mixes", "--seeds", "--out"}},
+        {kFrozen, {"--config", "--source", "--mixes", "--seeds", "--out"}},
+        {kJoint, {"--config", "--source", "--episodes-file", "--seeds", "--out"}},
+    };
+    for (const auto& [args, flags] : required) {
+        for (const std::string_view flag : flags) {
+            INFO(args[1] << " without " << flag);
+            const auto r = parseVector(without(args, flag));
+            CHECK(r.error.find(flag) != std::string::npos);
+        }
+    }
+}
+
+TEST_CASE("parseArgs refuses a flag that a 4c mode does not take", "[cli]") {
+    const std::vector<std::pair<Args, Args>> foreign{
+        {kLearn, {"--seeds", "1..2"}},
+        {kLearn, {"--seed", "1"}},
+        {kLearn, {"--steps", "5"}},
+        {kLearn, {"--log", "full"}},
+        {kLearn, {"--mixes", "m"}},
+        {kPilot, {"--plumbing"}},
+        {kPilot, {"--learn", "l"}},
+        {kPilot, {"--expect-learn-hash", "ab"}},
+        {kEvaluate, {"--source", "frozen"}},
+        {kEvaluate, {"--episodes-file", "e"}},
+        {kEvaluate, {"--eta", "0"}},
+        {kEvaluate, {"--steps", "5"}},
+        {kFrozen, {"--episodes-file", "e"}},
+        {kFrozen, {"--log", "full"}},
+        {kJoint, {"--mixes", "m"}},
+    };
+    for (const auto& [args, extra] : foreign) {
+        INFO(args[1] << " with " << extra[0]);
+        const auto r = parseVector(with(args, extra));
+        CHECK(r.error.find(extra[0]) != std::string::npos);
+        CHECK_FALSE(r.options.mode.has_value());
+    }
+    // None of them means anything without --mode.
+    for (const Args& extra : std::vector<Args>{{"--plumbing"},
+                                               {"--learn", "l"},
+                                               {"--threads", "2"},
+                                               {"--mixes", "m"},
+                                               {"--expect-config-hash", "ab"}}) {
+        INFO(extra[0]);
+        const auto r = parseVector(with({"--config", "c", "--out", "d"}, extra));
+        CHECK(r.error.find(extra[0]) != std::string::npos);
+    }
+}
+
+TEST_CASE("parseArgs rejects malformed values of the 4c flags", "[cli]") {
+    const std::vector<std::pair<std::string_view, std::string_view>> bad{
+        {"--episodes", "0"},       {"--episodes", "40001"}, {"--episodes", "-1"},
+        {"--threads", "0"},        {"--threads", "257"},    {"--threads", "x"},
+    };
+    for (const auto& [flag, value] : bad) {
+        INFO(flag << " " << value);
+        const Args args = with(without(kLearn, flag), {flag, value});
+        CHECK(parseVector(args).error.find(flag) != std::string::npos);
+    }
+    for (const auto& [flag, value] : std::vector<std::pair<std::string_view, std::string_view>>{
+             {"--learning-seats", ""},
+             {"--learning-seats", "4,"},
+             {"--learning-seats", "4,,5"},
+             {"--learning-seats", "-4"},
+             {"--eta", ""},
+             {"--eta", "1x"}}) {
+        INFO(flag << " " << value);
+        const Args args = with(without(kPilot, flag), {flag, value});
+        CHECK(parseVector(args).error.find(flag) != std::string::npos);
+    }
+    CHECK(parseVector(with(without(kFrozen, "--source"), {"--source", "mixed"}))
+              .error.find("--source") != std::string::npos);
+    CHECK(parseVector(with(kLearn, {"--plumbing", "--plumbing"})).error.find("--plumbing") !=
+          std::string::npos);
+}
+
+TEST_CASE("usageText describes the 4c modes and their flags", "[cli]") {
+    const std::string text = usageText();
+    for (const char* word :
+         {"--mode learn", "--mode pilot", "--mode evaluate", "--mode deviations", "--learn <",
+          "--episodes <", "--threads <", "--learning-seats <", "--eta <", "--plumbing",
+          "--mixes <", "--episodes-file <", "--source frozen|joint", "--expect-config-hash",
+          "--expect-learn-hash", "clip.json", "pilot.json", "quotes.csv", "deviations.jsonl"}) {
+        INFO(word);
+        CHECK(text.find(word) != std::string::npos);
     }
 }

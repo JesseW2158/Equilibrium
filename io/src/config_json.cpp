@@ -1,135 +1,21 @@
 #include "equilibrium_io/config_json.hpp"
 
 #include <cstddef>
-#include <cstdint>
-#include <limits>
 #include <string>
 #include <string_view>
 #include <tuple>
 #include <utility>
 #include <variant>
-#include <vector>
 
 #include <nlohmann/json.hpp>
+
+#include "json_detail.hpp"
 
 namespace equilibrium::io {
 
 namespace {
 
-using Json = nlohmann::json;
-using OrderedJson = nlohmann::ordered_json;
-using Errors = std::vector<ConfigError>;
-
-std::string describe(const Json& v) {
-    if (v.is_number_unsigned()) {
-        return "an integer";
-    }
-    if (v.is_number_integer()) {
-        return "a negative integer";
-    }
-    if (v.is_number_float()) {
-        return "a floating-point number";
-    }
-    if (v.is_string()) {
-        return "a string";
-    }
-    if (v.is_boolean()) {
-        return "a boolean";
-    }
-    if (v.is_null()) {
-        return "null";
-    }
-    if (v.is_array()) {
-        return "an array";
-    }
-    if (v.is_object()) {
-        return "an object";
-    }
-    return "an unsupported value";
-}
-
-void typeError(Errors& errors, const std::string& path, const char* expected, const Json& v) {
-    errors.push_back({path, "expected " + std::string(expected) + ", got " + describe(v)});
-}
-
-// Any JSON number is a valid double, including an integer literal.
-void readValue(const Json& v, const std::string& path, double& out, Errors& errors) {
-    if (v.is_number_float()) {
-        out = v.get<double>();
-    } else if (v.is_number_unsigned()) {
-        out = static_cast<double>(v.get<std::uint64_t>());
-    } else if (v.is_number_integer()) {
-        out = static_cast<double>(v.get<std::int64_t>());
-    } else {
-        typeError(errors, path, "a number", v);
-    }
-}
-
-// Signed integer: any integer literal that fits int64. Range is validate()'s job.
-void readValue(const Json& v, const std::string& path, std::int64_t& out, Errors& errors) {
-    if (v.is_number_unsigned()) {
-        const std::uint64_t u = v.get<std::uint64_t>();
-        if (u > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
-            errors.push_back({path, "integer does not fit in a signed 64-bit integer"});
-        } else {
-            out = static_cast<std::int64_t>(u);
-        }
-    } else if (v.is_number_integer()) {
-        out = v.get<std::int64_t>();
-    } else {
-        typeError(errors, path, "an integer", v);
-    }
-}
-
-// Unsigned 64-bit integer: a negative number or a floating-point literal is a type error.
-void readValue(const Json& v, const std::string& path, std::uint64_t& out, Errors& errors) {
-    if (v.is_number_unsigned()) {
-        out = v.get<std::uint64_t>();
-    } else if (v.is_number_integer()) {
-        errors.push_back({path, "expected a non-negative integer, got a negative integer"});
-    } else {
-        typeError(errors, path, "a non-negative integer", v);
-    }
-}
-
-// A placement is one of the strings "improve", "join", "behind" (ADR-010 s2); anything
-// else, including a number, is an error at the key's path.
-constexpr std::string_view placementName(Placement placement) {
-    switch (placement) {
-        case Placement::Improve:
-            return "improve";
-        case Placement::Join:
-            return "join";
-        case Placement::Behind:
-            return "behind";
-    }
-    return "";
-}
-
-void readValue(const Json& v, const std::string& path, Placement& out, Errors& errors) {
-    if (!v.is_string()) {
-        typeError(errors, path, "a string (\"improve\", \"join\" or \"behind\")", v);
-        return;
-    }
-    const std::string text = v.get<std::string>();
-    for (const Placement candidate : {Placement::Improve, Placement::Join, Placement::Behind}) {
-        if (text == placementName(candidate)) {
-            out = candidate;
-            return;
-        }
-    }
-    errors.push_back({path, "unknown placement \"" + text +
-                                "\"; known placements: improve, join, behind"});
-}
-
-// What a member becomes in the output document: itself, except a placement, which is its
-// name.
-template <class T>
-const T& jsonValue(const T& value) {
-    return value;
-}
-
-std::string jsonValue(Placement placement) { return std::string(placementName(placement)); }
+using namespace detail;
 
 // ---------------------------------------------------------------------------
 // Section tables. Each section struct is described by ONE table of (JSON key,
@@ -138,65 +24,6 @@ std::string jsonValue(Placement placement) { return std::string(placementName(pl
 // fails to compile when the struct has a data member the table does not list.
 // To add a member: add it to the struct (config.hpp) and one line to its table.
 // ---------------------------------------------------------------------------
-
-template <class S, class T>
-struct Field {
-    std::string_view name;
-    T S::* member;
-};
-
-template <class S, class T>
-constexpr Field<S, T> field(std::string_view name, T S::* member) {
-    return {name, member};
-}
-
-// A type convertible to anything, to probe how many initializers an aggregate takes.
-struct AnyValue {
-    template <class T>
-    operator T() const;  // declared only: used in unevaluated contexts
-};
-
-template <class S, std::size_t... I>
-constexpr bool initializableWith(std::index_sequence<I...>) {
-    return requires { S{(static_cast<void>(I), AnyValue{})...}; };
-}
-
-// Number of data members of the aggregate S: the largest N for which S{x1..xN}
-// is well-formed. Valid for aggregates whose members are scalars (all of ours); a
-// nested aggregate member would make it over-count, so the tables' static_asserts
-// would fire and the counter would have to be revisited.
-template <class S, std::size_t N = 0>
-constexpr std::size_t memberCount() {
-    if constexpr (initializableWith<S>(std::make_index_sequence<N + 1>{})) {
-        return memberCount<S, N + 1>();
-    } else {
-        return N;
-    }
-}
-
-template <class S, class... Ts>
-constexpr bool namesDistinct(const std::tuple<Field<S, Ts>...>& fields) {
-    return std::apply(
-        [](const auto&... f) {
-            const std::string_view names[] = {f.name...};
-            for (std::size_t i = 0; i < sizeof...(Ts); ++i) {
-                for (std::size_t j = i + 1; j < sizeof...(Ts); ++j) {
-                    if (names[i] == names[j]) {
-                        return false;
-                    }
-                }
-            }
-            return true;
-        },
-        fields);
-}
-
-// True if the table lists as many entries as S has members and no key name
-// repeats (a repeated entry would otherwise stand in for a missing member).
-template <class S, class... Ts>
-constexpr bool tableCoversStruct(const std::tuple<Field<S, Ts>...>& fields) {
-    return sizeof...(Ts) == memberCount<S>() && namesDistinct(fields);
-}
 
 constexpr auto kRunFields =
     std::make_tuple(field("seed", &RunConfig::seed), field("steps", &RunConfig::steps));
@@ -297,36 +124,6 @@ static_assert(std::tuple_size_v<decltype(kSeatKinds)> == std::variant_size_v<Sea
 // Parsing
 // ---------------------------------------------------------------------------
 
-// Reads the members listed in `fields` from the object `obj` into `target`, in
-// table order, then reports every key of `obj` that the table does not list.
-// `path` is the dotted path of `obj` ("noise", "seats[1]"); the key `ignored`
-// (a seat's "type") is neither read nor reported.
-template <class S, class... Ts>
-void readFields(const Json& obj, const std::string& path, S& target,
-                const std::tuple<Field<S, Ts>...>& fields, Errors& errors,
-                std::string_view ignored = {}) {
-    std::apply(
-        [&](const auto&... f) {
-            (
-                [&] {
-                    const auto it = obj.find(std::string(f.name));
-                    if (it != obj.end()) {
-                        readValue(*it, path + "." + std::string(f.name), target.*f.member, errors);
-                    }
-                }(),
-                ...);
-        },
-        fields);
-    for (const auto& item : obj.items()) {
-        const std::string& key = item.key();
-        bool known = !ignored.empty() && key == ignored;
-        std::apply([&](const auto&... f) { known = known || ((f.name == key) || ...); }, fields);
-        if (!known) {
-            errors.push_back({path + "." + key, "unknown key"});
-        }
-    }
-}
-
 template <class S, class... Ts>
 void readSection(const Json& root, std::string_view name, S& target,
                  const std::tuple<Field<S, Ts>...>& fields, Errors& errors) {
@@ -417,15 +214,11 @@ ConfigParseResult parseImpl(std::string_view json_text) {
     ConfigParseResult result;
     Errors& errors = result.errors;
 
-    const Json root = Json::parse(json_text, nullptr, /*allow_exceptions=*/false);
-    if (root.is_discarded()) {
-        errors.push_back({"", "malformed JSON"});
+    const std::optional<Json> document = parseObject(json_text, errors);
+    if (!document) {
         return result;
     }
-    if (!root.is_object()) {
-        errors.push_back({"", "expected a JSON object at the top level, got " + describe(root)});
-        return result;
-    }
+    const Json& root = *document;
 
     Config config;
     readSection(root, "run", config.run, kRunFields, errors);
@@ -454,13 +247,6 @@ ConfigParseResult parseImpl(std::string_view json_text) {
 // ---------------------------------------------------------------------------
 
 template <class S, class... Ts>
-void writeFields(OrderedJson& obj, const S& source, const std::tuple<Field<S, Ts>...>& fields) {
-    std::apply(
-        [&](const auto&... f) { ((obj[std::string(f.name)] = jsonValue(source.*f.member)), ...); },
-        fields);
-}
-
-template <class S, class... Ts>
 OrderedJson sectionToJson(const S& source, const std::tuple<Field<S, Ts>...>& fields) {
     OrderedJson obj = OrderedJson::object();
     writeFields(obj, source, fields);
@@ -481,15 +267,7 @@ void writeSeatAs(const Kind& kind, const SeatConfig& seat, OrderedJson& array) {
 }  // namespace
 
 ConfigParseResult parseConfig(std::string_view json_text) {
-    // parseImpl never lets a library exception out on its own; this catch is a
-    // backstop so that none can reach a caller (Emscripten builds have exceptions off).
-    try {
-        return parseImpl(json_text);
-    } catch (const nlohmann::json::exception& e) {
-        ConfigParseResult result;
-        result.errors.push_back({"", std::string("JSON error: ") + e.what()});
-        return result;
-    }
+    return parseGuarded<ConfigParseResult>([&] { return parseImpl(json_text); });
 }
 
 std::string toJson(const Config& config) {

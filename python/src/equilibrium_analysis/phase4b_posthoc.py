@@ -212,6 +212,8 @@ def step_volumes(
     q = np.asarray(qty, dtype=float)
     s = np.asarray(step, dtype=np.int64)
     b = np.asarray(is_buy, dtype=bool)
+    if s.size and not (s.min() >= 1 and s.max() <= n_steps):
+        raise PosthocError(f"a trade at a step outside 1..{n_steps}")
     buy = np.bincount(s[b], weights=q[b], minlength=size)[:size].astype(float)
     sell = np.bincount(s[~b], weights=q[~b], minlength=size)[:size].astype(float)
     return buy, sell
@@ -268,10 +270,12 @@ def replay_inputs(
 
 
 def rel_diff(a: float, b: float) -> float:
+    # first: max(1.0, nan) and nan > REL_TOL would let a NaN through
+    if not (math.isfinite(a) and math.isfinite(b)):
+        return math.inf
     if a == b:
         return 0.0
-    scale = max(abs(a), abs(b))
-    return math.inf if not math.isfinite(scale) else abs(a - b) / scale
+    return abs(a - b) / max(abs(a), abs(b))
 
 
 @dataclass
@@ -375,6 +379,15 @@ def replay_plumbing(
         if rc != 0:
             raise PosthocError(f"runner exited {rc}: {err.strip()[:300]}")
         seat = dealer_seat(load_config(config)) if check_config else None
+        made = _seed_dirs(out)
+        if [s for s, _ in made] != got:
+            raise PosthocError(
+                f"runner produced seeds {[s for s, _ in made][:5]}, not {got[0]}..{got[-1]}"
+            )
+        for seed, directory in made:
+            done = ps._load_meta(directory)["steps_completed"]
+            if done != steps:
+                raise PosthocError(f"seed {seed}: {done} steps completed, not {steps}")
         return replay_arm(out, params, seat)
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -396,13 +409,13 @@ class AccountRow:
 
 @dataclass
 class FocalSplit:
-    shares_d: metrics.Interval
-    shares_b: metrics.Interval
-    eps_d: metrics.Interval
-    eps_b: metrics.Interval
-    d_e: metrics.Interval
-    volume_part: metrics.Interval
-    per_share_part: metrics.Interval
+    shares_d: pm.Boot
+    shares_b: pm.Boot
+    eps_d: pm.Boot
+    eps_b: pm.Boot
+    d_e: pm.Boot
+    volume_part: pm.Boot
+    per_share_part: pm.Boot
 
 
 @dataclass
@@ -538,21 +551,25 @@ def _split(sd: np.ndarray, ed: np.ndarray, sb: np.ndarray, eb: np.ndarray, n: in
         total = float(np.sum(s))
         return math.nan if total == 0.0 else float(np.sum(e)) / total
 
+    def boot(arrays: Sequence[np.ndarray], statistic: Callable[..., float]) -> pm.Boot:
+        # the same seed-index draws as _boot; an undefined resample is dropped and counted
+        return pm.cluster_bootstrap(
+            arrays, statistic, n_resamples=n, level=LEVEL, seed=BOOTSTRAP_SEED
+        )
+
     return FocalSplit(
-        shares_d=_boot([sd], lambda x: float(np.mean(x)), n),
-        shares_b=_boot([sb], lambda x: float(np.mean(x)), n),
-        eps_d=_boot([ed, sd], ratio, n),
-        eps_b=_boot([eb, sb], ratio, n),
-        d_e=_boot([ed, eb], lambda a, b: float(np.mean(a) - np.mean(b)), n),
-        volume_part=_boot(
+        shares_d=boot([sd], lambda x: float(np.mean(x))),
+        shares_b=boot([sb], lambda x: float(np.mean(x))),
+        eps_d=boot([ed, sd], ratio),
+        eps_b=boot([eb, sb], ratio),
+        d_e=boot([ed, eb], lambda a, b: float(np.mean(a) - np.mean(b))),
+        volume_part=boot(
             [sd, sb, eb],
             lambda x, y, e: (float(np.mean(x)) - float(np.mean(y))) * ratio(e, y),
-            n,
         ),
-        per_share_part=_boot(
+        per_share_part=boot(
             [sd, ed, sb, eb],
             lambda x, e1, y, e0: float(np.mean(x)) * (ratio(e1, x) - ratio(e0, y)),
-            n,
         ),
     )
 
@@ -677,6 +694,8 @@ def bnull_analysis(
 
 
 def _ci(i: metrics.Interval | pm.Boot) -> str:
+    if isinstance(i, pm.Boot) and i.unevaluable and math.isfinite(i.estimate):
+        return f"{i.estimate:+.4f} [unevaluable: {i.dropped} of {i.n_resamples} dropped]"
     return f"{i.estimate:+.4f} [{i.low:+.4f}, {i.high:+.4f}]"
 
 

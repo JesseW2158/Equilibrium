@@ -267,6 +267,7 @@ def write_run(
             "steps_requested": 10_000,
             "steps_completed": 10_000,
             "status": "running",
+            "seats": [{"agent": i} for i in range(1, 6)],
             "stats": {"rejected_orders": 0, "rejected_cancels": 0, "maker_marketable": 0},
         }
         if config is not None:
@@ -423,7 +424,7 @@ rows = ["seed,agent,final_inventory,final_cash,final_pnl_mid,final_pnl_fund,max_
 for s in range(lo, hi + 1):
     d = out / f"seed_{s}"; d.mkdir()
     (d / "run_meta.json").write_text(json.dumps({"seed": s, "steps_requested": 10,
-        "steps_completed": 10, "status": "running",
+        "steps_completed": 10, "status": "running", "seats": [{}] * 5,
         "stats": {"rejected_orders": 0, "rejected_cancels": 0, "maker_marketable": 0}}))
     for a in range(6):
         e = float(widths[0]) if a == 5 else (-float(widths[0]) if a == 0 else 0.0)
@@ -539,3 +540,63 @@ def test_reserved_and_test_seeds_refused_independently_of_use_ranges(monkeypatch
             with pytest.raises(pt.SeedRangeError):
                 pt.check_seed_range(use, lo, hi)
         pt.check_seed_range(use, 701, 900)  # the widened ranges accept ordinary seeds
+
+
+# ---- damaged runs are refused ----------------------------------------------------------
+
+
+def edit_meta(path: Path, **changes) -> None:
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    meta.update(changes)
+    path.write_text(json.dumps(meta), encoding="utf-8")
+
+
+@pytest.mark.parametrize("seed", [702, 1_000_000])
+def test_load_cell_refuses_a_run_meta_of_another_seed(tmp_path: Path, seed: int) -> None:
+    write_run(tmp_path / "r", [701, 702, 703])
+    edit_meta(tmp_path / "r" / "seed_701" / "run_meta.json", seed=seed)
+    with pytest.raises(pt.RefusedError, match="run_meta.json says seed"):
+        pt.load_cell(tmp_path / "r")
+
+
+def test_load_cell_refuses_a_summary_that_stops_short_of_the_seed_directories(
+    tmp_path: Path,
+) -> None:
+    write_run(tmp_path / "r", [701, 702])
+    (tmp_path / "r" / "seed_703").mkdir()  # the run has it, summary.csv does not
+    with pytest.raises(pt.RefusedError, match="seed directories"):
+        pt.load_cell(tmp_path / "r")
+
+
+@pytest.mark.parametrize("damage", ["lost", "repeated"])
+def test_load_cell_refuses_a_missing_or_repeated_other_account(tmp_path: Path, damage: str) -> None:
+    write_run(tmp_path / "r", [701])
+    path = tmp_path / "r" / "summary.csv"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert lines[2].startswith("701,1,")  # account 1 is all zeros: every sum stays 0
+    lines = [*lines[:2], *lines[3:]] if damage == "lost" else [*lines, lines[2]]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    with pytest.raises(pt.RefusedError, match="accounts"):
+        pt.load_cell(tmp_path / "r")
+
+
+def test_run_jobs_launches_nothing_after_a_failure(tmp_path: Path, monkeypatch) -> None:
+    launched: list[str] = []
+
+    def failing(runner, job, seeds) -> None:
+        launched.append(job.name)
+        raise pt.RefusedError(f"runner exit 3 on {job.name}")
+
+    monkeypatch.setattr(pt, "_run_one", failing)
+    jobs = pt.plan_matrix(tmp_path, (1, 2, 3), kind="matrix")  # 9 jobs
+    with pytest.raises(pt.RefusedError, match="exit 3"):
+        pt.run_jobs(["r"], jobs, seeds=(901, 902), use="plumbing", processes=1)
+    assert launched == ["m_1_1"]
+
+
+def test_run_jobs_runs_every_job_when_none_fails(tmp_path: Path, monkeypatch) -> None:
+    launched: list[str] = []
+    monkeypatch.setattr(pt, "_run_one", lambda runner, job, seeds: launched.append(job.name))
+    jobs = pt.plan_matrix(tmp_path, (1, 2, 3), kind="matrix")
+    pt.run_jobs(["r"], jobs, seeds=(901, 902), use="plumbing", processes=4)
+    assert sorted(launched) == sorted(j.name for j in jobs)

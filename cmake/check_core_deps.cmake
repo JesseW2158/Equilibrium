@@ -8,6 +8,7 @@
 #     third-party header cannot slip in unseen); or
 #   - has a quoted include that is neither "equilibrium/..." nor a bare file name of a
 #     file that exists beside the including file; or
+#   - has an include the guard cannot parse (a macro include, or one split over lines); or
 #   - is under a directory named agents/ and breaks the information boundary (hard
 #     rule 3, ADR-003, ADR-004): it may include only equilibrium/types.hpp,
 #     order_book.hpp, agent.hpp, config.hpp, rng.hpp, equilibrium/dealer/*.hpp (the
@@ -15,7 +16,8 @@
 #     (equilibrium/fundamental_oracle.hpp and
 #     equilibrium/agents/informed_trader.hpp only in informed_trader.* files), and it
 #     may not use the tokens forStream, deriveSeed, Stream::, RunConfig or run.seed
-#     (no agent ever receives a seed); or
+#     (no agent ever receives a seed). A bare include of a file beside the includer is
+#     checked against these lists as "equilibrium/<directory>/<file>"; or
 #   - is under a directory named dealer/ and breaks the same information boundary as
 #     agents/ (hard rule 3, ADR-010): it may include only the agents/ allowlist above
 #     (types, order_book, agent, config, rng) and equilibrium/dealer/*.hpp, so no
@@ -23,8 +25,10 @@
 #     tokens forStream, deriveSeed, Stream::, RunConfig or run.seed; or
 #   - names a std:: distribution or sampler (std::shuffle, std::sample,
 #     std::generate_canonical, std::rand, std::srand, random_device,
-#     default_random_engine; our own samplers only, ADR-004). Text inside // and
-#     /* */ comments is ignored, but code after a closed block comment on the same
+#     default_random_engine; our own samplers only, ADR-004) or a <random> engine or
+#     seed_seq, with or without spaces around ::. The one exception is std::mt19937_64 in
+#     equilibrium/rng.hpp: it is the engine of equilibrium::Rng (ADR-004). Text inside //
+#     and /* */ comments is ignored, but code after a closed block comment on the same
 #     line is scanned; or
 #   - is a file whose extension is not .hpp or .cpp (so a .h, .inl or .cc cannot
 #     slip past the scan unseen).
@@ -35,7 +39,8 @@
 #   cmake -DSCAN_DIRS=<dir;dir> -P cmake/check_core_deps.cmake
 #
 # Self-test mode: with -DEXPECT_VIOLATION=<regex> the script succeeds only if it
-# found at least one violation and the full violation report matches the regex.
+# found at least one violation and the list of violations (not the report's
+# introduction) matches the regex.
 # Anything else (no violation, a different report, any other error) is a failure,
 # so a script that crashes for the wrong reason can never pass as a self-test.
 
@@ -95,6 +100,17 @@ set(FORBIDDEN_TOKEN_REGEXES
     "random_device"
     "default_random_engine"
 )
+# The other engines of <random> and seed_seq, matched as whole identifiers, so that
+# "using namespace std" does not hide them.
+set(FORBIDDEN_ENGINE_NAMES
+    mt19937 mt19937_64 minstd_rand minstd_rand0 ranlux24 ranlux48 ranlux24_base
+    ranlux48_base knuth_b philox4x32 philox4x64 linear_congruential_engine
+    mersenne_twister_engine subtract_with_carry_engine discard_block_engine
+    independent_bits_engine shuffle_order_engine philox_engine seed_seq
+)
+# The one file that may name an engine, and the one engine: equilibrium::Rng (ADR-004).
+set(RNG_HEADER "equilibrium/rng.hpp")
+set(RNG_ENGINE "mt19937_64")
 
 set(violations "")
 set(scanned 0)
@@ -199,11 +215,20 @@ foreach(scan_dir IN LISTS SCAN_DIRS)
                             "\n  ${path}:${line_no}: #include <${included}> is not on the allowlist")
                     endif()
                 else()
-                    if(NOT included MATCHES "^equilibrium/"
-                            AND (included MATCHES "/" OR NOT EXISTS "${file_dir}/${included}"))
-                        string(APPEND violations
-                            "\n  ${path}:${line_no}: #include \"${included}\" is not an "
-                            "equilibrium/ header or a file beside this one")
+                    if(NOT included MATCHES "^equilibrium/")
+                        if(included MATCHES "/" OR NOT EXISTS "${file_dir}/${included}")
+                            string(APPEND violations
+                                "\n  ${path}:${line_no}: #include \"${included}\" is not an "
+                                "equilibrium/ header or a file beside this one")
+                        else()
+                            # A file beside this one: give it its equilibrium/ name, so the
+                            # agents/ and dealer/ rules below apply to it.
+                            string(REGEX REPLACE "^equilibrium(/|$)" "" sibling_dir "${rel_dir}")
+                            if(NOT sibling_dir STREQUAL "")
+                                string(APPEND sibling_dir "/")
+                            endif()
+                            set(included "equilibrium/${sibling_dir}${included}")
+                        endif()
                     endif()
                 endif()
 
@@ -235,7 +260,23 @@ foreach(scan_dir IN LISTS SCAN_DIRS)
                         "\n  ${path}:${line_no}: dealer/ file may not include "
                         "\"${included}\" (hard rule 3)")
                 endif()
+            elseif(code MATCHES "^[ \t]*#[ \t]*include")
+                string(APPEND violations
+                    "\n  ${path}:${line_no}: #include that the guard cannot parse (a macro or a "
+                    "split line)")
             endif()
+
+            # "std :: shuffle" names the same thing as "std::shuffle".
+            string(REGEX REPLACE "[ \t]*::[ \t]*" "::" code "${code}")
+
+            foreach(name IN LISTS FORBIDDEN_ENGINE_NAMES)
+                if(code MATCHES "(^|[^A-Za-z0-9_])${name}([^A-Za-z0-9_]|$)"
+                        AND NOT (rel_path STREQUAL RNG_HEADER AND name STREQUAL RNG_ENGINE))
+                    string(APPEND violations
+                        "\n  ${path}:${line_no}: forbidden token '${name}' "
+                        "(hard rule 5: use the equilibrium::Rng samplers)")
+                endif()
+            endforeach()
 
             foreach(regex IN LISTS FORBIDDEN_TOKEN_REGEXES)
                 if(code MATCHES "(${regex})")
@@ -299,7 +340,7 @@ if(DEFINED EXPECT_VIOLATION)
             "check_core_deps self-test: expected a violation matching "
             "'${EXPECT_VIOLATION}', found none (${scanned} files scanned)")
     endif()
-    if(NOT report MATCHES "${EXPECT_VIOLATION}")
+    if(NOT violations MATCHES "${EXPECT_VIOLATION}")
         message(FATAL_ERROR
             "check_core_deps self-test: expected a violation matching "
             "'${EXPECT_VIOLATION}', but the report was:

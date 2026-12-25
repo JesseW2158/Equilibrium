@@ -819,3 +819,190 @@ Read on 51,000-51,199 (D and B10, re-read only) and 1,000-1,199 (B10-off measure
   6. Seed disclosure for the 300-step plumbing check on seed 1,900: a dated line added to the 2026-12-01 "tools complete" entry. No a value from that check appears in the record.
   7. An engine test that a competitive_dealer seat is a maker and is reshuffled every step (CLAUDE.md rule 4). Being done by another agent now.
 - Items 4, 5 and 7 change code and tests only; none changes a frozen parameter, threshold, statistic or result of the attempt.
+
+## Phase 4c
+
+### 2026-12-17 — User: the 4c floor axis is f in {0, 1} (option E), decided before any 4c design or run
+- **Basis: A-NULL alone,** the check ADR-007 made for this case (4b attempt 1: D-off a = 2.240 ticks, upper bound 2.273, against 0.25; post-hoc C: B10-off 1.434 [1.415, 1.453]). ADR-007's premise that a is near 0 with no information is false in this market. D's payoff in 4b (E +71k against B10) is not part of the basis; this decision comes after it was seen and is recorded as such.
+- **Why the floor axis had to change:** in D, a was 3.48 ticks, while D's V-based adverse part was about 1.89 per share. So the check-6 benchmark (2a against V, plus one tick) is about 4.8 ticks, and a binding floor forces a quoted spread of about 7 ticks at f = 1 and about 14 at f = 2. With f in {1, 2}, checks 5 (spread falls toward 2a) and 6 (collusion) are biased by construction toward "no competitive limit" and "collusion". These are 4b single-dealer figures; 4c sizes will differ, the direction should not.
+- **Options laid out by the orchestrator:**
+  - A: keep f in {1, 2} and relabel the floor as an h-step price-impact floor (checks 5 and 6 stay biased, stated in advance);
+  - B: floor on max(0, a - a0) with a0 from B10-off (leaves the 0.81-tick residual, a0 is from a different population, and it moves toward passing check 6);
+  - C: a longer markout horizon (re-measures beta, the a prior and f_high; helps only if impact decays, which the B10-off measurement does not suggest);
+  - D: fix f = 1 and drop the axis (6 strategies; checks 5 and 6 biased as in A);
+  - **E (recommended, chosen): f in {0, 1}.**
+- **What changes:**
+  - The 4c grid is placement {improve, join, behind} x s {1, 4} x f {0, 1} = 12 strategies.
+  - f = 0 gives w = max(0 * a, 0.5) = 0.5 ticks, the no-cross half-width only. f = 1 is ADR-007's model as frozen in 4b.
+  - The learner, not the orchestrator, finds whether the floor pays. Nothing numeric is set from 4b's payoff.
+  - f_high = 2 stays recorded as 4b's measured value; it is not in the 4c grid.
+  - The shadow tool gains the candidate f = 0 (`CompetitiveDealerConfig::floor_multiplier` already accepts [0, 100]; no core or public-header change is needed for f = 0).
+- **What does not change:** the frozen parameters (beta_ticks, gamma, sigma_prior_ticks, a_prior_ticks), h, W, the a estimator and its memory, default markup, the inventory limit, the floor formula w = max(f * a, 0.5), the skew values s in {1, 4}, and the V-based 2a benchmark of checks 5 and 6.
+- **Distinctness of the new grid, rule stated before the run:** ADR-010 s4's rule (two strategies are distinct if their bid or ask differs in at least 10% of the focal seat's acts at some q in {-5, 0, +5} lots), on all 12 strategies: every pair differing only in f (0 against 1), and every pair differing only in placement or only in s at f = 0 and at f = 1, must be distinct. Shadow run on B10, focal seat 4, 100 fresh pool seeds 1,400-1,499 (1,300-1,399 stays held for 4b's LOOK replication), 10,000 steps, the frozen parameters. If a pair fails, the grid is flagged "not fully distinct" and the user decides; nothing is changed to make it pass.
+- **A-NULL is not re-run.** Its question is answered. With f in {0, 1} the floor's mechanical content is a choice available to the learner, not a hidden constant.
+- **Next:** ADR-011 (Phase 4c) records this, amends the grid in ADR-007 and ADR-010 s4, and goes to the advisor with the 4c headers.
+
+### 2026-12-17 — User: ADR-011 decisions U1-U3 (before any 4c run)
+- **U1: lambda = 0, so eta = 0.** The learner maximises PnL; the baseline's tuning objective and Phase 6's headline are the same quantity. Frozen mixes are also scored at eta(lambda = gamma / quote_qty) = 63.4 on the evaluation seeds, reported only. Carry-forward (ii) is therefore a no-op: the focal baseline stays 4b's eta = 0 best response. This recommendation was framed after 4b's numbers were seen (D0 minus D: 10,771 in E against 180,480 shares^2, an s = 0 to s = 1 margin that is off the 4c grid), and is recorded as such.
+- **U2: four learning runs:** the fixed-field run (4b's D layout, one learner at seat 4), then all-learners N = 4, 2, 1. E is fixed from the plumbing timing before any learning run.
+- **U3: the payoff estimator is chosen by the pilot rule of ADR-011 s2:** per learner and pair (k, k'), the across-seed sd of within-seed differences u(k) - u(k') under pnl_fund_T and under the edge, no means computed; the smaller median sd wins, recorded before learning. Both are reported with every result. (The phrase "the smaller median sd wins" is replaced by the 2026-12-22 entry below.)
+
+### 2026-12-22 — User: U3 wording of ADR-011 s2 approved (before any 4c run)
+- **U3, final wording.** The user approved ADR-011 s2 (closes advisor review 3, item B3). The rule, verbatim: "The statistic is the median, over every (pilot, learner, pair) of population F's four pilots, of log(sd_Edge / sd_PnlFund). If it is below 0, Edge is used for every learning run of the population; otherwise PnlFund (ADR-005 as written; a tie goes to it)." It replaces "the smaller median sd wins" in the 2026-12-17 entry, which could disagree with it. No pilot, distinctness or learning run had been made when this was decided.
+- **Codebase review:** the user chose the 4-part Codex code review, to run after midnight local time (2026-12-23), at the user's request.
+
+### 2026-12-22 — Checks 3 and 3b: asymmetric bounds (ADR-011 s7 amended, advisor review 5; before any 4c run)
+- Upper bounds are one-sided at the item's level without Bonferroni; lower bounds keep Bonferroni over the 12 x N pairs. Reason: the largest individual upper bound is already valid for max_k E[d_k], and any one lower bound can trigger "against". Student-t (df = n - 1), with the percentile bootstrap at the same upper level also required for "supports".
+- The thresholds were drafted before any distinctness, pilot, timing or learning run (`.10x/sanity/phase-4c-thresholds-DRAFT.md`). delta = 5,000 is proposed in it and is not yet confirmed by the user.
+
+### 2026-12-22 — User: other work proceeds before the Codex review
+- The user asked for other work to go ahead instead of waiting for midnight. The learner core, the seed manifest with the shadow grid, and the 4c configs with the pilot aggregator start in worktrees. The Codex review covers the code as of f3dcb3f; its findings are checked against the merged code.
+
+### 2026-12-23 — Codex codebase review: outcome; learner core, seed manifest and runner modes merged
+- The review (four parts, 89 findings, 57 to fix) and its triage are in `.10x/reviews/phase-4c-codex-codebase-review.md`. No finding affects a recorded result. The C++ fixes are merged; the stricter `dealer_tools measure` reproduces all 1,000 recorded 4b lines exactly.
+- Guard exception (orchestrator): `std::mt19937_64` is allowed in `equilibrium/rng.hpp` only, because `equilibrium::Rng` is built on it (ADR-004).
+- Runner conventions: a reproduce failure exits 2, a halted run exits 3, and non-zero integrity counts exit 0 with a warning, so the analysis must refuse them from the files.
+
+### 2026-12-23 — Phase 4c: lambda, L and the expected config hashes (before any 4c run)
+- **lambda = 0, eta = 0** in every learning run (U1).
+- **Learning seeds, one per run, never repeated with another L:** fixed field L = 1, N = 4 L = 2, N = 2 L = 3, N = 1 L = 4. Counting numbers, chosen without any run.
+- **Config hashes for pilot_select** (configs/phase4c, 10,000 steps): FF f3a40d3b36b5422d, N4 418523022f0c6bdc, N2 7af9bc957db16c18, N1 682ac3b1c3faabc9. Learning seats: FF 4; N4 4,5,6,7; N2 4,5; N1 4.
+- **Next run:** distinctness by the rule of 2026-12-17 (B10, focal seat 4, seeds 1,400-1,499, 10,000 steps, floors 0,1, dealer parameters of configs/phase4b/D.json seat 4). A failing pair goes to the user.
+- The pilot waits for the user's decision on delta.
+
+### 2026-12-23 — Phase 4c distinctness (ADR-011 s1), seeds 1,400-1,499: every required pair distinct
+- Run as stated in the entry above, on the build at 9c88ead (gcc-release): 100 seeds, 1,000,000 acts pooled. Config hash 244d9613af5306e2.
+- **grid_not_fully_distinct = false.** No required pair fails, no pair among the 12 strategies is a behavioural duplicate, and the estimator flags are ok. The 4c grid stands as decided on 2026-12-17.
+- Output: `data/sim_results/phase4c_distinct/` (gitignored).
+
+### 2026-12-23 — Defect found in the 4c rehearsal: the dealer's volatility estimate feeds on its own quotes (open, awaits the user)
+- **Found by** the evaluation rehearsal on synthetic mixes (seeds 1,600-1,603), before any pilot, learning or reserved-seed run: DL-FLOOR failed at N = 1 through `builder_violations`.
+- **Mechanism:** sigma is an EWMA of squared changes of the public pre-arrival mid, which contains the dealers' quotes, and kappa goes as sigma^2. ADR-010 names this as known feedback. Without fixed-spread makers it has no bound: the price can run from 10,000 to 1e7-1e9 ticks.
+- **What was read:** `builder_violations`, `floor_violations`, `sigma_mean`, `fallback_share`, |reference - fundamental|, and the step at which that gap first passed 1,000. No payoff was read.
+- **Everything tried:** all dealers playing one strategy, 6 placement x f combinations, 10,000 steps. First s = 1 and 4 on seeds 1,600-1,603, then the table below on 1,600-1,619 (the cells share these 20 seeds, so they are not independent). Levers: s = 2 (off the 4c grid), and `sigma_half_life_steps` = 1e6. No other lever or value was tried.
+- Runs with a quote outside [1, 1e9], a lower bound on divergence, half-life 100, of 120 per cell:
+
+| Population | s = 1 | s = 2 | s = 4 |
+|---|---|---|---|
+| N = 1 | 4 | 32 | 99 |
+| N = 2 | 2 | 8 | 68 |
+| N = 4 | 0 | 0 | 5 |
+| Fixed field (read from sigma_mean > 20) | 0 | 0 | 0 |
+
+- With half-life 1e6: 0 such runs in 1,080 (N = 1, 2, 4), and max |reference - fundamental| 188 ticks over the 360 runs at s = 4 with full logs. This is 20 seeds and same-strategy profiles only.
+- **4b is not affected:** over the 200 runs of each arm of attempt 1, max |reference - fundamental| is 181 (D) and 180 (D0). D-off reaches 1,763, as expected with informed trading off: the dealer-free B10-off reaches 1,551.
+- **Second gap:** learn, pilot and deviations do not record builder violations, so learners would have trained on such runs unnoticed.
+- **Advisor review 6:** set the half-life to 1e6 for every dealer in all four populations, make divergence visible in every mode, and pass a stability test stated in advance before the pilot. This changes the dealer model (spec 4.7, ADR-007, ADR-010 s4, ADR-011 s1), so the user decides. The pilot and the learning runs wait.
+
+### 2026-12-23 — User: the 4c dealer's volatility half-life is 1,000,000 steps; delta = 5,000
+- **Question 1:** "Do you approve raising the volatility half-life from 100 to 1,000,000 steps for every dealer in all four Phase 4c populations?" **Question 2:** "Do you approve `delta` = 5,000 tick-shares per run as the 'approximate equilibrium' tolerance for all populations?" **Answer to both:** "go ahead".
+- Both were set before any pilot or learning run, and before any payoff of a 4c population was seen.
+- **Why this lever and value:** it removes the loop (sigma no longer follows a mid the dealer moves) without a new parameter. 1e6 is the largest value `validate` accepts. It was not chosen because it gave 0 diverged runs in the diagnostics, and it is not revisited after a payoff is seen, whatever the payoffs are. Its effect on payoffs is unknown.
+- **What it means:** at step 10,000 the prior still has 99.3% of the weight, so kappa is about s ticks per lot. The 4c dealer is not 4b's dealer: 4b's results, D against B10 included, are not quoted for it. Phase 6 decides its volatility grid separately.
+- **Applies to** FF, N = 4, 2 and 1. 4b's configs do not change.
+- **Order from here:** divergence made visible in every mode (ADR-011 s3, s8); new configs and hashes; REPRO on the earlier configs; distinctness again; the stability test, whose limits are committed before it runs; the pilot.
+
+### 2026-12-23 — New config hashes for the four 4c populations (supersede the first set)
+- The hashes the pilot, the learning runs and the evaluation must match: **FF 7ca7438b112d60dd, N4 61ce61a2c648785c, N2 3bfb012c2e2a64a8, N1 fd18eecf8f931559**. The first set (FF f3a40d3b36b5422d, N4 418523022f0c6bdc, N2 7af9bc957db16c18, N1 682ac3b1c3faabc9) was used for the first distinctness entry and is void.
+- The only difference is `sigma_half_life_steps`, 100 to 1,000,000, in every competitive-dealer seat (`phase4c_configs.py`). `configs/phase4b/` is unchanged. The ten synthetic plumbing inputs differ only in the config hash.
+- lambda = 0 and the learning seeds L (FF 1, N4 2, N2 3, N1 4) stand.
+
+### 2026-12-23 — REPRO passed; distinctness repeated with the new half-life, every required pair distinct
+- **REPRO:** 6fd9e51 (master, end of 4b) against d0446a0 (divergence checks merged), both gcc-release and clean; `phase3_f`, `T`, `TC_10` and `D`, seeds 1-10, 10,000 steps, `--log full`. All 164 CSV files are byte-identical, the file sets are the same, and `run_meta.json` differs only in `git_commit`. If core, io or apps change before the attempt, it is run again.
+- **Distinctness** (rule of 2026-12-17; B10, focal seat 4, seeds 1,400-1,499, 10,000 steps, floors 0,1): the dealer file is the first run's with `sigma_half_life_steps` = 1e6 and nothing else changed. 1,000,000 acts, no failing pair, no behavioural duplicate, estimators consistent. The closest pairs differ on 12.5% of acts at their best q, against the 10% rule: behind, f = 0 against f = 1, at s = 1 and at s = 4.
+- The q = 0 rows match the first run exactly on all 100 seeds, as they must: the skew is zero there, so sigma does not enter. The rows at q = -5 and +5 differ from the first run.
+- The 4c grid stands. Output: `data/sim_results/phase4c_distinct_hl1e6/` (gitignored); the first run's directory is kept.
+
+### 2026-12-23 — Stability test: PASS on every limit
+- Limits: `.10x/sanity/phase-4c-stability-thresholds.md`, committed (8a488fc) before the run. Build and analysis d0446a0, gcc-release, clean. All 3,840 runs of part 1 (seeds 1,620-1,699) were read, and the four 50-episode plumbing learning runs (seeds 1,950-1,999) finished. Zero failures on ST-VIOL, ST-EST, ST-GAP, ST-KAPPA, ST-LEARN and ST-RUN.
+- Largest abs(reference - fundamental), limit 1,000 ticks: fixed field 157, N = 4 176, N = 2 189, N = 1 269. Runs above 250: 2 of 3,840, both at N = 1 (one at s = 1, one at s = 4).
+- Largest kappa_q95 / s: 1.020 (limit 1.10).
+- Raw markout after burn-in at f = 1: at most 4.9 ticks, so nothing goes to the advisor (flag at 20).
+- It covers 80 seeds shared by all cells. It bounds a cell's divergence rate at about 3.7% (95%), so the check in every mode stays on.
+- No payoff was read. Output: `data/sim_results/phase4c_stability/` (gitignored).
+- **Next:** the four pilots on seeds 1,500-1,599 at d0446a0, with the hashes recorded above and eta = 0, then `pilot_select` once.
+
+### 2026-12-23 — Pilots and pilot_select: the learners train on pnl_fund; S per run
+- Four pilots (FF, N4, N2, N1), seeds 1,500-1,599, 10,000 steps, eta = 0, build d0446a0 (gcc-release, clean), 10,000 engine runs. Halted, diverged, reproduce, integrity and conservation counts are 0 in all four.
+- `pilot_select` ran once: pooled median of log(sd_Edge) - log(sd_PnlFund) = **+0.0717** over 528 pairs, no ties. By the U3 rule (ADR-011 s2, below 0 selects Edge) the estimator is **pnl_fund** for every learning run. The margin is small (sd_Edge about 7% larger at the median), and the choice is not revisited.
+- **S** (2 x max abs(u) under pnl_fund): FF 282196.4119825292, N4 178777.82355361435, N2 134321.17772765877, N1 218809.7984820021. They go into each learn file without rounding. *(Corrected 2026-12-23, advisor: the four learn files were not written then. They are `configs/phase4c/learn/`, committed with the entry on E below.)*
+- As ADR-011 s6 (ii) requires: 4b's fixed-spread baseline was selected on E, and this is stated beside every comparison with it.
+- No mean payoff was written or read. The extrema of u in the pilot files are the only payoff figures there. Output: `data/sim_results/phase4c_pilot/` (gitignored).
+- **Next:** plumbing timing on a quiet machine (learning 1,950-1,999, evaluation 1,600-1,699), then the user's wall-clock budget, which fixes E.
+
+### 2026-12-23 — Plumbing timing, and the rehearsal repeated after review 7
+- **Learning:** 50 plumbing episodes per population at 6 to 16 threads, two repeats, build d0446a0, otherwise idle laptop. Best throughput is at 12 to 16 threads; at 14 to 16 threads 50 episodes take about 30 s (N = 4), 11 s (N = 2), 8 s (FF) and 6 s (N = 1), so about 1.1 s per episode index over the four runs. Repeats differ by up to about 40%, and one N = 2 run stalled (113 s against 15 s; process start-up included).
+- So E = 40,000 is about 12 to 16 hours, 20,000 about 6 to 8, 10,000 about 3 to 4. There is no checkpoint: a killed learning run restarts from episode 0 (N = 4 alone is about 7 hours at 40,000).
+- **Evaluation workload:** about 6 minutes for 100 seeds over all populations and modes, so about 12 minutes for the attempt's 200, plus about 8 minutes of analysis.
+- **For scale** (corrected the same day, advisor; the first version was twice too large, because S is already 2 x max abs(u)): the worst-case regret bound sqrt(12 / E) x S is, in tick-shares against delta = 5,000: at E = 40,000 4,890 (FF), 3,100 (N = 4), 2,330 (N = 2) and 3,790 (N = 1); at 20,000 6,910, 4,380, 3,290 and 5,360; at 10,000 9,780, 6,190, 4,650 and 7,580. It is no guarantee of a pass. The evaluation is well powered if the sds under the learned mixes are like the pilots'.
+- **Rehearsal** at 07d3c55 on the timed runs (synthetic mixes, seeds 1,600-1,699): 67 of 67 items completed, every integrity item passes on all 100 seeds, 222 s. DL-FLOOR at N = 1, where the sigma defect first showed, now passes. No statistic was printed.
+- Output: `data/sim_results/phase4c_timing/` and `phase4c_timing2/` (gitignored).
+
+### 2026-12-23 — E = 40,000 (user); learning runs on the `home` laptop
+- The user approved **E = 40,000** episodes per run, the cap, for all four runs, knowing the times and the corrected regret bounds above, and approved running all four on their second laptop (`home`, i7-10750H), about 33 hours.
+- **Same binary, same numbers:** one gcc-release build at `C:\eqb\l4c` (d0446a0) was copied to the same path on `home`. The 50-episode plumbing output of all four populations is identical on both machines except for the wall time. This includes every sampled profile, which depends on all earlier payoffs. The C runtime is the same version. `home` is about 2.4 times slower, with other jobs of the user's running on it.
+- **Learn files** `configs/phase4c/learn/{FF,N4,N2,N1}.json`: first_episode_seed 60,000, eta 0, pnl_fund, L and S as recorded. Learn hashes (they do not depend on E): **FF 91e7e3355dfe2ff6, N4 2b3422dffc116836, N2 908a0841db74ed22, N1 aa7676b7eff70a63**.
+
+### 2026-12-23 — Check 3b: a concentrated learner is bounded, not failed by its sampling (before any learning run)
+- **Defect found before the freeze:** check 3b samples 200 played profiles. A seat that played k* in a share p of the episodes is drawn with k* on all 200 with probability p^200 (82% at p = 0.999). Its d_k* is then 0 on every seed, the zero-variance rule reads "inconclusive", and CCE-4 or CCE-2 fails. Learning that settles on one strategy would fail for having settled.
+- **Rule** (ADR-011 s7, 3b; advisor review 8): in that case the gain is bounded by 2 B (1 - p_k), with p_k the exact episode share and B the larger of S and the largest abs(u) of the run. The bound must be <= delta like any other, and it can never read "against". Trained payoff only.
+- **It loosens a gated item:** it can only turn "inconclusive" into "supports". It was made from a design argument, with nothing learned and no payoff read. The report gives the reading without the rule beside it.
+- Code d79cb89, tests first; pytest 1,400 passed, 1 skipped. Advisor: approved, no blocking items. **d79cb89 is the evaluation-analysis commit.**
+- **HS-4 can be evaluated when all four dealers play the same strategy:** 12 plumbing evaluations at N = 4 (seeds 1,600-1,699, one strategy each) gave 100 of 100 seeds with C + D > 0 on both sides for every strategy; the smallest C + D is 25,854. Only counts were read, not gamma or its sign.
+- **Rehearsal** at d79cb89: items completed: 67 of 67, every integrity item passes.
+- The thresholds file is frozen after this entry, and the predictions follow it.
+
+### 2026-12-23 — Predictions (phase 4c)
+Written after the thresholds file (b20c0ce) and before any learning run. They are the orchestrator's predictions; none is a threshold. 4b's predictions rested on a false premise, so the premises come first.
+- **Premises.**
+  - (P1) Paired payoff differences have an sd of about 5,000 to 10,000 per run (the pilots), and gaps between good and bad strategies are of that order or larger.
+  - (P2) kappa is about 1 tick per lot at s = 1 (4b), and positions reach many lots, so inventory moves quotes by several ticks. s = 4 gives up edge: 4b's skew already cost about 11,000 in E at s = 1.
+  - (P3) With other fixed or learning rivals at the touch, volume matters more than edge per share, so improve or join beats behind.
+  - (P4) The dealer is not 4b's (half-life 1e6), so 4b's levels carry over only roughly. This is the premise I trust least.
+- **Check 1:** raw epsilon below 500 tick-shares in all four runs, far below the worst-case bounds (2,330 to 4,890), and below a tenth of the range of the counterfactual payoffs.
+- **Check 2:** L1 between the average mix at E and at E/2 below 0.05 at FF and N = 1. Larger at N = 4 and N = 2, below 0.3, because the learners chase each other.
+- **Mixes:** at least 90% on s = 1 for every learner; behind below 5% at FF and N = 4. FF settles on one strategy (above 95%).
+- **FF-BR: PASS (90%),** discriminating.
+- **CCE-4: PASS (85%). CCE-2: PASS (80%).** Main risks: a mean gain near delta, and a seat with most but not all of its play on one strategy. If a seat has more than 99% on one strategy, the concentrated-play rule will probably decide its pair, and the reading without it would be "inconclusive" (about even odds that this happens in at least one of the two items).
+- **Vacuity:** CCE-4 discriminates (75%); CCE-2 discriminates (80%).
+- **HS-4: PASS (90%),** gamma well below 0 on both sides. By construction the shift moves quotes against inventory.
+- **Check 5:** the mean quoted spread falls from N = 1 to 2 (80%) and from 2 to 4 (75%); m_0 falls in both steps (70%).
+- **Check 6:** m_0 at N = 4 entirely above 0.5 tick (65%). Not evidence of collusion: the f grid is coarse and strategies are chosen per episode.
+- **Integrity:** all pass, and no run diverges in about 4 million learning runs. The largest gap in the stability test was 269 ticks of 1,000.
+- **LOOK** not flagged. **Too-good trigger (a)** may fire (35%): the learner picks the best of 12 strategies, and 4b's D0 was already at 112,967 against 130,000. (b) does not fire.
+- **inventory_fund:** every interval contains 0. **ANCHOR** passes at FF and N = 4 (85%); N = 1 is the likeliest to fail (30%), because one dealer faces no other maker.
+
+### 2026-12-24 — The four learning runs finished clean; the `learning` analysis (checks 1 and 2) is done
+- All on `home`, build 8a7e053 (gcc-release, clean; core, io and apps are identical to d0446a0, on which REPRO passed): FF 12-23 20:03 to 23:42, N4 to 12-24 10:26, N2 to 16:39, N1 to 19:21. Each exit 0, 40,000 of 40,000 episodes, 0 voided, 0 reproduce failures, 0 diverged, 0 integrity counts, **0 clipped evaluations** (so S was never reset). SHA-256 of every file matches after the copy to this laptop.
+- Accepted hashes, as recorded before: config FF 7ca7438b112d60dd, N4 61ce61a2c648785c, N2 3bfb012c2e2a64a8, N1 fd18eecf8f931559; learn FF 91e7e3355dfe2ff6, N4 2b3422dffc116836, N2 908a0841db74ed22, N1 aa7676b7eff70a63.
+- **Check 1** (raw epsilon, tick-shares per episode): at most 0.26 FF, 1.88 N4, 0.27 N2, 0.68 N1. **Check 2** (L1, average mix at E against E/2): at most 0.0044. Training diagnostics on one learning seed, not evidence of an equilibrium.
+- **Every learner settled on one strategy** (99.77% to 99.998% of its episodes). Epsilon is this small because of that: once one regret is positive and the rest are negative, play stops moving and epsilon falls as 1/E.
+- **Predictions:** check 1 right (below 500). Check 2 right at FF and N1; at N4 and N2 the learners did not chase each other, against my expectation. FF settles on one strategy: right.
+- **Consequence stated before the attempt:** 3b's concentrated-play rule will probably decide pairs in both CCE items. The reading without it is reported beside each.
+- The preconditions of the attempt hold. **Next: the attempt, once, on 51,200-51,399** (`C:/eqb/attempt.sh real`, the same binary), then the `attempt` analysis against d79cb89.
+- Output: `data/sim_results/phase4c_learn/` and `phase4c_learning_analysis/` (gitignored).
+
+### 2026-12-24 — Phase 4c attempt 1: PASS (seeds 51,200-51,399, used once)
+- **Runs:** ten jobs (evaluate and deviations frozen for FF, N4, N2, N1; deviations joint for N4 and N2), 19:36 to 19:42, build 8a7e053, every exit code 0, no diverged run. Outputs `data/sim_results/phase4c_attempt1/` and `phase4c_attempt1_analysis/` (gitignored). Analysis d79cb89, one run, nothing released. Config and learn hashes as in the entry above.
+- **Integrity:** every item passes. **LOOK** contains 0 in all four populations. **Too-good:** not triggered (fixed-field mean edge 102,555 against 130,000).
+- **Gated:** FF-BR 76.6, CCE-4 277.1, CCE-2 40.3 (largest upper bound of a deviation's gain, tick-shares, limit 5,000); HS-4 gamma -0.645, bound -0.642. All pass, all discriminate (D from 7,895 to 15,041).
+- **Both CCE items pass only through the concentrated-play rule** of 2026-12-23. Without it both read "inconclusive", which is a fail. All six bounds come from the exact share of episodes in which a seat played anything else.
+- **Claim, in the frozen wording:** an approximate CCE of the 12-strategy game at tolerance delta, conditional on one learning run. It is not a Nash equilibrium and says nothing about strategies outside the grid.
+- **delta is large against the N = 4 payoffs:** the four seats' mean `final_pnl_fund` is -4,802, 2,520, 5,649 and 2,375. The pass does not rest on that, since the measured bounds are at most 277.
+- **Not gated, failed:** ST3 at N = 1 (both sides present on 98.1% of steps, limit 99%).
+- **Seed use:** 51,200-51,399 are spent. No void was declared, so 51,400-51,599 stay unused and out of `configs/seeds.json`.
+- **Learners stopped switching early** (read from `episodes.jsonl` after the attempt): the last play of any other strategy was at episode 125 (FF), 58 (N4), 5 (N2) and 82 (N1) of 40,000. No other regret returned above 0 afterwards.
+- **Predictions:** the table is in the walkthrough, section 4. Wrong: s = 1 for every learner (four of eight chose s = 4), little weight on behind at N = 4 (about all of it), and m_0 above 0.5 tick at N = 4 (0.055).
+- **Check 6, the spread form, reads above the benchmark:** the N = 4 mean quoted spread is 3.72 [3.68, 3.76] ticks above 2a + 1, while the primary form, profit per share, is 0.055 [0.038, 0.073] against 0.5 tick. Both carry the coarse-f bias; the mixes put about 75% of their weight on f = 1 and all of it on behind.
+- **Correction (same day, advisor):** "No other regret returned above 0 afterwards" is wrong when counted from the last play of another strategy. Other regrets were last positive at episodes 130 (FF), 70 (N4), 8 (N2) and 88 (N1), and never after.
+- **Advisor review of the result:** the PASS stands, with no void and no rerun; three text corrections, applied. The final regrets on the training seeds agree with the mean deviation gains on 51,200-51,399, two code paths on disjoint seeds.
+
+### 2026-12-24 — Phase 4c final review (Opus final-reviewer, at d25f0b5): ready to merge once the records are complete
+- No defect that could have changed the result and no breach of a hard rule. Seven findings, all on records or small follow-ups.
+- **Fixed before the merge:** (1) the attempt report is committed as `.10x/sanity/phase-4c-attempt1-report.md` and the four learned mixes, byte for byte, as `configs/phase4c/mixes/{FF,N4,N2,N1}.json`; (2) the handoff is rewritten; (3) the void-block release is recorded below; (5) the leftover draft of the thresholds is deleted and three comments that named it are corrected; (6) status.md has a 4c section.
+- **SHA-256 of the learning logs** (`episodes.jsonl`, gitignored): FF 60ae0206c26e79cef7693cc3b558fa917462ab16a3afcee2a146baa5d7540bfa, N4 88b8cae3f945b3eb19e3026f04847efafeb355ed8aee7a84fa50db3459b57eb4, N2 08cf3b42d1e231cfec4d7c80e70a5d6911c168530a22602cee18532220876c84, N1 cb9a594db136d84ee449180e02b63484d844b48070627feb4a67403132802481.
+- **Release:** the attempt was not void, so 51,400-51,599 is released to later phases at the 4c merge, as the thresholds file says. It stays out of `configs/seeds.json` until a phase claims it.
+- **Left for the `phase-5` branch, after the merge:** (4) `configs/seeds.json` still accepts the spent block 51,200-51,399 for evaluate and deviations; narrow it there. (7) A NaN payoff would exit 2 (reproduce failure) instead of 4 (diverged), because NaN never equals its own replay (`core/src/learn/learning_session.cpp:114`). It stops the run either way and did not occur.
+
+### 2026-12-24 — User approves merging Phase 4c
+- "go ahead", to "Do you approve merging Phase 4c into master and pushing it?", after being told of the concentrated-play dependence, the single learning run, seat 4's loss, the mixed competition evidence and the wrong predictions. 51,400-51,599 is released with this merge.

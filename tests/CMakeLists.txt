@@ -28,13 +28,24 @@ add_executable(equilibrium_tests
     core/test_quote_builder.cpp
     core/test_quote_policy.cpp
     core/test_competitive_dealer.cpp
+    core/test_regret_learner.cpp
+    core/test_learn_profiles.cpp
+    core/test_learning_session.cpp
+    core/test_divergence.cpp
     io/test_config_json.cpp
+    io/test_learn_json.cpp
     apps/test_cli.cpp
     apps/test_output.cpp
     apps/test_edge.cpp
     apps/test_dealer_export.cpp
     apps/test_dealer_tools.cpp
     apps/test_dealer_shadow.cpp
+    apps/test_seed_manifest.cpp
+    apps/test_parallel.cpp
+    apps/test_quote_log.cpp
+    apps/test_mode_files.cpp
+    apps/test_modes.cpp
+    apps/test_plumbing_inputs.cpp
 )
 # The core's private headers (core/src/*_detail.hpp), for tests of internal arithmetic.
 target_include_directories(equilibrium_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/src")
@@ -44,6 +55,7 @@ target_link_libraries(equilibrium_tests PRIVATE
     equilibrium_io
     runner_cli
     runner_output
+    runner_modes
     dealer_tools_lib
     nlohmann_json::nlohmann_json
     equilibrium_warnings
@@ -67,8 +79,8 @@ catch_discover_tests(equilibrium_tests TEST_SPEC "[slow]" PROPERTIES TIMEOUT 600
 # own --list-tests, not of CTest's registrations; both come from the same list
 # (catch_discover_tests asks the binary), so they agree.
 # Hidden test cases (tag [.long]) are not listed by --list-tests and are not counted:
-# 340 listed test cases (one more, hidden, in the sources).
-set(EQUILIBRIUM_EXPECTED_TEST_CASES 440)
+# 544 listed test cases (two more, hidden, in the sources).
+set(EQUILIBRIUM_EXPECTED_TEST_CASES 544)
 
 # Process tests. Each one goes through cmake/run_expect.cmake, which checks the exact
 # exit code AND the output, so a crash (segfault, sanitizer abort) can never pass as
@@ -290,6 +302,40 @@ set_tests_properties(runner_summary_csv_same_in_both_log_modes PROPERTIES
     DEPENDS "runner_run_traders;runner_run_traders_summary"
     FIXTURES_REQUIRED runner_out)
 
+# The 4c modes (ADR-011 s8), at process level: the wiring, the exit codes and one plumbing
+# learn run on seeds 1950-1951. evaluate and deviations run end to end in
+# tests/apps/test_modes.cpp, on small seeds through an injected manifest.
+equilibrium_add_runner_test(NAME runner_mode_pilot_refuses_plumbing EXIT 2
+    ARGS --mode pilot --config "${EQUILIBRIUM_CONFIG_FIXTURES}/dealer.json" --learning-seats 0
+         --eta 0 --seeds 1..2 --plumbing --out "${EQUILIBRIUM_RUNNER_OUT}/never"
+    STDERR [=[--plumbing]=])
+
+equilibrium_add_runner_test(NAME runner_mode_learn_refuses_first_seed EXIT 2
+    ARGS --mode learn --config "${EQUILIBRIUM_CONFIG_FIXTURES}/dealer.json"
+         --learn "${EQUILIBRIUM_CONFIG_FIXTURES}/learn_plumbing.json" --episodes 2
+         --out "${EQUILIBRIUM_RUNNER_OUT}/never"
+    STDERR [=[first_episode_seed = 60000]=])
+
+equilibrium_add_runner_test(NAME runner_mode_evaluate_refuses_seeds EXIT 2
+    ARGS --mode evaluate --plumbing --config "${PROJECT_SOURCE_DIR}/configs/phase4c/FF.json"
+         --mixes "${PROJECT_SOURCE_DIR}/configs/phase4c/plumbing/FF_mixes_uniform.json"
+         --seeds 1..2 --out "${EQUILIBRIUM_RUNNER_OUT}/never"
+    STDERR [=[not inside one plumbing interval]=])
+
+equilibrium_add_runner_test(NAME runner_mode_learn_plumbing EXIT 0
+    ARGS --mode learn --plumbing --config "${EQUILIBRIUM_CONFIG_FIXTURES}/dealer.json"
+         --learn "${EQUILIBRIUM_CONFIG_FIXTURES}/learn_plumbing.json" --episodes 2 --threads 2
+         --out "${EQUILIBRIUM_RUNNER_OUT}/learn_plumbing"
+    STDOUT [=[learn: 2 of 2 episodes]=])
+set_tests_properties(runner_mode_learn_plumbing PROPERTIES FIXTURES_REQUIRED runner_out)
+
+add_test(NAME runner_mode_learn_plumbing_file
+    COMMAND ${CMAKE_COMMAND} -E cat "${EQUILIBRIUM_RUNNER_OUT}/learn_plumbing/plumbing.json")
+set_tests_properties(runner_mode_learn_plumbing_file PROPERTIES
+    DEPENDS runner_mode_learn_plumbing
+    FIXTURES_REQUIRED runner_out
+    PASS_REGULAR_EXPRESSION "\"profiles\"")
+
 # Core dependency guard: the core must stay buildable for WebAssembly.
 set(EQUILIBRIUM_GUARD_SCRIPT "${PROJECT_SOURCE_DIR}/cmake/check_core_deps.cmake")
 set(EQUILIBRIUM_GUARD_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
@@ -465,6 +511,64 @@ foreach(entry IN ITEMS "6|forStream" "7|RunConfig" "8|run.seed")
         DIR dep_guard_bad_dealer
         VIOLATION "bad_tokens[.]hpp:${line}: dealer/ file uses forbidden token '${pattern}'")
 endforeach()
+
+# learn/ is on neither allowlist (ADR-011 s8): an agents/ or a dealer/ file that includes it is
+# refused.
+equilibrium_add_guard_selftest(NAME core_dependency_guard_agents_include_learn_selftest
+    DIR dep_guard_bad_learn_agents
+    VIOLATION [=[learn_include[.]hpp:4: agents/ file may not include "equilibrium/learn/regret_learner[.]hpp" [(]hard rule 3[)]]=])
+
+equilibrium_add_guard_selftest(NAME core_dependency_guard_dealer_include_learn_selftest
+    DIR dep_guard_bad_learn_dealer
+    VIOLATION [=[learn_include[.]hpp:4: dealer/ file may not include "equilibrium/learn/strategy_grid[.]hpp" [(]hard rule 3[)]]=])
+
+# A bare sibling include is resolved to equilibrium/<dir>/<file> before the agents/ and dealer/
+# allowlists are applied.
+equilibrium_add_guard_selftest(NAME core_dependency_guard_agents_sibling_selftest
+    DIR dep_guard_bad_sibling
+    VIOLATION [=[fixed_spread_maker[.]hpp:4: agents/ file may not include "equilibrium/agents/informed_trader[.]hpp"]=])
+
+equilibrium_add_guard_selftest(NAME core_dependency_guard_dealer_sibling_learn_selftest
+    DIR dep_guard_bad_sibling
+    VIOLATION [=[uses_learner[.]hpp:4: dealer/ file may not include "equilibrium/dealer/learn/regret_learner[.]hpp"]=])
+
+# An include the guard cannot parse is refused.
+equilibrium_add_guard_selftest(NAME core_dependency_guard_macro_include_selftest
+    DIR dep_guard_bad_macro
+    VIOLATION [=[macro_include[.]hpp:5: #include that the guard cannot parse]=])
+
+# Hard rule 5: spaced spellings, and the <random> engines, each pinned to its line.
+foreach(entry IN ITEMS
+        "spaced|5|std::normal_distribution"
+        "spaced|6|std::shuffle"
+        "engines|5|mt19937"
+        "engines|6|mt19937_64"
+        "engines|7|minstd_rand"
+        "engines|8|minstd_rand0"
+        "engines|9|ranlux24_base"
+        "engines|10|ranlux48"
+        "engines|11|knuth_b"
+        "engines|12|linear_congruential_engine"
+        "engines|13|seed_seq"
+        "engines|14|mt19937"
+        "equilibrium/rng|6|mt19937")
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 file)
+    list(GET parts 1 line)
+    list(GET parts 2 token)
+    string(REGEX REPLACE "[^A-Za-z0-9]" "_" label "${file}_${line}")
+    equilibrium_add_guard_selftest(NAME core_dependency_guard_random_${label}_selftest
+        DIR dep_guard_bad_random
+        VIOLATION "${file}[.]hpp:${line}: forbidden token '${token}'")
+endforeach()
+
+# The expected VIOLATION is matched against the violations only: "std::shuffle" is in the
+# report's introduction but in no violation of dep_guard_bad, so the self-test must fail.
+equilibrium_add_expect_test(NAME core_dependency_guard_introduction_selftest
+    COMMAND "${CMAKE_COMMAND}" EXIT 1
+    ARGS "-DSCAN_DIRS=${EQUILIBRIUM_GUARD_FIXTURES}/dep_guard_bad"
+         "-DEXPECT_VIOLATION=std::shuffle" -P "${EQUILIBRIUM_GUARD_SCRIPT}"
+    STDERR [=[self-test: expected a violation matching]=])
 
 add_test(NAME core_dependency_guard_dealer_ok
     COMMAND ${CMAKE_COMMAND}
