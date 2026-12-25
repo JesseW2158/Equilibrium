@@ -18,10 +18,11 @@ using Json = nlohmann::json;
 constexpr std::array<std::string_view, kSeedModes> kModeNames{
     "learn", "plumbing", "pilot", "shadow", "evaluate", "deviations"};
 constexpr std::array<std::string_view, 3> kTopKeys{"reserved", "test_from", "modes"};
+constexpr std::string_view kTestInterval = "test_interval";
 
-// "" if `value` is an object with exactly `keys`.
+// "" if `value` is an object with exactly `keys`, and at most `optional` besides.
 std::string checkKeys(const Json& value, const std::string& name,
-                      std::span<const std::string_view> keys) {
+                      std::span<const std::string_view> keys, std::string_view optional = {}) {
     if (!value.is_object()) {
         return name + ": not an object";
     }
@@ -31,7 +32,8 @@ std::string checkKeys(const Json& value, const std::string& name,
         }
     }
     for (const auto& item : value.items()) {
-        if (std::ranges::find(keys, std::string_view(item.key())) == keys.end()) {
+        if (std::ranges::find(keys, std::string_view(item.key())) == keys.end() &&
+            item.key() != optional) {
             return name + ": unknown key " + item.key();
         }
     }
@@ -64,7 +66,8 @@ std::string parseIntervals(const Json& value, const std::string& name,
 }
 
 std::string parseInto(const Json& document, SeedManifest& out) {
-    if (std::string error = checkKeys(document, "seed manifest", kTopKeys); !error.empty()) {
+    if (std::string error = checkKeys(document, "seed manifest", kTopKeys, kTestInterval);
+        !error.empty()) {
         return error;
     }
     const Json& test_from = document.at("test_from");
@@ -86,6 +89,17 @@ std::string parseInto(const Json& document, SeedManifest& out) {
             !error.empty()) {
             return error;
         }
+    }
+    if (const std::string name(kTestInterval); document.contains(name)) {
+        std::vector<SeedInterval> interval;
+        if (std::string error = parseIntervals(Json::array({document.at(name)}), name, interval);
+            !error.empty()) {
+            return error;
+        }
+        if (interval.front().lo < out.test_from) {
+            return name + ": starts before test_from";
+        }
+        out.test_interval = interval.front();
     }
     return "";
 }
@@ -138,6 +152,10 @@ std::string checkSeedRange(const SeedManifest& manifest, SeedMode mode, std::uin
     const std::uint64_t last = first + (count - 1);
     const std::string seeds = "seeds " + rangeText(first, last);
     if (last >= manifest.test_from) {
+        const auto& open = manifest.test_interval;
+        if (mode == SeedMode::Evaluate && open && open->lo <= first && last <= open->hi) {
+            return "";
+        }
         return seeds + " include test seeds (>= " + std::to_string(manifest.test_from) + ")";
     }
     if (mode != SeedMode::Evaluate && mode != SeedMode::Deviations) {

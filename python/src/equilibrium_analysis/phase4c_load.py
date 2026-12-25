@@ -700,6 +700,31 @@ def _check_seed_meta(
         )
 
 
+def cons_t_problems(rows: Sequence[Mapping[str, float]], seed: int) -> list[str]:
+    """CONS-T: one seed's final inventories and cash each sum to 0 (summary.csv)."""
+    return [
+        f"seed {seed}: {column} does not sum to 0"
+        for column in ("final_inventory", "final_cash")
+        if sum(r[column] for r in rows) != 0.0
+    ]
+
+
+def dealer_problems(dealers: Sequence[Mapping[str, Any]], seed: int) -> tuple[list[str], list[str]]:
+    """(DL-FLOOR, DL-EST) of one seed's dealers entries."""
+    floor = [
+        f"seed {seed} agent {d['agent_id']}: {k} = {d[k]}"
+        for d in dealers
+        for k in ("floor_violations", "builder_violations")
+        if d[k] != 0
+    ]
+    estimators = [
+        f"seed {seed} agent {d['agent_id']}: estimators_consistent is not true"
+        for d in dealers
+        if d["estimators_consistent"] is not True
+    ]
+    return floor, estimators
+
+
 def _load_eval_seed(
     out: EvaluateRun,
     seed: int,
@@ -708,18 +733,21 @@ def _load_eval_seed(
     rows: Mapping[int, list[dict[str, float]]],
     seats: list[int],
     settings: Settings,
-) -> None:
+) -> tuple[ps.SeedData, p3.Trades]:
+    """Every integrity check and number of one full-log seed, added to ``out``; returns what was
+    read of it, for a caller that needs more."""
     data, trades, parents = gate._load_seed(directory, meta)
     mine = rows[seed]
     sn.check_accounts(out.pop, seed, mine, data.meta)
     sn.check_summary_steps(out.pop, seed, mine, data.meta)
     agents = [s + 1 for s in seats]
-    dealers = data.meta["dealers"]
+    dealers = data.meta.get("dealers", [])  # the runner writes none without a dealer seat
     if [d["agent_id"] for d in dealers] != agents:
         raise InputError(f"{directory}: the dealers entries are not the learning seats")
     quotes = read_quotes(directory / "quotes.csv", agents, data.n_steps)
     summary = pr.summarize_roles(data, trades, parents, settings.p3())
     complete = data.n_steps == settings.steps and data.meta["steps_completed"] == settings.steps
+    floor, estimators = dealer_problems(dealers, seed)
     found: dict[str, list[str]] = {
         "MK4": list(summary.mk4_problems),
         "CONS": [str(x) for x in summary.cons_bad],
@@ -729,32 +757,21 @@ def _load_eval_seed(
         "BOOK": [
             f"seed {s} step {t}" for s, t in pr.check_book([data], out.pop).detail["violations"]
         ],
-        "CONS-T": [
-            f"seed {seed}: {column} does not sum to 0"
-            for column in ("final_inventory", "final_cash")
-            if sum(r[column] for r in mine) != 0.0
-        ],
+        "CONS-T": cons_t_problems(mine, seed),
         "ACCT": gate.acct_problems_seed(data, trades, mine)
         if complete
         else pm.acct_problems_summary(mine, seed),
         "DL-POST": [f"seed {seed}: the dealer is the incoming account of a trade"]
         if np.isin(trades.incoming, agents).any()
         else [],
-        "DL-FLOOR": [
-            f"seed {seed} agent {d['agent_id']}: {k} = {d[k]}"
-            for d in dealers
-            for k in ("floor_violations", "builder_violations")
-            if d[k] != 0
-        ],
-        "DL-EST": [
-            f"seed {seed} agent {d['agent_id']}: estimators_consistent is not true"
-            for d in dealers
-            if d["estimators_consistent"] is not True
-        ],
+        "DL-FLOOR": floor,
+        "DL-EST": estimators,
     }
     if not complete and not found["MK4"]:
         found["MK4"] = [f"seed {seed}: did not run {settings.steps} steps"]
-    stats = seed_stats(data, trades, mine, quotes, dealers, agents, settings) if complete else None
+    stats = None  # 4c's numbers are the dealers': none without a dealer seat
+    if complete and agents:
+        stats = seed_stats(data, trades, mine, quotes, dealers, agents, settings)
     # the seed is added only once every part of it has been read
     out.has_parents = out.has_parents or bool(pr.roles_of(data.meta).institutional)
     for key, value in found.items():
@@ -766,6 +783,7 @@ def _load_eval_seed(
         out.thin.append(thin)
     if stats is not None:
         out.stats[seed] = stats
+    return data, trades
 
 
 def _check_diverged(out: EvaluateRun, seed: int, directory: Path, meta: Mapping[str, Any]) -> None:

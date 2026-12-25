@@ -186,6 +186,20 @@ def _block(root: Path, regime: str, plumbing: bool, settings: Settings) -> list[
     return list(range(low, high + 1))
 
 
+def swapped(base: pc.Config, width: int) -> tuple[pc.Config, dict[str, Any]]:
+    """(``base`` with seat 4 a fixed-spread maker of ``width``, the ``swap`` object that run's
+    run_meta.json must carry)."""
+    maker = {
+        "type": pc.MAKER_TYPE,
+        "half_spread_ticks": width,
+        "quote_qty": base["seats"][FOCAL_SEAT]["quote_qty"],
+    }
+    want = copy.deepcopy(base)
+    want["seats"][FOCAL_SEAT] = maker
+    swap = {"seat": FOCAL_SEAT, "half_spread_ticks": width, "quote_qty": maker["quote_qty"]}
+    return want, swap
+
+
 def _load_width(
     directory: Path,
     width: int,
@@ -198,18 +212,7 @@ def _load_width(
     width, refused unless every run is the regime's population with this swap and clean."""
     dealers = [i for i, s in enumerate(base["seats"]) if s["type"] == c4c.DEALER_TYPE]
     others = [i for i in dealers if i != FOCAL_SEAT]
-    maker = {
-        "type": pc.MAKER_TYPE,
-        "half_spread_ticks": width,
-        "quote_qty": base["seats"][FOCAL_SEAT]["quote_qty"],
-    }
-    want = copy.deepcopy(base)
-    want["seats"][FOCAL_SEAT] = maker
-    swap = {
-        "seat": FOCAL_SEAT,
-        "half_spread_ticks": width,
-        "quote_qty": maker["quote_qty"],
-    }
+    want, swap = swapped(base, width)
     root = pl.evaluate_meta(directory, plumbing=plumbing, seeds=(block[0], block[-1]), swap=swap)
     c4c._expect(root, "learning_seats", dealers, directory)
 

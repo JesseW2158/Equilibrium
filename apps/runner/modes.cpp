@@ -523,7 +523,7 @@ int evaluateMode(const CliOptions& options, const ModeContext& context) {
     std::ostringstream summary;
     writeSummaryHeader(summary);
     bool overflow = false;
-    std::int64_t diverged_seeds = 0;
+    std::vector<std::uint64_t> diverged_seeds;
     for (std::size_t s = 0; s < per_seed.size(); ++s) {
         const PerSeed& slot = per_seed[s];
         context.err << slot.err.str();
@@ -532,7 +532,9 @@ int evaluateMode(const CliOptions& options, const ModeContext& context) {
         }
         summary << slot.summary.str();
         overflow = overflow || slot.result.status == EngineStatus::LedgerOverflow;
-        diverged_seeds += slot.result.diverged ? 1 : 0;
+        if (slot.result.diverged) {
+            diverged_seeds.push_back(options.seeds->first + s);
+        }
         context.out << "seed " << options.seeds->first + s << ": "
                     << (slot.result.status == EngineStatus::Running ? "Running"
                                                                     : "LedgerOverflow")
@@ -543,7 +545,12 @@ int evaluateMode(const CliOptions& options, const ModeContext& context) {
 
     Json meta = frozenMeta(context, "evaluate", options, frozen);
     meta["log"] = log == LogMode::Full ? "full" : "summary";
-    meta["diverged_runs"] = diverged_seeds;  // one run per seed
+    meta["diverged_runs"] = diverged_seeds.size();  // one run per seed
+    // A test run shows its headline without the diverged seeds too, and summary logs do not
+    // say which they are (headline plan, "Void"). Other runs' files are as before.
+    if (!diverged_seeds.empty() && options.seeds->last >= context.manifest.test_from) {
+        meta["diverged_seeds"] = diverged_seeds;
+    }
     if (swap) {
         Json seat = Json::object();
         seat["seat"] = options.swap->seat;
@@ -552,7 +559,7 @@ int evaluateMode(const CliOptions& options, const ModeContext& context) {
         meta["swap"] = std::move(seat);
     }
     writeOut(out / "run_meta.json", meta.dump(2) + "\n", context);
-    return modeExit(false, diverged_seeds > 0, overflow);
+    return modeExit(false, !diverged_seeds.empty(), overflow);
 }
 
 int deviationsMode(const CliOptions& options, const ModeContext& context) {

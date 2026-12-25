@@ -3,7 +3,8 @@
 ``configs/seeds.json`` says which seeds are reserved (gate blocks, never read by exploration),
 which are test seeds (never used for anything but the final test) and which each 4c mode may
 use. The Phase 4a, 4b and 4c tools import this module; the C++ side reads the same file
-(apps/runner/seed_manifest) and applies the same rules.
+(apps/runner/seed_manifest) and applies the same rules. The one optional key, ``test_interval``,
+opens those test seeds to evaluate mode (Phase 6 headline plan, step 9).
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ class SeedManifest:
     reserved: Intervals
     test_from: int
     modes: dict[str, Intervals]
+    test_interval: tuple[int, int] | None = None
 
 
 def _is_uint64(value: Any) -> bool:
@@ -65,14 +67,23 @@ def parse_manifest(text: str) -> SeedManifest:
         document = json.loads(text)
     except json.JSONDecodeError as err:
         raise SeedRangeError(f"seed manifest: {err}") from err
-    _check_keys(document, "seed manifest", ("reserved", "test_from", "modes"))
+    keys = ["reserved", "test_from", "modes"]
+    if isinstance(document, dict) and "test_interval" in document:
+        keys.append("test_interval")
+    _check_keys(document, "seed manifest", keys)
     if not _is_uint64(document["test_from"]):
         raise SeedRangeError("test_from: not a non-negative integer")
     _check_keys(document["modes"], "modes", MODES)
+    test_interval = None
+    if "test_interval" in document:
+        (test_interval,) = _intervals([document["test_interval"]], "test_interval")
+        if test_interval[0] < document["test_from"]:
+            raise SeedRangeError("test_interval: starts before test_from")
     return SeedManifest(
         reserved=_intervals(document["reserved"], "reserved"),
         test_from=document["test_from"],
         modes={m: _intervals(document["modes"][m], f"modes.{m}") for m in MODES},
+        test_interval=test_interval,
     )
 
 
@@ -83,8 +94,9 @@ TEST_FROM = _MANIFEST.test_from
 
 def check_mode_range(mode: str, first: int, count: int, manifest: SeedManifest = _MANIFEST) -> None:
     """Raise SeedRangeError unless [first, first + count - 1] lies inside one interval of
-    ``mode``. Test seeds are refused whatever the intervals say, and reserved seeds unless the
-    mode is evaluate or deviations."""
+    ``mode``. Test seeds are refused whatever the intervals say, except that evaluate (without
+    --plumbing, which is the plumbing mode) accepts a range inside the manifest's test interval.
+    Reserved seeds are refused unless the mode is evaluate or deviations."""
     if mode not in MODES:
         raise SeedRangeError(f"unknown seed mode {mode!r}")
     if not (_is_uint64(first) and _is_uint64(count)):
@@ -96,6 +108,9 @@ def check_mode_range(mode: str, first: int, count: int, manifest: SeedManifest =
         raise SeedRangeError("seed range overflows")
     seeds = f"seeds {first}..{last}"
     if last >= manifest.test_from:
+        opened = manifest.test_interval if mode == "evaluate" else None
+        if opened is not None and opened[0] <= first and last <= opened[1]:
+            return
         raise SeedRangeError(f"{seeds} include test seeds (>= {manifest.test_from})")
     if mode not in _RESERVED_MODES and any(
         first <= hi and lo <= last for lo, hi in manifest.reserved

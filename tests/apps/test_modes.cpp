@@ -792,6 +792,51 @@ TEST_CASE("an accepted evaluate outside plumbing records the thresholds file",
     CHECK(meta.at("thresholds_hash") == er::hex16(er::fnv1a64("thresholds\n")));
 }
 
+TEST_CASE("evaluate runs test seeds only inside the manifest's test interval, and no other mode does",
+          "[modes][evaluate]") {
+    Harness h("evaluate_test_interval");
+    spit(h.path("real.json"), mixesText(h, false));
+    spit(h.path("synthetic.json"), mixesText(h, true));
+    const std::string hash = learnHash(learnConfig());
+    const auto evaluate = [&](const std::string& seeds, const std::string& out) {
+        return h.run({"--mode", "evaluate", "--config", h.config_path(), "--mixes",
+                      h.path("real.json"), "--seeds", seeds, "--log", "summary",
+                      "--expect-learn-hash", hash, "--out", h.path(out)});
+    };
+    // Without an interval every test seed is refused.
+    CHECK(evaluate("1000000..1000001", "closed") == 2);
+    CHECK(h.err.str().find("test seeds") != std::string::npos);
+
+    const auto parsed = er::parseSeedManifest(R"({
+        "reserved": [[50000, 50999]], "test_from": 1000000,
+        "test_interval": [1000000, 1000001],
+        "modes": {"learn": [[60000, 99999]], "plumbing": [[100, 199]], "pilot": [[1, 99]],
+                  "shadow": [], "evaluate": [[200, 299]], "deviations": [[200, 299]]}})");
+    REQUIRE(parsed.error == "");
+    h.manifest = *parsed.manifest;
+    REQUIRE(evaluate("1000000..1000001", "open") == 0);
+    CHECK_FALSE(Json::parse(slurp(h.dir.path() / "open" / "run_meta.json"))
+                    .contains("diverged_seeds"));  // none diverged
+
+    for (const std::string seeds : {"1000000..1000002", "1000002..1000002", "999999..1000000"}) {
+        INFO(seeds);
+        CHECK(evaluate(seeds, "no") == 2);
+        CHECK(h.err.str().find("test seeds") != std::string::npos);
+    }
+    CHECK(h.run({"--mode", "evaluate", "--plumbing", "--config", h.config_path(), "--mixes",
+                 h.path("synthetic.json"), "--seeds", "1000000..1000001", "--out",
+                 h.path("no")}) == 2);
+    CHECK(h.err.str().find("test seeds") != std::string::npos);
+    CHECK(h.run({"--mode", "deviations", "--source", "frozen", "--config", h.config_path(),
+                 "--mixes", h.path("real.json"), "--seeds", "1000000..1000001",
+                 "--expect-learn-hash", hash, "--out", h.path("no")}) == 2);
+    CHECK(h.err.str().find("test seeds") != std::string::npos);
+    CHECK(h.run({"--mode", "pilot", "--config", h.config_path(), "--learning-seats", "1,3",
+                 "--eta", "0", "--seeds", "1000000..1000001", "--out", h.path("no")}) == 2);
+    CHECK(h.err.str().find("test seeds") != std::string::npos);
+    CHECK_FALSE(fs::exists(h.dir.path() / "no"));
+}
+
 TEST_CASE("frozen deviations hold the others fixed and write every paired payoff",
           "[modes][deviations]") {
     Harness h("deviations_frozen");
@@ -1294,4 +1339,28 @@ TEST_CASE("evaluate finishes with a diverged seed, counts it and exits 4",
     CHECK(h.run({"--mode", "evaluate", "--plumbing", "--config", h.config_path(), "--mixes",
                  h.path("mixes.json"), "--seeds", "1610..1610", "--out", h.path("quiet")}) == 0);
     CHECK(Json::parse(slurp(h.dir.path() / "quiet" / "run_meta.json")).at("diverged_runs") == 0);
+}
+
+// The plan labels a headline with its diverged runs and shows it without them, and summary logs
+// do not say which seeds those are.
+TEST_CASE("evaluate names the diverged seeds of a test run", "[modes][divergence]") {
+    Diverging h("diverge_test_seeds");
+    const auto parsed = er::parseSeedManifest(R"({
+        "reserved": [], "test_from": 1610, "test_interval": [1610, 1612],
+        "modes": {"learn": [], "plumbing": [], "pilot": [], "shadow": [], "evaluate": [],
+                  "deviations": []}})");
+    REQUIRE(parsed.error == "");
+    h.manifest = *parsed.manifest;
+    std::vector<double> mix(12, 0.0);
+    mix[7] = 1.0;
+    spit(h.path("real.json"), mixesText(h, false, 500.0, true, kFixtureSeats, {mix}));
+    CHECK(h.run({"--mode", "evaluate", "--config", h.config_path(), "--mixes",
+                 h.path("real.json"), "--seeds", "1610..1612", "--log", "summary",
+                 "--expect-learn-hash", learnHash(learnConfig()), "--out", h.path("out")}) == 4);
+    std::vector<std::uint64_t> expected{dt::kSeed};
+    if (equilibrium::diverged(equilibrium::runSummaries(dt::base(1'612)))) {
+        expected.push_back(1612);
+    }
+    const Json meta = Json::parse(slurp(h.dir.path() / "out" / "run_meta.json"));
+    CHECK(meta.at("diverged_seeds") == Json(expected));
 }

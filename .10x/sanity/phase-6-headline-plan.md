@@ -51,6 +51,7 @@ Computed first. The tool prints only whether each fired. If any fires, nothing e
 - (a) In any arm, the interval of the focal seat's mean `inventory_fund` excludes 0 (two-sided, level 1 - 0.05/8 over the 8 headline arms). Its expectation is exactly 0 unless something sees future V.
 - (b) In any cell, the mean difference in E, adaptive minus fixed, is above 75,549, the upper end of the largest difference examined so far (4b, D minus B10). This is a prompt to look, not a bound.
 - (c) In any cell, the adaptive agent's pooled V-based adverse part per share, s(V_t - c_t), is at or above 0.
+- **LOOK** (4c's statistic, horizon 10): on the first 200 test seeds, the per-seed total of s q (V_t+10 - V_t) over all fills of the dealer seats of each cell's adaptive arm (seat 4 in A and B, seats 4 to 7 in C and D). Four statistics, two-sided at level 1 - 0.05/4. An interval that excludes 0 is handled like a fired trigger. If a test then shows a defect the attempt is void; otherwise the reading is labelled "LOOK flagged, no defect found".
 - For (c), LOOK and the full-log integrity items, the first 200 test seeds of every arm are also run with `--log full` in the same attempt. Their `summary.csv` rows must equal the summary-only run's byte for byte.
 
 ## Void
@@ -84,4 +85,5 @@ Seats 5-7 are the frozen average mixes of one co-training run. That is ADR-006's
 ## Edits after this commit
 
 - 2026-12-24: the user's approval recorded in the status line; "before any run of either" corrected, because step 1c itself had run.
+- 2026-12-24: LOOK, named in this section without a definition, defined as in 4c; before any 4c result was read.
 - 2026-12-24: baseline widths of cells A and B filled in (14 and 19).

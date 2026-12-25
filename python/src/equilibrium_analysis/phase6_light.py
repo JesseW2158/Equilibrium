@@ -198,10 +198,12 @@ def evaluate_meta(
     plumbing: bool,
     seeds: tuple[int, int],
     swap: Mapping[str, Any] | None = None,
+    allow_diverged: bool = False,
 ) -> dict[str, Any]:
     """The top-level run_meta.json of one evaluate run (written last, so its absence means the
     run did not finish), refused unless it is of ``seeds``, has exactly this ``swap`` (none: no
-    such key), names its build and hashes, and no run of it diverged."""
+    such key), names its build and hashes, and no run of it diverged (``allow_diverged``: the
+    count must be there, and may be above 0)."""
     path = Path(directory) / "run_meta.json"
     meta = c4c._object(c4c._read(path), path)
     c4c._expect(meta, "mode", "evaluate", path)
@@ -216,7 +218,7 @@ def evaluate_meta(
         diverged = c4c._diverged(meta)
     except (KeyError, TypeError):
         raise InputError(f"{path}: no integer diverged_runs") from None
-    if diverged != 0:
+    if diverged != 0 and not allow_diverged:
         raise InputError(f"{path}: {diverged} diverged run(s)")
     return meta
 
@@ -269,9 +271,10 @@ def check_seeds(seeds: Sequence[int], *, plumbing: bool, settings: Settings = RE
 # --------------------------------------------------------------------------------------
 
 
-def _runner_commit(runner: str, launcher: meas.Launcher) -> str:
+def _runner_commit(runner: str, launcher: meas.Launcher, *, allow_dirty: bool = False) -> str:
     """The build's git commit, from a short run on a plumbing seed (``--version`` does not
-    print it). A dirty or unknown build is refused."""
+    print it). A dirty or unknown build is refused (``allow_dirty``: a rehearsal of code that
+    is not committed yet)."""
     seed = PLUMBING_SEEDS[0]
     with tempfile.TemporaryDirectory(prefix="phase6_probe_") as tmp:
         out = Path(tmp) / "probe"
@@ -287,7 +290,7 @@ def _runner_commit(runner: str, launcher: meas.Launcher) -> str:
             commit = str(json.loads(text)["git_commit"])
         except (OSError, ValueError, KeyError) as exc:
             raise InputError(f"runner probe wrote no usable run_meta.json: {exc}") from None
-    if commit in ("", "unknown") or commit.endswith("-dirty"):
+    if commit in ("", "unknown") or (commit.endswith("-dirty") and not allow_dirty):
         raise InputError(f"runner git_commit {commit!r}: a dirty or unknown build is refused")
     return commit
 
