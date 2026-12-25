@@ -71,7 +71,7 @@ ADR-006 requires the baseline to be tuned in the field and regime it is tested i
 - **The focal seat is seat 4, fixed now,** before any 4c mix is read, both in step 7 and in Phase 6's learned-field swap. Draws are keyed by seat, so the other three dealers' strategies stay paired when seat 4 changes.
 - **Deviation from ADR-011 s2:** the estimator choice there is scoped to F, so a new population would choose again. pnl_fund is carried over instead. Both estimators define the same expected game, so only efficiency is at stake, and in F the margin was about 7%.
 - **Also carried over unchanged:** eta = 0, the sigma half-life of 1e6, h, the order-flow window, the memory of a, the inventory limit and the strategy grid.
-- **N = 2 and N = 1 are not repeated.** The equilibrium checks on the light N = 4 run are reported, not gated.
+- **N = 2 and N = 1 are not repeated.** The equilibrium checks on the light N = 4 run are reported, not gated. Their seeds, missing from the table until 2026-12-24 and fixed before any selective learning output was opened: 3,700-3,899, with 4c's statistics, levels and delta (checks 3 and 3b, frozen and joint).
 - The two regimes' mixes come from the same episode seeds, so they share market paths and are not independent replications.
 - **Cost:** the learning is about 62% of 4c's queue, so about 14 to 15 hours on the second laptop, going by 4c's actual times for the same two populations (3.6 and 10.7 hours).
 
