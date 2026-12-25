@@ -146,3 +146,11 @@ The repeated cell (10 against 16) is byte-identical to 4a's. 3,800 runs, none re
 - **Selective: 19 stays the baseline**, 5,291. None of the added widths earns more than 0.
 - **Field:** with this column, g(16) is 30,378 instead of 27,914. The field stays at 16.
 - **Predictions:** all right. The mean E is at the low end of the predicted 27,000 to 40,000.
+
+## Step 6: selective learning, before the runs (2026-12-24)
+
+- 4c's verdict (PASS) is read, so these predictions are informed by its mixes. ADR-012 fixed the runs before that: E = 40,000, episodes 60,000-99,999, L = 5 (FF) and 6 (N4), S from step 5, nothing changed since.
+- **Build:** 19d4d6c, clean, gcc-release at `C:/eqb/l6`, runner SHA-256 70157e37...6d175, same file on both laptops. 50 plumbing episodes per population (seeds 1,950-1,999, learning seed 1,001) are identical on both except for the wall time.
+- **Hashes:** config FF 2becbc93dc316df0, N4 36e1969b47c5e0d8; learn FF 240997886f7d0f1e, N4 d9f5bda8491e0d74.
+- **4c's rules apply:** clip.json, exit codes and counts are read first; more than 0.1% clipped resets S once and restarts from episode 0; a crash reruns whole; a diverged run stops learning.
+- **Predictions.** Both runs finish with nothing clipped or diverged (95%). Every learner ends on one strategy for more than 99% of its episodes (90%), with the last switch before episode 1,000 (85%). FF: join or behind with s = 1 (75%), f = 1 (80%). N4: at least three of four seats behind (75%), at least two on s = 4 (65%), at least three on f = 1 (70%). Whether seat 4 has the same strategy as in 4c: about 25%, no better than chance among the likely ones.
