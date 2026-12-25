@@ -4,7 +4,7 @@
 
 ## From: Orchestrator (Opus), Phase 4c session 2 → To: Phase 5 session
 **Date:** 2026-12-24
-**Phase:** 4c is merged to master and Phase 5 is approved. Work is in **Phase 6**, on branch `phase-5` (not merged). Updated 2026-12-25 14:05.
+**Phase:** 4c is merged to master and Phase 5 is approved. Work is in **Phase 6**, on branch `phase-5` (not merged). Updated 2026-12-25 17:45. **Stopped at a user decision: step 8 failed for selective N4 (spread check). See the last entry of decisions.md and "Proposed repeat" in `.10x/sanity/phase-6-light-tuning.md`. Step 7 selective, the selective equilibrium check and the power run wait for it.** Selective N4 learning finished clean at 17:00 and is copied; ignore the older N4 status below.
 
 ### Where things stand
 - **4c:** branch `phase-4c` (= `phase-4c-analysis`). The user approved the merge to master on 2026-12-24. Result: `.10x/reviews/phase-4c-walkthrough.md`, report `.10x/sanity/phase-4c-attempt1-report.md`, reviews `.10x/reviews/phase-4c-advisor-reviews.md` (advisor: PASS stands; final-reviewer: no blocking code finding).

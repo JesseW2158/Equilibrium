@@ -210,3 +210,13 @@ Seeds 3,300-3,499, build 19d4d6c. Integrity passes in all four arms, no diverged
 - **Diagnosis, after the result, on the same runs** (no new seeds, no payoff read). The share of stressed steps is 1.2 points lower in the late window than in the early one on these seeds, the same in every arm because V's regime path is exogenous. The per-seed change in log spread correlates 0.87 with the per-seed change in that share. With that change regressed out the estimate is 0.005 +-0.018. In quiet steps alone the spread is 2.90 early and 2.87 late. All four arms, 4c's included, have the same sign, and their per-seed values correlate at 0.90 or more.
 - **Why this arm and not the others:** its stressed spread is 2.5 times its quiet one (7.3 against 2.9 ticks), so the same chance in the regime path moves it most: per-seed sd 0.268, against 0.131 to 0.170 in the other arms.
 - **Predictions:** FF right. For N4 I gave 70% to a pass; the failure is one of the two I named.
+- **Limits of the diagnosis (advisor's review, 2026-12-25).** The unadjusted test does not show stationarity, and the evidence for it is post hoc. The four arms share one set of regime paths, so their common sign is not corroboration. Quiet steps alone: log ratio -0.009 +-0.022. Stressed steps alone: 7.34 early, 7.31 late. 4a found informed inventory still growing through the run, so a small real drift is possible.
+- **The check was underpowered for this arm, which should have been computed beforehand.** Resampling the per-seed values: with no drift at all this market passes at n = 200 with probability 0.51, at 400 with 0.92 and at 1,000 with 1.00. With a true drift of -0.025 it passes at 1,000 with probability 0.85, and with a drift of 0.05 with 0.025 at any n.
+
+### Proposed repeat (waiting for the user; nothing run)
+
+- Selective N4 against 4c's N4, once, on 1,000 fresh seeds, 4,100-5,099. Conditions 1 to 4 and integrity as before, unadjusted, same bands. No interim look and no extension.
+- The new block alone decides. The 200-seed failure is shown beside it everywhere. Two looks raise the chance of a false pass at the edge of the band from 2.5% to at most about 5%.
+- A second failure drops cell D for good. Cell B stays, since the selective FF passed its own check. Then nothing is said about both markets for the learned field, and step 7 selective is not run. The interval and trigger levels stay as they are.
+- FF is not repeated: it passed the registered rule. The report says that only the failed arm was repeated.
+- Until this is decided, step 7 selective and the selective equilibrium check wait, because both show payoffs in the market in question.

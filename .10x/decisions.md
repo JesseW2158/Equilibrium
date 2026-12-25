@@ -1046,3 +1046,8 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 - FF and N4: exit 0, 40,000 episodes each, nothing clipped, voided or diverged, S never reset. N4 is the whole rerun after the system crash. Files match on both laptops.
 - Every learner settled on one strategy (99.69% or more), the last switch at episode 301 or earlier. All five quote behind with f = 1. Table: `.10x/sanity/phase-6-light-tuning.md`.
 - One learning run per population, so this does not show that another seed would end on the same strategies.
+
+### 2026-12-25 — ADR-012 step 8: selective FF passes, selective N4 fails ST1; the decision is the user's
+- N4: ln(late over early spread) -0.025 [-0.062, 0.013] against [-0.05, 0.05]. Every other condition passes. Numbers and diagnosis: `.10x/sanity/phase-6-light-tuning.md`.
+- Advisor: the diagnosis is sound, a precision failure and not evidence of drift. Recommends one repeat of N4 on 1,000 fresh seeds (4,100-5,099) with the same bands, and dropping cell D if it fails again. Accepting the market without a new run is weaker, and dropping D now discards a cell over a check that a drift-free market fails half the time.
+- Seen so far in the selective market: the strategies, epsilon, and the pilot's S. Cell C is expected to go against the adaptive maker, so keeping D is not blind to that.
