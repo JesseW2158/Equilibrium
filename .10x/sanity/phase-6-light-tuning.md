@@ -175,3 +175,24 @@ The repeated cell (10 against 16) is byte-identical to 4a's. 3,800 runs, none re
 - Mean E rises with every step in width, so a wider maker might earn more. The grid is not extended.
 - **What this means for cell C, said before its run:** in 4c's evaluation seat 4 of N = 4 lost 4,802 per run (other seeds). Against a rival earning about +4,200, the adaptive maker is expected to come out **behind** in this cell, by about 9,000. The seat, the mix and the rule were fixed before either number was known, and none of them changes.
 - **Predictions:** all right.
+
+## Step 6: selective learning, result (2026-12-25)
+
+- **FF:** 12-24 19:57 to 12-25 00:08. **N4:** restarted whole after the crash, 12-25 02:36 to 17:00. Each exit 0, 40,000 of 40,000 episodes, 0 voided, 0 reproduce failures, 0 diverged, 0 integrity counts, **0 clipped evaluations**. SHA-256 of all four N4 files is equal on both laptops: `final.json` 185e289f...78b1, `episodes.jsonl` f68b1250...32dd. The mixes were opened only after both runs were done.
+
+| Run | Seat | Strategy | Share of episodes | Last play of another | In 4c |
+|---|---|---|---|---|---|
+| FF | 4 | behind, s = 1, f = 1 | 99.95% | 41 | join, s = 1, f = 1 |
+| N4 | 4 | behind, s = 4, f = 1 | 99.69% | 256 | behind, s = 1, f = 1 |
+| N4 | 5 | behind, s = 1, f = 1 | 99.76% | 301 | behind, s = 4, f = 1 |
+| N4 | 6 | behind, s = 4, f = 1 | 99.89% | 75 | behind, s = 4, f = 0 |
+| N4 | 7 | behind, s = 1, f = 1 | 99.95% | 37 | behind, s = 4, f = 1 |
+
+- Raw epsilon at most 3.2 (FF) and 4.4 (N4) tick-shares per episode. A training diagnostic on one learning seed, not evidence of an equilibrium.
+- **Predictions:** all right. Seat 4 has another strategy than in 4c.
+
+## Steps 8 and 7 (selective), before the runs (2026-12-25)
+
+- Same build (19d4d6c). Step 8 on 3,300-3,499 for FF and N4, against 4c's mixes. Step 7 selective on 2,900-3,099, only if step 8 passes for N4.
+- **Step 8 predictions.** FF passes all conditions (85%), with a ratio of informed shares between 0.45 and 0.60 (85%). N4 passes all (70%); the likeliest failures are condition 1, since dealers that quote behind may cut informed volume in both markets, and the spread's stationarity. No diverged run (97%).
+- **Step 7 predictions.** The best width is 48 or 64 (80%). Every width from 1 to 4 loses money (85%). The best mean E is between 0 and 10,000 (85%).

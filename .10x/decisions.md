@@ -1041,3 +1041,8 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 - By ADR-012's rule on seeds 3,100-3,299: mean E 4,246 [4,021, 4,485] at 64, the edge of the grid, about 86 shares per run. Close to not quoting. Every width up to 19 has a negative mean E; the interval at 19 includes 0.
 - Together with 4c's -4,802 for seat 4, the adaptive maker is expected to lose cell C of the headline. Nothing is changed because of that.
 - Run at build 19d4d6c while the selective N = 4 run was still learning. The plan listed it after step 8, but it uses nothing selective.
+
+### 2026-12-25 — Selective learning finished clean (ADR-012 step 6)
+- FF and N4: exit 0, 40,000 episodes each, nothing clipped, voided or diverged, S never reset. N4 is the whole rerun after the system crash. Files match on both laptops.
+- Every learner settled on one strategy (99.69% or more), the last switch at episode 301 or earlier. All five quote behind with f = 1. Table: `.10x/sanity/phase-6-light-tuning.md`.
+- One learning run per population, so this does not show that another seed would end on the same strategies.
