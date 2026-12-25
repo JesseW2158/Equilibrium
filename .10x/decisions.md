@@ -1018,3 +1018,6 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 - **Finding 4, not applied:** removing 51,200-51,399 from `configs/seeds.json` makes the committed 4c analysis refuse its own recorded attempt (55 tests failed when tried). The block stays listed so that 4c can be reproduced. It is spent: no new configuration may use it. That is a rule on record only, since the runner would still accept the block. The Phase 6 tools have their own seed blocks and none includes it.
 - **Finding 7, not applied:** a NaN payoff would exit 2 instead of 4. Both stop the run with an error and neither writes a usable result, so the core is not changed before the headline test for a case that has not occurred. A payoff can be NaN only if V is, and a non-finite gap already marks the run diverged, so it cannot reach the learner; only the exit code would be wrong.
 - **Seeds 3,700-3,899** are listed for `evaluate` and `deviations`: the reported equilibrium check of the selective N = 4 run (ADR-012), which had no block. Fixed before any selective learning output was opened.
+
+### 2026-12-24 — User approves Phase 5
+- "Sure", to "Do you approve Phase 5 as complete, without the optional SPY comparison?". The SPY comparison is dropped. Not a merge approval: `phase-5` also holds unfinished Phase 6 work, so its merge to master is asked for separately.

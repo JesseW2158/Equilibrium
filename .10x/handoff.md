@@ -28,7 +28,7 @@
 1. 4c is merged to master (user, 2026-12-24).
 2. Done 2026-12-24: master is merged into `phase-5`. Findings 4 and 7 of the 4c final review were examined and deliberately not applied (decisions.md on `phase-5`).
 3. When selective learning ends: exit codes and `clip.json` first (reset S once if more than 0.1% clipped), copy to `data/sim_results/`, compare hashes, then ADR-012's checks (steps 7 and 8) and the headline power run. A failed check goes to the user before any test seed.
-4. Phase 5: run, written up and reviewed on 2026-12-24 (`.10x/reviews/phase-5-walkthrough.md`); it needs the user's approval.
+4. Phase 5: run, written up and reviewed on 2026-12-24 (`.10x/reviews/phase-5-walkthrough.md`); approved by the user the same day, without the SPY comparison. Not merged: the branch also holds unfinished Phase 6 work.
 
 ### Facts learned
 - **Codex on this laptop:** its Windows sandbox cannot open files. Inline the source and pass it on stdin (`codex exec -s read-only -o OUT - < prompt.md`).

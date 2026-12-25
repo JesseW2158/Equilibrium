@@ -3,7 +3,7 @@
 ## Project: Equilibrium
 **Current Phase:** Phase 4c (the regret learner), branch `phase-4c-analysis` (pushed to `phase-4c`): learning and the attempt are done (2026-12-24): **verdict PASS** on 51,200-51,399 (decisions.md; walkthrough). Merged to master on the user's approval. Phase 4b is merged to master (6fd9e51; gate FAIL on A-NULL reported as found).
 **Last Updated:** 2026-12-24 by orchestrator (Opus)
-**Health:** On Track. Attempt 1 PASS, confirmed by the advisor. The final review is done and the user approved the merge (2026-12-24). Next: Phase 5's advisor review, then selective learning's results (branch `phase-5`).
+**Health:** On Track. Attempt 1 PASS, confirmed by the advisor. The final review is done and the user approved the merge (2026-12-24). Phase 5 is approved. Next: selective learning's results, then Phase 6's remaining steps (branch `phase-5`).
 
 ## Progress
 
@@ -137,7 +137,7 @@
 - [x] Phase 4a — Competing fixed-spread makers (gate FAIL on TUNE-CONF and WC-MARKOUT; approved and merged 2026-11-26)
 - [x] Phase 4b — Competitive dealer model (gate FAIL on A-NULL; merged to master at 6fd9e51)
 - [x] Phase 4c — Learner and equilibrium checks (attempt 1 PASS; approved and merged 2026-12-24)
-- [ ] Phase 5 — Stylized facts (run and written up 2026-12-24; awaiting advisor review and the user's approval)
+- [x] Phase 5 — Stylized facts (approved 2026-12-24, without the SPY comparison; on branch `phase-5`, not yet merged)
 - [ ] Phase 6 — Analysis
 - [ ] Phase 7 — Packaging
 - [ ] Phase 8 — Watch-only demo (8a bindings in this repo, 8b page in `RevisedPortfolioWebsite`)
