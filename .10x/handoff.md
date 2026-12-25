@@ -2,7 +2,47 @@
 
 > Each session overwrites "Current Handoff". Earlier handoffs are kept in the History section.
 
-## From: Orchestrator (Opus), Phase 4c session 1 → To: Phase 4c session 2
+## From: Orchestrator (Opus), Phase 4c session 2 → To: Phase 5 session
+**Date:** 2026-12-24
+**Phase:** 4c is finished: **attempt 1 PASS** on 51,200-51,399, not void. Phase 5 has not started; its preparation and most of Phase 6's are on branch `phase-5`.
+
+### Where things stand
+- **4c:** branch `phase-4c` (= `phase-4c-analysis`). The user approved the merge to master on 2026-12-24. Result: `.10x/reviews/phase-4c-walkthrough.md`, report `.10x/sanity/phase-4c-attempt1-report.md`, reviews `.10x/reviews/phase-4c-advisor-reviews.md` (advisor: PASS stands; final-reviewer: no blocking code finding).
+- **Learned mixes:** `configs/phase4c/mixes/{FF,N4,N2,N1}.json`, byte-identical to the learning runs' `final.json`. Hashes (fnv1a64) FF 3938d15abf3647dc, N4 051e60ee13a24f8d, N2 701361ecda627385, N1 8af4c57931470020.
+- **Raw outputs** (gitignored, main checkout, `data/sim_results/`): `phase4c_learn`, `phase4c_learning_analysis`, `phase4c_attempt1`, `phase4c_attempt1_analysis`.
+- **`phase-5` branch:** Phase 5 definitions and analysis code (synthetic data only so far); the "selective" informed market (ADR-012); the Phase 6 headline plan `.10x/sanity/phase-6-headline-plan.md` and its tool. Read those and that branch's decisions.md.
+- **Selective learning** (ADR-012, approved by the user) started on the `home` laptop on 2026-12-24 at 19:57: FF, then N4, about 14-15 hours. Inputs `C:\eqb\l6` (build 19d4d6c, do not rebuild), outputs `C:\eqb\l6_learn`, log `progress.log` there. Predictions and hashes: `.10x/sanity/phase-6-light-tuning.md` on `phase-5`.
+
+### What 4c hands on
+- The dealer in 4c has a sigma half-life of 1,000,000 steps, not 4b's 100. With 100 its volatility estimate feeds on its own quotes and prices run away (walkthrough, section 2). Any later use of the 4b dealer without fixed-spread makers must check for this.
+- Every result is conditional on **one learning run** per population. Both CCE items pass only through the concentrated-play rule, added before learning.
+- **Seat 4 of N = 4 loses money** (-4,802 per run) and is the compared dealer in the Phase 6 learned field. It was fixed before any mix was read, and it stays. Cell C's sentence must carry both arms' own means.
+- The frozen thresholds file is never edited. There is no attempt 2.
+
+### Seeds
+- **Spent:** 1,400-1,499, 1,500-1,599, 1,600-1,699, 1,950-1,999, 60,000-99,999 (4c's normal market; the selective runs reuse the same episodes by design), 51,200-51,399.
+- **Released at the merge:** 51,400-51,599. Held: 1,300-1,399, 50,500-50,999. Test seeds from 1,000,000 are for the Phase 6 headline test only.
+- Phase 5 and 6 blocks: see `phase-5`'s status and plans.
+
+### Next steps, in order
+1. 4c is merged to master (user, 2026-12-24).
+2. Merge master into `phase-5`. There, narrow `configs/seeds.json` (51,200-51,399 is spent) and make a NaN payoff exit 4, tests first (4c final review, findings 4 and 7).
+3. When selective learning ends: exit codes and `clip.json` first (reset S once if more than 0.1% clipped), copy to `data/sim_results/`, compare hashes, then ADR-012's checks (steps 7 and 8) and the headline power run. A failed check goes to the user before any test seed.
+4. Phase 5: the stylized-facts run on the 4c populations, following its definitions file.
+
+### Facts learned
+- **Codex on this laptop:** its Windows sandbox cannot open files. Inline the source and pass it on stdin (`codex exec -s read-only -o OUT - < prompt.md`).
+- **Long jobs on `home`:** start with `Invoke-CimMethod Win32_Process Create` over SSH, which survives the session. It is about 2.4 times slower than `work`, with identical output. Its `prism` processes belong to the user.
+- **The GateGuard hook** refuses the first write to a new path until the facts are stated. State them and retry; never bypass it.
+- Commit before any build used for runs. Use absolute paths for the Python run CLIs.
+
+### Confirm with the user before doing
+- Merging to `master`. Making the repo public (Phase 7). Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
+- Any change to the floor design. Standing rule: "Never tune parameters until the adaptive maker wins; report a null or negative result as it is."
+
+## Handoff History
+
+### Orchestrator (Opus), Phase 4c session 1 → Phase 4c session 2 (full text, 2026-12-22, with session 2's progress block)
 **Date:** 2026-12-22
 **Phase:** 4c design. ADR-011 (the regret learner) is at **draft 8, Proposed, not committed**. No 4c code, no header change, no seed run yet.
 
@@ -16,7 +56,8 @@
 - **Run order (step 6), done on 2026-12-23 at build d0446a0** (decisions.md has each entry): dealer half-life 1e6 (user) and new config hashes; REPRO against 6fd9e51 passed; distinctness repeated, all required pairs distinct; the stability test passed every limit; four pilots clean; `pilot_select` chose **pnl_fund** and fixed S per run.
 - **Also done on 2026-12-23** (decisions.md): review 7 and 8 fixes, timing, **E = 40,000** (user), check 3b's concentrated-play rule, the frozen thresholds (b20c0ce), and the predictions. Evaluation-analysis commit: d79cb89; `python/` must not change before the attempt.
 - **Learning runs on the `home` laptop** (user), started after this commit, in the order FF, N4, N2, N1, about 33 hours: `C:\eqb\l4c` (runner and inputs), outputs in `C:\eqb\l4c_learn`, log `C:\eqb\l4c_learn\progress.log`. The same tree is at `C:\eqb\l4c` on `work`; its runner also runs evaluate and deviations, so all three share one commit. Do not rebuild it. The attempt is `C:\eqb\attempt.sh real <outdir>` on `work` (tested in plumbing mode, seeds 1,600-1,602; it needs the learning outputs in the main checkout's `data/sim_results/phase4c_learn/<P>/`). The walkthrough draft is `.10x/reviews/phase-4c-walkthrough.md`.
-- **Left, in order:** check each run's exit code and `clip.json` (reset S if more than 0.1% clip); copy the four outputs to `data/sim_results/phase4c_learn/` and compare hashes; the `learning` analysis (checks 1 and 2) on all four; REPRO again only if core, io or apps changed since d0446a0; the attempt on 51,200-51,399 (evaluate, deviations frozen and joint); the `attempt` analysis; then exit documents, final-reviewer, and the user's approval to merge.
+- **Done on 2026-12-24:** all four learning runs clean, no S reset; the `learning` analysis; **attempt 1 on 51,200-51,399: PASS**; walkthrough complete. **Left:** advisor review of the result, final-reviewer, the user's approval to merge.
+- **Superseded list, kept for the record:** check each run's exit code and `clip.json` (reset S if more than 0.1% clip); copy the four outputs to `data/sim_results/phase4c_learn/` and compare hashes; the `learning` analysis (checks 1 and 2) on all four; REPRO again only if core, io or apps changed since d0446a0; the attempt on 51,200-51,399 (evaluate, deviations frozen and joint); the `attempt` analysis; then exit documents, final-reviewer, and the user's approval to merge.
 - **Worktrees:** `.claude/worktrees/4c-analysis` (branch `phase-4c-analysis`), `4c-diverge` (the clean build used for runs) and `repro-6fd9e51` (REPRO reference). REPRO outputs are in `C:\eqb\repro4c`.
 - `.10x/sanity/phase-4c-thresholds.md` is frozen. Never edit it.
 
@@ -102,8 +143,6 @@
 ### Confirm with the user before doing
 - Merging to `master`. Making the repo public (Phase 7). Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
 - Any change to the floor design. Standing rule: "Never tune parameters until the adaptive maker wins; report a null or negative result as it is."
-
-## Handoff History
 
 ### Orchestrator (Opus), Phase 4b session → Phase 4c session (full text, 2026-12-02)
 4c still relies on it: what 4c inherits (D's frozen parameters, the A-NULL finding, carry-forwards), the 4b seed record and the 4b rerun commands.

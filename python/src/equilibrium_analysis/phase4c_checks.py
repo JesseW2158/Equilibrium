@@ -1,5 +1,5 @@
 """Phase 4c statistics: the numbers and the pure functions on arrays (ADR-011 s5-s9;
-``.10x/sanity/phase-4c-thresholds.md`` and its draft, which fix the levels, windows and readings).
+``.10x/sanity/phase-4c-thresholds.md``, which fixes the levels, windows and readings).
 
 Nothing here reads a file. ``phase4c_load.py`` reads the runner's output and
 ``phase4c_eval.py`` is the command line.
@@ -17,7 +17,7 @@ from equilibrium_analysis import phase4a_metrics as pm
 from equilibrium_analysis import phase4b_gate as gate
 
 # ======================================================================================
-# Constants fixed by the draft thresholds file (the only place a number is written)
+# Constants fixed by the thresholds file (the only place a number is written)
 # ======================================================================================
 
 DELTA = 5_000.0  # the tolerance in u units; confirmed by the user on 2026-12-23

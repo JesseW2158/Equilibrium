@@ -971,3 +971,38 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 - **Integrity:** all pass, and no run diverges in about 4 million learning runs. The largest gap in the stability test was 269 ticks of 1,000.
 - **LOOK** not flagged. **Too-good trigger (a)** may fire (35%): the learner picks the best of 12 strategies, and 4b's D0 was already at 112,967 against 130,000. (b) does not fire.
 - **inventory_fund:** every interval contains 0. **ANCHOR** passes at FF and N = 4 (85%); N = 1 is the likeliest to fail (30%), because one dealer faces no other maker.
+
+### 2026-12-24 — The four learning runs finished clean; the `learning` analysis (checks 1 and 2) is done
+- All on `home`, build 8a7e053 (gcc-release, clean; core, io and apps are identical to d0446a0, on which REPRO passed): FF 12-23 20:03 to 23:42, N4 to 12-24 10:26, N2 to 16:39, N1 to 19:21. Each exit 0, 40,000 of 40,000 episodes, 0 voided, 0 reproduce failures, 0 diverged, 0 integrity counts, **0 clipped evaluations** (so S was never reset). SHA-256 of every file matches after the copy to this laptop.
+- Accepted hashes, as recorded before: config FF 7ca7438b112d60dd, N4 61ce61a2c648785c, N2 3bfb012c2e2a64a8, N1 fd18eecf8f931559; learn FF 91e7e3355dfe2ff6, N4 2b3422dffc116836, N2 908a0841db74ed22, N1 aa7676b7eff70a63.
+- **Check 1** (raw epsilon, tick-shares per episode): at most 0.26 FF, 1.88 N4, 0.27 N2, 0.68 N1. **Check 2** (L1, average mix at E against E/2): at most 0.0044. Training diagnostics on one learning seed, not evidence of an equilibrium.
+- **Every learner settled on one strategy** (99.77% to 99.998% of its episodes). Epsilon is this small because of that: once one regret is positive and the rest are negative, play stops moving and epsilon falls as 1/E.
+- **Predictions:** check 1 right (below 500). Check 2 right at FF and N1; at N4 and N2 the learners did not chase each other, against my expectation. FF settles on one strategy: right.
+- **Consequence stated before the attempt:** 3b's concentrated-play rule will probably decide pairs in both CCE items. The reading without it is reported beside each.
+- The preconditions of the attempt hold. **Next: the attempt, once, on 51,200-51,399** (`C:/eqb/attempt.sh real`, the same binary), then the `attempt` analysis against d79cb89.
+- Output: `data/sim_results/phase4c_learn/` and `phase4c_learning_analysis/` (gitignored).
+
+### 2026-12-24 — Phase 4c attempt 1: PASS (seeds 51,200-51,399, used once)
+- **Runs:** ten jobs (evaluate and deviations frozen for FF, N4, N2, N1; deviations joint for N4 and N2), 19:36 to 19:42, build 8a7e053, every exit code 0, no diverged run. Outputs `data/sim_results/phase4c_attempt1/` and `phase4c_attempt1_analysis/` (gitignored). Analysis d79cb89, one run, nothing released. Config and learn hashes as in the entry above.
+- **Integrity:** every item passes. **LOOK** contains 0 in all four populations. **Too-good:** not triggered (fixed-field mean edge 102,555 against 130,000).
+- **Gated:** FF-BR 76.6, CCE-4 277.1, CCE-2 40.3 (largest upper bound of a deviation's gain, tick-shares, limit 5,000); HS-4 gamma -0.645, bound -0.642. All pass, all discriminate (D from 7,895 to 15,041).
+- **Both CCE items pass only through the concentrated-play rule** of 2026-12-23. Without it both read "inconclusive", which is a fail. All six bounds come from the exact share of episodes in which a seat played anything else.
+- **Claim, in the frozen wording:** an approximate CCE of the 12-strategy game at tolerance delta, conditional on one learning run. It is not a Nash equilibrium and says nothing about strategies outside the grid.
+- **delta is large against the N = 4 payoffs:** the four seats' mean `final_pnl_fund` is -4,802, 2,520, 5,649 and 2,375. The pass does not rest on that, since the measured bounds are at most 277.
+- **Not gated, failed:** ST3 at N = 1 (both sides present on 98.1% of steps, limit 99%).
+- **Seed use:** 51,200-51,399 are spent. No void was declared, so 51,400-51,599 stay unused and out of `configs/seeds.json`.
+- **Learners stopped switching early** (read from `episodes.jsonl` after the attempt): the last play of any other strategy was at episode 125 (FF), 58 (N4), 5 (N2) and 82 (N1) of 40,000. No other regret returned above 0 afterwards.
+- **Predictions:** the table is in the walkthrough, section 4. Wrong: s = 1 for every learner (four of eight chose s = 4), little weight on behind at N = 4 (about all of it), and m_0 above 0.5 tick at N = 4 (0.055).
+- **Check 6, the spread form, reads above the benchmark:** the N = 4 mean quoted spread is 3.72 [3.68, 3.76] ticks above 2a + 1, while the primary form, profit per share, is 0.055 [0.038, 0.073] against 0.5 tick. Both carry the coarse-f bias; the mixes put about 75% of their weight on f = 1 and all of it on behind.
+- **Correction (same day, advisor):** "No other regret returned above 0 afterwards" is wrong when counted from the last play of another strategy. Other regrets were last positive at episodes 130 (FF), 70 (N4), 8 (N2) and 88 (N1), and never after.
+- **Advisor review of the result:** the PASS stands, with no void and no rerun; three text corrections, applied. The final regrets on the training seeds agree with the mean deviation gains on 51,200-51,399, two code paths on disjoint seeds.
+
+### 2026-12-24 — Phase 4c final review (Opus final-reviewer, at d25f0b5): ready to merge once the records are complete
+- No defect that could have changed the result and no breach of a hard rule. Seven findings, all on records or small follow-ups.
+- **Fixed before the merge:** (1) the attempt report is committed as `.10x/sanity/phase-4c-attempt1-report.md` and the four learned mixes, byte for byte, as `configs/phase4c/mixes/{FF,N4,N2,N1}.json`; (2) the handoff is rewritten; (3) the void-block release is recorded below; (5) the leftover draft of the thresholds is deleted and three comments that named it are corrected; (6) status.md has a 4c section.
+- **SHA-256 of the learning logs** (`episodes.jsonl`, gitignored): FF 60ae0206c26e79cef7693cc3b558fa917462ab16a3afcee2a146baa5d7540bfa, N4 88b8cae3f945b3eb19e3026f04847efafeb355ed8aee7a84fa50db3459b57eb4, N2 08cf3b42d1e231cfec4d7c80e70a5d6911c168530a22602cee18532220876c84, N1 cb9a594db136d84ee449180e02b63484d844b48070627feb4a67403132802481.
+- **Release:** the attempt was not void, so 51,400-51,599 is released to later phases at the 4c merge, as the thresholds file says. It stays out of `configs/seeds.json` until a phase claims it.
+- **Left for the `phase-5` branch, after the merge:** (4) `configs/seeds.json` still accepts the spent block 51,200-51,399 for evaluate and deviations; narrow it there. (7) A NaN payoff would exit 2 (reproduce failure) instead of 4 (diverged), because NaN never equals its own replay (`core/src/learn/learning_session.cpp:114`). It stops the run either way and did not occur.
+
+### 2026-12-24 — User approves merging Phase 4c
+- "go ahead", to "Do you approve merging Phase 4c into master and pushing it?", after being told of the concentrated-play dependence, the single learning run, seat 4's loss, the mixed competition evidence and the wrong predictions. 51,400-51,599 is released with this merge.
