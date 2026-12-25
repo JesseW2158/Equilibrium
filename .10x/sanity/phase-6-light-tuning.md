@@ -213,10 +213,11 @@ Seeds 3,300-3,499, build 19d4d6c. Integrity passes in all four arms, no diverged
 - **Limits of the diagnosis (advisor's review, 2026-12-25).** The unadjusted test does not show stationarity, and the evidence for it is post hoc. The four arms share one set of regime paths, so their common sign is not corroboration. Quiet steps alone: log ratio -0.009 +-0.022. Stressed steps alone: 7.34 early, 7.31 late. 4a found informed inventory still growing through the run, so a small real drift is possible.
 - **The check was underpowered for this arm, which should have been computed beforehand.** Resampling the per-seed values: with no drift at all this market passes at n = 200 with probability 0.51, at 400 with 0.92 and at 1,000 with 1.00. With a true drift of -0.025 it passes at 1,000 with probability 0.85, and with a drift of 0.05 with 0.025 at any n.
 
-### Proposed repeat (waiting for the user; nothing run)
+### The repeat (approved by the user on 2026-12-25; rule in ADR-012, step 8)
 
 - Selective N4 against 4c's N4, once, on 1,000 fresh seeds, 4,100-5,099. Conditions 1 to 4 and integrity as before, unadjusted, same bands. No interim look and no extension.
 - The new block alone decides. The 200-seed failure is shown beside it everywhere. Two looks raise the chance of a false pass at the edge of the band from 2.5% to at most about 5%.
 - A second failure drops cell D for good. Cell B stays, since the selective FF passed its own check. Then nothing is said about both markets for the learned field, and step 7 selective is not run. The interval and trigger levels stay as they are.
 - FF is not repeated: it passed the registered rule. The report says that only the failed arm was repeated.
+- **Prediction:** passes all conditions (85%). ST1's interval is about +-0.017 wide around a value within 0.02 of 0 (80%). A failure would most likely be ST1 again.
 - Until this is decided, step 7 selective and the selective equilibrium check wait, because both show payoffs in the market in question.

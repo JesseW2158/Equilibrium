@@ -1051,3 +1051,7 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 - N4: ln(late over early spread) -0.025 [-0.062, 0.013] against [-0.05, 0.05]. Every other condition passes. Numbers and diagnosis: `.10x/sanity/phase-6-light-tuning.md`.
 - Advisor: the diagnosis is sound, a precision failure and not evidence of drift. Recommends one repeat of N4 on 1,000 fresh seeds (4,100-5,099) with the same bands, and dropping cell D if it fails again. Accepting the market without a new run is weaker, and dropping D now discards a cell over a check that a drift-free market fails half the time.
 - Seen so far in the selective market: the strategies, epsilon, and the pilot's S. Cell C is expected to go against the adaptive maker, so keeping D is not blind to that.
+
+### 2026-12-25 — User approves one repeat of step 8 for selective N4
+- "Go ahead", to "Do you approve repeating the check once for the four-dealer selective market, on 1,000 new seeds (4,100-5,099), and dropping that comparison if it fails again?" Rule committed in ADR-012 before the run.
+- Build 19d4d6c (`C:/eqb/l6`) again, with its `configs/seeds.json` replaced by this branch's version and no rebuild, as was done for 3,700-3,899.
