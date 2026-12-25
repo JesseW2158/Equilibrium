@@ -33,3 +33,7 @@ Verdict on draft 1: changes required, 7 blocking and 7 non-blocking, all applied
 Verdict: changes required, 2 blocking and 10 non-blocking; no re-review needed if applied as written. **Applied:** B1 (a builder violation alone holds the reading and does not void; `power` keeps the seed), B2 (outside plumbing `analyze` needs a committed `python/` and records its tree hash), N1 to N7 and N10, plus a `compare` subcommand for an interrupted run. **Left to do by hand:** compare n with `combine` when the test interval is committed, pin the interval in the manifest tests and remove it after the reading (N9), check disk space before the run (N8: 558 GB free on 2026-12-24). A builder violation and the `diverged_seeds` check have been tested only with a fake runner, because no plumbing seed diverged.
 
 The advisor's review of 4c's result added: keep seat 4, and show both arms' own means in the cell sentence. Applied, tests first.
+
+## Phase 5 result (2026-12-24), at 339911c
+
+Verdict: the result stands, no rerun; six blocking text corrections, all applied as worded, except that the sentence comparing with liquid markets was deleted instead of cited. All numbers checked against the report. The 0.48 autocorrelation at N = 4 shows no sign of a defect; the reviewer corrected the orchestrator's guess at its cause. The non-blocking additions are in too. On ADR-012: seeds 3,700-3,899 are sound and delta stays at 5,000 for comparability only. Not applying findings 4 and 7 of the 4c final review: agreed.

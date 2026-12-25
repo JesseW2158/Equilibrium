@@ -114,7 +114,7 @@ the next free block.
 
 *Amended by ADR-011 (Phase 4c): the seed manifest `configs/seeds.json` and the 4c training-seed note (first episode seed 60,000).*
 
-*Amended by ADR-012 (Phase 6, 2026-12-24): the second regime is defined there and named "selective". Seeds 2,000-3,699 of the exploration pool are assigned to it, as listed in its Decision 2; 3,500-3,699 was selection round 2 and 1,900-1,949 its plumbing.*
+*Amended by ADR-012 (Phase 6, 2026-12-24): the second regime is defined there and named "selective". Seeds 2,000-3,899 of the exploration pool are assigned to it, as listed in its Decision 2 (3,700-3,899 is the reported equilibrium check of the selective N = 4 run); 3,500-3,699 was selection round 2 and 1,900-1,949 its plumbing.*
 
 ## Note, 2026-12-24 (Phase 6 headline plan; approved by the user before any 4c result was read)
 

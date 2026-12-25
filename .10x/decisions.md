@@ -1009,11 +1009,12 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 
 ### 2026-12-24 — Phase 5: stylized facts, run once
 - `stylized_facts` at 62b638b on 4c's evaluate outputs, seeds 51,200-51,399, output `data/sim_results/phase5_facts/`. All four populations pass ANCHOR, so none is labelled. Write-up: `.10x/reviews/phase-5-walkthrough.md`.
-- **Within a regime, price returns have fat tails and volatility clustering beyond V's at N = 4,** own-seed checks included. At 100 steps the tails are not distinguished from V's.
-- **Unlike real markets:** lag-1 autocorrelation of one-step price returns is 0.48 at N = 4.
-- After the tables: the largest N = 4 seed (51,244) and fixed-field seed (51,340) were opened to see why each supplies over a third of the fourth moment. Both are one-step price jumps after a side of the book was swept.
+- **Within a regime, price returns have fat tails and volatility clustering at N = 4, where V has neither,** own-seed checks included. At 100 steps the excess kurtosis is not distinguished from V's.
+- **Lag-1 autocorrelation of one-step price returns is 0.48 at N = 4.** The advisor read the quoting code and found no sign of a defect: dealers centre on each other's quotes and add shifts that last several steps. Untested.
+- After the tables: the largest N = 4 seed (51,244) and fixed-field seed (51,340) were opened to see why each supplies over a third of the fourth moment. N4: all four dealers' asks were filled in one step and buying reached an old noise order; the book was two-sided at the end of the step. Fixed field: two successive jumps while a side was empty.
+- Advisor review: result stands, six text corrections to the write-up, all applied.
 
 ### 2026-12-24 — Two follow-ups of the 4c final review closed without a change, and a seed block for the selective check
-- **Finding 4, not applied:** removing 51,200-51,399 from `configs/seeds.json` makes the committed 4c analysis refuse its own recorded attempt (55 tests failed when tried). The block stays listed so that 4c can be reproduced. It is spent: no new configuration may use it.
-- **Finding 7, not applied:** a NaN payoff would exit 2 instead of 4. Both stop the run with an error and neither writes a usable result, so the core is not changed before the headline test for a case that has not occurred.
+- **Finding 4, not applied:** removing 51,200-51,399 from `configs/seeds.json` makes the committed 4c analysis refuse its own recorded attempt (55 tests failed when tried). The block stays listed so that 4c can be reproduced. It is spent: no new configuration may use it. That is a rule on record only, since the runner would still accept the block. The Phase 6 tools have their own seed blocks and none includes it.
+- **Finding 7, not applied:** a NaN payoff would exit 2 instead of 4. Both stop the run with an error and neither writes a usable result, so the core is not changed before the headline test for a case that has not occurred. A payoff can be NaN only if V is, and a non-finite gap already marks the run diverged, so it cannot reach the learner; only the exit code would be wrong.
 - **Seeds 3,700-3,899** are listed for `evaluate` and `deviations`: the reported equilibrium check of the selective N = 4 run (ADR-012), which had no block. Fixed before any selective learning output was opened.

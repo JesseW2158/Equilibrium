@@ -4,7 +4,7 @@
 
 ## From: Orchestrator (Opus), Phase 4c session 2 → To: Phase 5 session
 **Date:** 2026-12-24
-**Phase:** 4c is finished: **attempt 1 PASS** on 51,200-51,399, not void. Phase 5 has not started; its preparation and most of Phase 6's are on branch `phase-5`.
+**Phase:** 4c is finished: **attempt 1 PASS** on 51,200-51,399, not void. Phase 5's run and most of Phase 6's preparation are on branch `phase-5`.
 
 ### Where things stand
 - **4c:** branch `phase-4c` (= `phase-4c-analysis`). The user approved the merge to master on 2026-12-24. Result: `.10x/reviews/phase-4c-walkthrough.md`, report `.10x/sanity/phase-4c-attempt1-report.md`, reviews `.10x/reviews/phase-4c-advisor-reviews.md` (advisor: PASS stands; final-reviewer: no blocking code finding).
@@ -26,9 +26,9 @@
 
 ### Next steps, in order
 1. 4c is merged to master (user, 2026-12-24).
-2. Merge master into `phase-5`. There, narrow `configs/seeds.json` (51,200-51,399 is spent) and make a NaN payoff exit 4, tests first (4c final review, findings 4 and 7).
+2. Done 2026-12-24: master is merged into `phase-5`. Findings 4 and 7 of the 4c final review were examined and deliberately not applied (decisions.md on `phase-5`).
 3. When selective learning ends: exit codes and `clip.json` first (reset S once if more than 0.1% clipped), copy to `data/sim_results/`, compare hashes, then ADR-012's checks (steps 7 and 8) and the headline power run. A failed check goes to the user before any test seed.
-4. Phase 5: the stylized-facts run on the 4c populations, following its definitions file.
+4. Phase 5: run, written up and reviewed on 2026-12-24 (`.10x/reviews/phase-5-walkthrough.md`); it needs the user's approval.
 
 ### Facts learned
 - **Codex on this laptop:** its Windows sandbox cannot open files. Inline the source and pass it on stdin (`codex exec -s read-only -o OUT - < prompt.md`).
