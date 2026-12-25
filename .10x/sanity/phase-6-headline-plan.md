@@ -10,7 +10,7 @@ ADR-006 fixes the protocol. This file fills in what it leaves open. Later edits 
 |---|---|---|---|
 | A. fixed, frequent | makers at 16 | the FF mix | 14 |
 | B. fixed, selective | makers at 20 | the selective FF mix | 19 |
-| C. learned, frequent | seats 5-7 of N4, frozen | seat 4's own N4 mix | step 7's width, frequent |
+| C. learned, frequent | seats 5-7 of N4, frozen | seat 4's own N4 mix | 64 (step 7; close to not quoting) |
 | D. learned, selective | seats 5-7 of selective N4, frozen | seat 4's own mix | step 7's width, selective |
 
 - Every arm is `--mode evaluate`; the rival is `--swap 4:<width>`. The other dealers' drawn strategies are the same in both arms of a seed.
@@ -93,3 +93,4 @@ Seats 5-7 are the frozen average mixes of one co-training run. That is ADR-006's
 - 2026-12-24, after the same review: a builder violation alone holds the reading and no longer voids, because a runaway price can cause it and a diverged run with no defect behind it is kept.
 - 2026-12-24, after the same review: on a void nothing is read; the void run's numbers may be computed, marked void, only after the second attempt has been read.
 - 2026-12-24, **after 4c's result was read** (this also holds for the three edits above): each cell's sentence carries both arms' own means, on the advisor's request, because seat 4 of N = 4 loses money. The CCE-4 condition is replaced by its outcome. No arm, seat, statistic, level or seed changed. The builder-violation edit follows the user's divergence rule of 17:43 and was asked for by the review of the tool's code, not by any result.
+- 2026-12-25: baseline width of cell C filled in (64, from step 7's rule). The frequent half of step 7 was run before step 8, on which it does not depend.

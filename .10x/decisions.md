@@ -1036,3 +1036,8 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 ### 2026-12-25 — Selective N4 learning rerun after a system crash
 - The `home` laptop crashed at about 02:17 (Windows bugcheck 0xEF, CRITICAL_PROCESS_DIED) and rebooted at 02:31. N4 had run since 00:08. Its `episodes.jsonl` was 0 bytes on disk, so no output was read or could be.
 - By the crash rule the job is rerun whole: same runner (SHA-256 70157e37...6d175, checked after the crash), config, learn file and arguments, from episode 0, started 02:36. The crashed folder is kept as `N4_crash1`. FF had finished and been copied before the crash; it is not affected.
+
+### 2026-12-25 — Step 7, frequent regime: the fixed-spread baseline against the learned field is 64
+- By ADR-012's rule on seeds 3,100-3,299: mean E 4,246 [4,021, 4,485] at 64, the edge of the grid, about 86 shares per run. Close to not quoting. Every width up to 19 has a negative mean E; the interval at 19 includes 0.
+- Together with 4c's -4,802 for seat 4, the adaptive maker is expected to lose cell C of the headline. Nothing is changed because of that.
+- Run at build 19d4d6c while the selective N = 4 run was still learning. The plan listed it after step 8, but it uses nothing selective.

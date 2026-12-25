@@ -161,3 +161,17 @@ The repeated cell (10 against 16) is byte-identical to 4a's. 3,800 runs, none re
 - **Run:** seat 4 replaced by a fixed-spread maker, 24 widths, seeds 3,100-3,299, build 19d4d6c (`C:/eqb/l6`), config 61ce61a2c648785c, learn 2b3422dffc116836, mixes 4c's `N4/final.json`. Rule as in ADR-012: largest mean E, ties to the smaller.
 - **Premises.** The three dealers quote about 4 ticks each side of the price and follow it, so a narrow fixed maker competes with them for flow and is picked off by informed traders. A wide one trades only when the dealers' quotes are swept, mostly by the institutional trader.
 - **Predictions.** The best width is 14 or more (75%), and 20 or more (50%). Every width from 1 to 4 loses money (85%). The best mean E is above 0 (90%) and below the 28,980 of the fixed field (85%).
+
+## Step 7, frequent regime: result (2026-12-25)
+
+4,800 runs, none refused or failed. mixes_hash 051e60ee13a24f8d (4c's N4). Report: `phase6_step7_heavy_report` in `data/sim_results`.
+
+| w' | 1 | 4 | 10 | 14 | 16 | 19 | 20 | 24 | 32 | 48 | **64** |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| mean E | -193,828 | -69,571 | -12,382 | -4,349 | -1,999 | -209 | 292 | 1,277 | 2,124 | 3,260 | **4,246** |
+| volume per run, shares | 66,407 | 17,402 | 2,396 | 877 | 593 | 372 | 326 | 215 | 139 | 99 | 86 |
+
+- **The baseline for cell C is 64**, 4,246 [4,021, 4,485], ahead of 48 by 987 [805, 1,165]. It is the edge of the grid and is accepted without extension, as the rule says. It trades 86 shares in 15 fills per run, so it is **close to not quoting**: against three learned dealers, no fixed-spread maker that trades regularly makes money.
+- Mean E rises with every step in width, so a wider maker might earn more. The grid is not extended.
+- **What this means for cell C, said before its run:** in 4c's evaluation seat 4 of N = 4 lost 4,802 per run (other seeds). Against a rival earning about +4,200, the adaptive maker is expected to come out **behind** in this cell, by about 9,000. The seat, the mix and the rule were fixed before either number was known, and none of them changes.
+- **Predictions:** all right.
