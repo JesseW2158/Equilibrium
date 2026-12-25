@@ -82,3 +82,7 @@ uv run pytest
 Phases 0 to 5 are done. Phase 6, the headline comparison, is in progress and all its results are pending. The README and write-up are drafts, and the planned watch-only browser demo is not built.
 
 CI is set up for GCC, Clang with sanitizers, MSVC, WebAssembly and Python. It last passed on code at commit `3724fca`. GitHub has refused every job since `6a6ab2f` because of an account limit, so later commits have local test runs only.
+
+## License
+
+[MIT](LICENSE)
