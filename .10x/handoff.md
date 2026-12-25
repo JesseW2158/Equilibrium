@@ -4,14 +4,15 @@
 
 ## From: Orchestrator (Opus), Phase 4c session 2 → To: Phase 5 session
 **Date:** 2026-12-24
-**Phase:** 4c is finished: **attempt 1 PASS** on 51,200-51,399, not void. Phase 5's run and most of Phase 6's preparation are on branch `phase-5`.
+**Phase:** 4c is merged to master and Phase 5 is approved. Work is in **Phase 6**, on branch `phase-5` (not merged). Updated 2026-12-25 00:45.
 
 ### Where things stand
 - **4c:** branch `phase-4c` (= `phase-4c-analysis`). The user approved the merge to master on 2026-12-24. Result: `.10x/reviews/phase-4c-walkthrough.md`, report `.10x/sanity/phase-4c-attempt1-report.md`, reviews `.10x/reviews/phase-4c-advisor-reviews.md` (advisor: PASS stands; final-reviewer: no blocking code finding).
 - **Learned mixes:** `configs/phase4c/mixes/{FF,N4,N2,N1}.json`, byte-identical to the learning runs' `final.json`. Hashes (fnv1a64) FF 3938d15abf3647dc, N4 051e60ee13a24f8d, N2 701361ecda627385, N1 8af4c57931470020.
 - **Raw outputs** (gitignored, main checkout, `data/sim_results/`): `phase4c_learn`, `phase4c_learning_analysis`, `phase4c_attempt1`, `phase4c_attempt1_analysis`.
-- **`phase-5` branch:** Phase 5 definitions and analysis code (synthetic data only so far); the "selective" informed market (ADR-012); the Phase 6 headline plan `.10x/sanity/phase-6-headline-plan.md` and its tool. Read those and that branch's decisions.md.
-- **Selective learning** (ADR-012, approved by the user) started on the `home` laptop on 2026-12-24 at 19:57: FF, then N4, about 14-15 hours. Inputs `C:\eqb\l6` (build 19d4d6c, do not rebuild), outputs `C:\eqb\l6_learn`, log `progress.log` there. Predictions and hashes: `.10x/sanity/phase-6-light-tuning.md` on `phase-5`.
+- **`phase-5` branch:** Phase 5 (approved); the "selective" informed market (ADR-012); the Phase 6 headline plan `.10x/sanity/phase-6-headline-plan.md` and its tool; `phase6_check` (equilibrium check of the selective N = 4 run); the sensitivity grid's plan, tool and 24 configs (runs only after the headline is read; its predictions come first); the seven charts (`charts.py`).
+- **Selective learning** (ADR-012) on the `home` laptop, `C:\eqb\l6` (build 19d4d6c, do not rebuild), outputs `C:\eqb\l6_learn`, log `progress.log` there. **FF done 2026-12-25 00:08:** exit 0, 40,000 episodes, nothing clipped, voided or diverged; copied to `data/sim_results/phase6_learn_selective/FF`, SHA-256 equal on both laptops, `final.json` 1fb98b7a...48b88. Its mixes and payoffs stay unread until N4 is done. **N4 started 00:08,** expected about 11:00. Predictions and hashes: `.10x/sanity/phase-6-light-tuning.md`.
+- **CI is down since 6a6ab2f:** GitHub refuses every job over billing, which only the user can fix. Local Python suite at 98f280d: 1974 passed, 3 skipped. No C++ change since the last green run (3724fca).
 
 ### What 4c hands on
 - The dealer in 4c has a sigma half-life of 1,000,000 steps, not 4b's 100. With 100 its volatility estimate feeds on its own quotes and prices run away (walkthrough, section 2). Any later use of the 4b dealer without fixed-spread makers must check for this.
@@ -27,7 +28,7 @@
 ### Next steps, in order
 1. 4c is merged to master (user, 2026-12-24).
 2. Done 2026-12-24: master is merged into `phase-5`. Findings 4 and 7 of the 4c final review were examined and deliberately not applied (decisions.md on `phase-5`).
-3. When selective learning ends: exit codes and `clip.json` first (reset S once if more than 0.1% clipped), copy to `data/sim_results/`, compare hashes, then ADR-012's checks (steps 7 and 8) and the headline power run. A failed check goes to the user before any test seed.
+3. When N4 ends: exit code and `clip.json` first (reset S once if more than 0.1% clipped), copy to `data/sim_results/phase6_learn_selective/N4`, compare hashes, check the predictions. Then the headline plan's order: step 8, step 7 in both regimes, the selective equilibrium check (`phase6_check`, with `C:/eqb/l6` on `work`, whose `configs/seeds.json` was updated without a rebuild), the power run. A failed step 8 goes to the user. **Ask the user before any test seed.**
 4. Phase 5: run, written up and reviewed on 2026-12-24 (`.10x/reviews/phase-5-walkthrough.md`); approved by the user the same day, without the SPY comparison. Not merged: the branch also holds unfinished Phase 6 work.
 
 ### Facts learned
