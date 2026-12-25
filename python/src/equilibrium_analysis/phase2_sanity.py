@@ -579,6 +579,11 @@ def check_st3(seeds: Sequence[SeedData], config: str, settings: Settings = REAL)
     _require_steps(seeds, settings)
     window = _window(settings.window_full)
     shares = np.array([float(np.mean(_both_sides(s)[window])) for s in seeds])
+    return st3_from_shares(shares, [s.seed for s in seeds], config)
+
+
+def st3_from_shares(shares: np.ndarray, seeds: Sequence[int], config: str) -> CheckResult:
+    """ST3 from each seed's share of the full window's steps with both sides present."""
     pooled = float(np.mean(shares))  # every seed has the same number of steps
     worst = int(np.argmin(shares))
     passed = bool(pooled >= ST3_POOLED_MIN and np.all(shares >= ST3_SEED_MIN))
@@ -592,8 +597,8 @@ def check_st3(seeds: Sequence[SeedData], config: str, settings: Settings = REAL)
         f"pooled >= {ST3_POOLED_MIN} and every seed >= {ST3_SEED_MIN}",
         passed,
         True,
-        f"worst seed {seeds[worst].seed}: {shares[worst]:.4f}",
-        {"shares": shares.tolist(), "seeds": [s.seed for s in seeds]},
+        f"worst seed {seeds[worst]}: {shares[worst]:.4f}",
+        {"shares": shares.tolist(), "seeds": list(seeds)},
     )
 
 

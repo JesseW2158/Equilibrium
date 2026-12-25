@@ -35,7 +35,7 @@ import json
 import math
 import sys
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -246,7 +246,9 @@ def write_light_configs(out_dir: str | Path) -> list[Path]:
 # --------------------------------------------------------------------------------------
 
 
-def check_seeds(seeds: Sequence[int], *, plumbing: bool, settings: Settings = REAL) -> None:
+def check_seeds(
+    seeds: Sequence[int], *, plumbing: bool, settings: Settings = REAL, name: str | None = None
+) -> None:
     """Exactly the round's (or re-check's) seeds; with ``plumbing``, two or more of 1,900-1,949
     (step 8: of 1,600-1,699)."""
     got = sorted(seeds)
@@ -259,7 +261,7 @@ def check_seeds(seeds: Sequence[int], *, plumbing: bool, settings: Settings = RE
     low, high = settings.block
     want = sorted(settings.seeds) if settings.seeds is not None else list(range(low, high + 1))
     if got != want:
-        name = "the re-check" if settings.is_recheck else f"round {settings.round}"
+        name = name or ("the re-check" if settings.is_recheck else f"round {settings.round}")
         raise seedrange.SeedRangeError(
             f"{name} uses seeds {want[0]}-{want[-1]} ({len(want)} seeds) only; "
             f"other seeds need --plumbing ({low_p}-{high_p})"
@@ -433,11 +435,16 @@ class _Arm:
     incomplete: list[int]
 
 
-def _reduce(scan: list, settings: Settings) -> _Arm:
+def _reduce(
+    scan: list, settings: Settings, *, each: Callable[[ps.SeedData], None] | None = None
+) -> _Arm:
+    """``each`` is called with every seed's loaded logs, before they are released."""
     out = _Arm([], [], [], [], [], [], {}, [])
     p3s = settings.p3()
     window = slice(settings.window_full[0] - 1, settings.window_full[1])
     for data, trades, parents in p3._items(scan):
+        if each is not None:
+            each(data)
         s = pr.summarize_roles(data, trades, parents, p3s)
         if s.thin is not None:
             out.thin.append(s.thin)
@@ -628,19 +635,7 @@ def _scans(
             c4c._expect(roots[arm], "log", "full", run_dir / arm)
     problems: list[str] = []
     for arm, scan in scans.items():
-        problems += p3.seed_set_problems(arm, [s for s, _, _ in scan], block)
-        problems += p3._batch_problems(arm, scan, settings.p3(), count=2, one_hash=not drawn)
-        metas = [m for _, _, m in scan]
-        if any(m.get("log") != "full" for m in metas):
-            problems.append(f"{arm}: every run needs --log full")
-        configs = [m.get("config", {}) for m in metas]
-        if drawn:
-            same = all(matches_frozen(c, expected[arm]) for c in configs)
-        else:
-            want = pt._strip_run(expected[arm])
-            same = all(pt._strip_run(c) == want for c in configs)
-        if not same:
-            problems.append(f"{arm}: run_meta config differs from the arm's config")
+        problems += arm_problems(arm, scan, block, expected[arm], settings, drawn=drawn)
     commits = {str(m["git_commit"]) for scan in scans.values() for _, _, m in scan}
     commits = sorted(commits | {root["git_commit"] for root in roots.values()})
     if len(commits) != 1:
@@ -648,6 +643,33 @@ def _scans(
     if problems:
         raise InputError("; ".join(problems))
     return scans, roots
+
+
+def arm_problems(
+    arm: str,
+    scan: list,
+    block: Sequence[int],
+    want: pc.Config,
+    settings: Settings,
+    *,
+    drawn: bool = False,
+) -> list[str]:
+    """One arm's full-log batch against its seeds and config (``drawn``: evaluate mode, where
+    the dealers' strategies differ by seed)."""
+    problems = p3.seed_set_problems(arm, [s for s, _, _ in scan], block)
+    problems += p3._batch_problems(arm, scan, settings.p3(), count=2, one_hash=not drawn)
+    metas = [m for _, _, m in scan]
+    if any(m.get("log") != "full" for m in metas):
+        problems.append(f"{arm}: every run needs --log full")
+    configs = [m.get("config", {}) for m in metas]
+    if drawn:
+        same = all(matches_frozen(c, want) for c in configs)
+    else:
+        stripped = pt._strip_run(want)
+        same = all(pt._strip_run(c) == stripped for c in configs)
+    if not same:
+        problems.append(f"{arm}: run_meta config differs from the arm's config")
+    return problems
 
 
 def analyze(run_dir: str | Path, *, plumbing: bool = False, settings: Settings = REAL) -> Report:
