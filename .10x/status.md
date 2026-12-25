@@ -3,7 +3,7 @@
 ## Project: Equilibrium
 **Current Phase:** Phase 4c (the regret learner), branch `phase-4c-analysis` (pushed to `phase-4c`): learning and the attempt are done (2026-12-24): **verdict PASS** on 51,200-51,399 (decisions.md; walkthrough). Left: final review, then the user's approval to merge. Phase 4b is merged to master (6fd9e51; gate FAIL on A-NULL reported as found).
 **Last Updated:** 2026-12-24 by orchestrator (Opus)
-**Health:** On Track. Attempt 1 PASS, confirmed by the advisor. Next: the final review, then the user's approval to merge 4c.
+**Health:** On Track. Attempt 1 PASS, confirmed by the advisor. The final review is done. Next: the user's approval to merge 4c.
 
 ## Progress
 
@@ -113,6 +113,16 @@
 - [x] Walkthrough `.10x/reviews/phase-4b-walkthrough.md`, handoff and status written and committed (2355606); CI run 46823434274 green on it
 - [x] Final review (Opus final-reviewer, 2026-12-02): no blocking findings; 7 non-blocking items, fixed in the commit after 2355606 (see git log). It recorded gcc 504/504 and pytest 764 (after the post-hoc module).
 - [x] CI run 46823434274 green on 2355606. After the final-review fixes, check CI on the phase-4b HEAD (see git log)
+- [x] User merge approval; merged to master at 6fd9e51
+
+### Phase 4c
+- [x] ADR-011 accepted (draft 9); Codex codebase review triaged and fixed
+- [x] Learner core, runner modes, 4c configs, evaluation analysis, tests first; advisor reviews 1-8
+- [x] Volatility feedback found and fixed (sigma half-life 1,000,000; user, 2026-12-23); stability test passed
+- [x] Distinctness, four pilots, estimator pnl_fund, S, E = 40,000 (user)
+- [x] Thresholds frozen (b20c0ce) and predictions (8a7e053) before learning
+- [x] Four learning runs clean; **attempt 1 on 51,200-51,399: PASS, not void**
+- [x] Advisor review of the result (PASS stands) and final review (records completed)
 - [ ] User merge approval
 
 ### Awaiting (Phase 0)
@@ -126,7 +136,7 @@
 - [x] Phase 3 — Informed and institutional traders (approved 2026-11-26; merged at 3120adb; gate FAIL on ST3-F alone, declared in advance)
 - [x] Phase 4a — Competing fixed-spread makers (gate FAIL on TUNE-CONF and WC-MARKOUT; approved and merged 2026-11-26)
 - [x] Phase 4b — Competitive dealer model (gate FAIL on A-NULL; merged to master at 6fd9e51)
-- [ ] Phase 4c — Learner and equilibrium checks
+- [ ] Phase 4c — Learner and equilibrium checks (attempt 1 PASS; awaiting the user's merge approval)
 - [ ] Phase 5 — Stylized facts
 - [ ] Phase 6 — Analysis
 - [ ] Phase 7 — Packaging

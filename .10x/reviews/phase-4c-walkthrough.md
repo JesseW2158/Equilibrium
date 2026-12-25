@@ -113,7 +113,7 @@ Premises P2 and P3 failed for most learners that face other dealers: four of six
 
 ## 7. Seeds, open questions, and what it means for Phase 5
 
-- **Seeds spent:** 1,400-1,499, 1,500-1,599, 1,600-1,699, 1,950-1,999, 60,000-99,999, and 51,200-51,399. The void block 51,400-51,599 was not used.
+- **Seeds spent:** 1,400-1,499, 1,500-1,599, 1,600-1,699, 1,950-1,999, 60,000-99,999, and 51,200-51,399. The void block 51,400-51,599 was not used and is released to later phases at the merge.
 - **Open:** how the mixes vary between learning seeds. It needs its own plan, because this one is closed.
 - **Phase 5** describes prices and volumes in these populations. "Learned dealers" there means the mixes above, conditional on one learning run.
 - **Phase 6** uses the FF mix in the fixed field. In the learned field, seats 5 to 7 of N = 4 are the field and seat 4 is the compared dealer. Seat 4 was fixed before any mix was read; it turned out to be the one that loses money, and it stays.

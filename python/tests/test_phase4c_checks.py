@@ -84,14 +84,11 @@ def test_constants_block():
     assert c.GATED == ("FF-BR", "CCE-4", "CCE-2", "HS-4")
 
 
-SANITY = Path(__file__).resolve().parents[2] / ".10x/sanity"
+THRESHOLDS = Path(__file__).resolve().parents[2] / ".10x/sanity/phase-4c-thresholds.md"
 
 
-@pytest.mark.parametrize(
-    "path", sorted(SANITY.glob("phase-4c-thresholds*.md")), ids=lambda p: p.stem
-)
-def test_the_thresholds_file_and_its_draft_state_the_same_numbers(path):
-    text = path.read_text(encoding="utf-8")
+def test_the_thresholds_file_states_the_same_numbers():
+    text = THRESHOLDS.read_text(encoding="utf-8")
 
     def numbers(pattern: str) -> list[float]:
         found = re.findall(pattern, text)

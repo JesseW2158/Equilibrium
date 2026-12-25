@@ -1,6 +1,6 @@
 """Phase 4c loading and integrity: the runner's learn, evaluate and deviations outputs
 (``apps/runner/modes.cpp``, ``mode_files.cpp``, ``output.cpp``, ``quote_log.cpp``), the input
-refusals and the zero-tolerance integrity items (ADR-011 s7, the draft thresholds file).
+refusals and the zero-tolerance integrity items (ADR-011 s7, the thresholds file).
 
 Two kinds of failure are kept apart. A wrong or incomplete input (hash, commit, seed block, steps,
 a missing top-level file) is a ``Refusal``: nothing is computed. Damaged or unclean output of a
