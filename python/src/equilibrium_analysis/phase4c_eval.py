@@ -742,8 +742,8 @@ def _head(attempt: ld.Attempt, inputs: Mapping[str, ld.PopulationInputs], settin
     return {
         "seeds": list(attempt.block),
         "git_commits": attempt.commits,
-        "thresholds_sha256": attempt.thresholds.sha256,
-        "thresholds_fnv1a64": attempt.thresholds.fnv,
+        "thresholds_sha256": attempt.thresholds.sha256 if attempt.thresholds else None,
+        "thresholds_fnv1a64": attempt.thresholds.fnv if attempt.thresholds else None,
         "delta": settings.delta,
         "delta_note": DELTA_NOTE,
         "config_hashes": {p: x.config_hash for p, x in inputs.items()},

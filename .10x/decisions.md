@@ -1021,3 +1021,9 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 
 ### 2026-12-24 — User approves Phase 5
 - "Sure", to "Do you approve Phase 5 as complete, without the optional SPY comparison?". The SPY comparison is dropped. Not a merge approval: `phase-5` also holds unfinished Phase 6 work, so its merge to master is asked for separately.
+
+### 2026-12-24 — Phase 6 tools: the selective equilibrium check and the sensitivity grid
+- Both built, reviewed and rehearsed on plumbing seeds only (build 19d4d6c). Neither has touched its real seeds.
+- **Build of the selective check:** 4c's one-build rule stays, so it runs on the learning build 19d4d6c at `C:/eqb/l6` on the work laptop. That checkout's `configs/seeds.json` predates block 3,700-3,899, so the file is replaced by this branch's version, without a rebuild. The runner reads the manifest at run time; the binary is unchanged (SHA-256 70157e37...6d175). The tool now refuses any other build before a seed is run.
+- **What the selective check leaves out, decided before any selective output was opened:** 4c's too-good triggers (the first concerns the fixed-field learner; the headline plan applies the adverse-part trigger to every cell), 4c's payoff variants (the primary payoff only), and ANCHOR, which step 8 checks for this population.
+- **Grid tool:** no runner build is pinned and the analysis code need not be committed, since the grid is descriptive. The report records the build. Predictions are committed before the run, and the rehearsal's per-cell values stay unread until then.
