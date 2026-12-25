@@ -1,9 +1,9 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 4c (the regret learner), branch `phase-4c-analysis` (pushed to `phase-4c`): learning and the attempt are done (2026-12-24): **verdict PASS** on 51,200-51,399 (decisions.md; walkthrough). Left: final review, then the user's approval to merge. Phase 4b is merged to master (6fd9e51; gate FAIL on A-NULL reported as found).
+**Current Phase:** Phase 4c (the regret learner), branch `phase-4c-analysis` (pushed to `phase-4c`): learning and the attempt are done (2026-12-24): **verdict PASS** on 51,200-51,399 (decisions.md; walkthrough). Merged to master on the user's approval. Phase 4b is merged to master (6fd9e51; gate FAIL on A-NULL reported as found).
 **Last Updated:** 2026-12-24 by orchestrator (Opus)
-**Health:** On Track. Attempt 1 PASS, confirmed by the advisor. The final review is done. Next: the user's approval to merge 4c.
+**Health:** On Track. Attempt 1 PASS, confirmed by the advisor. The final review is done and the user approved the merge (2026-12-24). Next: Phase 5.
 
 ## Progress
 
@@ -123,7 +123,7 @@
 - [x] Thresholds frozen (b20c0ce) and predictions (8a7e053) before learning
 - [x] Four learning runs clean; **attempt 1 on 51,200-51,399: PASS, not void**
 - [x] Advisor review of the result (PASS stands) and final review (records completed)
-- [ ] User merge approval
+- [x] User merge approval (2026-12-24)
 
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
@@ -136,7 +136,7 @@
 - [x] Phase 3 — Informed and institutional traders (approved 2026-11-26; merged at 3120adb; gate FAIL on ST3-F alone, declared in advance)
 - [x] Phase 4a — Competing fixed-spread makers (gate FAIL on TUNE-CONF and WC-MARKOUT; approved and merged 2026-11-26)
 - [x] Phase 4b — Competitive dealer model (gate FAIL on A-NULL; merged to master at 6fd9e51)
-- [ ] Phase 4c — Learner and equilibrium checks (attempt 1 PASS; awaiting the user's merge approval)
+- [x] Phase 4c — Learner and equilibrium checks (attempt 1 PASS; approved and merged 2026-12-24)
 - [ ] Phase 5 — Stylized facts
 - [ ] Phase 6 — Analysis
 - [ ] Phase 7 — Packaging

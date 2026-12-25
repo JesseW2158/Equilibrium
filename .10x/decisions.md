@@ -1003,3 +1003,6 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 - **SHA-256 of the learning logs** (`episodes.jsonl`, gitignored): FF 60ae0206c26e79cef7693cc3b558fa917462ab16a3afcee2a146baa5d7540bfa, N4 88b8cae3f945b3eb19e3026f04847efafeb355ed8aee7a84fa50db3459b57eb4, N2 08cf3b42d1e231cfec4d7c80e70a5d6911c168530a22602cee18532220876c84, N1 cb9a594db136d84ee449180e02b63484d844b48070627feb4a67403132802481.
 - **Release:** the attempt was not void, so 51,400-51,599 is released to later phases at the 4c merge, as the thresholds file says. It stays out of `configs/seeds.json` until a phase claims it.
 - **Left for the `phase-5` branch, after the merge:** (4) `configs/seeds.json` still accepts the spent block 51,200-51,399 for evaluate and deviations; narrow it there. (7) A NaN payoff would exit 2 (reproduce failure) instead of 4 (diverged), because NaN never equals its own replay (`core/src/learn/learning_session.cpp:114`). It stops the run either way and did not occur.
+
+### 2026-12-24 — User approves merging Phase 4c
+- "go ahead", to "Do you approve merging Phase 4c into master and pushing it?", after being told of the concentrated-play dependence, the single learning run, seat 4's loss, the mixed competition evidence and the wrong predictions. 51,400-51,599 is released with this merge.

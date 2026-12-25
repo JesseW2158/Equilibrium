@@ -7,7 +7,7 @@
 **Phase:** 4c is finished: **attempt 1 PASS** on 51,200-51,399, not void. Phase 5 has not started; its preparation and most of Phase 6's are on branch `phase-5`.
 
 ### Where things stand
-- **4c:** branch `phase-4c` (= `phase-4c-analysis`). Whether it is merged: `git log master`. The merge needs the user's approval. Result: `.10x/reviews/phase-4c-walkthrough.md`, report `.10x/sanity/phase-4c-attempt1-report.md`, reviews `.10x/reviews/phase-4c-advisor-reviews.md` (advisor: PASS stands; final-reviewer: no blocking code finding).
+- **4c:** branch `phase-4c` (= `phase-4c-analysis`). The user approved the merge to master on 2026-12-24. Result: `.10x/reviews/phase-4c-walkthrough.md`, report `.10x/sanity/phase-4c-attempt1-report.md`, reviews `.10x/reviews/phase-4c-advisor-reviews.md` (advisor: PASS stands; final-reviewer: no blocking code finding).
 - **Learned mixes:** `configs/phase4c/mixes/{FF,N4,N2,N1}.json`, byte-identical to the learning runs' `final.json`. Hashes (fnv1a64) FF 3938d15abf3647dc, N4 051e60ee13a24f8d, N2 701361ecda627385, N1 8af4c57931470020.
 - **Raw outputs** (gitignored, main checkout, `data/sim_results/`): `phase4c_learn`, `phase4c_learning_analysis`, `phase4c_attempt1`, `phase4c_attempt1_analysis`.
 - **`phase-5` branch:** Phase 5 definitions and analysis code (synthetic data only so far); the "selective" informed market (ADR-012); the Phase 6 headline plan `.10x/sanity/phase-6-headline-plan.md` and its tool. Read those and that branch's decisions.md.
@@ -25,7 +25,7 @@
 - Phase 5 and 6 blocks: see `phase-5`'s status and plans.
 
 ### Next steps, in order
-1. If 4c is not merged: ask the user, merge `phase-4c` to master with a merge commit, check CI.
+1. 4c is merged to master (user, 2026-12-24).
 2. Merge master into `phase-5`. There, narrow `configs/seeds.json` (51,200-51,399 is spent) and make a NaN payoff exit 4, tests first (4c final review, findings 4 and 7).
 3. When selective learning ends: exit codes and `clip.json` first (reset S once if more than 0.1% clipped), copy to `data/sim_results/`, compare hashes, then ADR-012's checks (steps 7 and 8) and the headline power run. A failed check goes to the user before any test seed.
 4. Phase 5: the stylized-facts run on the 4c populations, following its definitions file.
