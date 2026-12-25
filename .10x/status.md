@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 4c (the regret learner), branch `phase-4c-analysis` (pushed to `phase-4c`): the four learning runs have been going on the `home` laptop since 2026-12-23 20:03, E = 40,000 each. Phase 4b is merged to master (6fd9e51; gate FAIL on A-NULL reported as found).
+**Current Phase:** Phase 4c (the regret learner), branch `phase-4c-analysis` (pushed to `phase-4c`): learning and the attempt are done (2026-12-24): **verdict PASS** on 51,200-51,399 (decisions.md; walkthrough). Left: final review, then the user's approval to merge. Phase 4b is merged to master (6fd9e51; gate FAIL on A-NULL reported as found).
 **Last Updated:** 2026-12-23 by orchestrator (Opus)
 **Health:** On Track. Thresholds frozen (b20c0ce), predictions recorded (8a7e053), evaluation analysis approved and rehearsed (d79cb89), CI green. Next: check the finished learning runs, run the `learning` analysis, then the attempt on 51,200-51,399.
 

@@ -981,3 +981,15 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 - **Consequence stated before the attempt:** 3b's concentrated-play rule will probably decide pairs in both CCE items. The reading without it is reported beside each.
 - The preconditions of the attempt hold. **Next: the attempt, once, on 51,200-51,399** (`C:/eqb/attempt.sh real`, the same binary), then the `attempt` analysis against d79cb89.
 - Output: `data/sim_results/phase4c_learn/` and `phase4c_learning_analysis/` (gitignored).
+
+### 2026-12-24 — Phase 4c attempt 1: PASS (seeds 51,200-51,399, used once)
+- **Runs:** ten jobs (evaluate and deviations frozen for FF, N4, N2, N1; deviations joint for N4 and N2), 19:36 to 19:42, build 8a7e053, every exit code 0, no diverged run. Outputs `data/sim_results/phase4c_attempt1/` and `phase4c_attempt1_analysis/` (gitignored). Analysis d79cb89, one run, nothing released. Config and learn hashes as in the entry above.
+- **Integrity:** every item passes. **LOOK** contains 0 in all four populations. **Too-good:** not triggered (fixed-field mean edge 102,555 against 130,000).
+- **Gated:** FF-BR 76.6, CCE-4 277.1, CCE-2 40.3 (largest upper bound of a deviation's gain, tick-shares, limit 5,000); HS-4 gamma -0.645, bound -0.642. All pass, all discriminate (D from 7,895 to 15,041).
+- **Both CCE items pass only through the concentrated-play rule** of 2026-12-23. Without it both read "inconclusive", which is a fail. All six bounds come from the exact share of episodes in which a seat played anything else.
+- **Claim, in the frozen wording:** an approximate CCE of the 12-strategy game at tolerance delta, conditional on one learning run. It is not a Nash equilibrium and says nothing about strategies outside the grid.
+- **delta is large against the N = 4 payoffs:** the four seats' mean `final_pnl_fund` is -4,802, 2,520, 5,649 and 2,375. The pass does not rest on that, since the measured bounds are at most 277.
+- **Not gated, failed:** ST3 at N = 1 (both sides present on 98.1% of steps, limit 99%).
+- **Seed use:** 51,200-51,399 are spent. No void was declared, so 51,400-51,599 stay unused and out of `configs/seeds.json`.
+- **Learners stopped switching early** (read from `episodes.jsonl` after the attempt): the last play of any other strategy was at episode 125 (FF), 58 (N4), 5 (N2) and 82 (N1) of 40,000. No other regret returned above 0 afterwards.
+- **Predictions:** the table is in the walkthrough, section 4. Wrong: s = 1 for every learner (four of eight chose s = 4), little weight on behind at N = 4 (about all of it), and m_0 above 0.5 tick at N = 4 (0.055).
