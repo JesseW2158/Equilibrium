@@ -1,0 +1,713 @@
+{
+ "markets": [
+  {
+   "id": "fixed-frequent",
+   "field": "fixed",
+   "informed": "frequent",
+   "volatilities": [
+    0.5,
+    1,
+    2
+   ],
+   "caveats": [
+    "This compares different traders in one market. It is not the headline test, which put the two kinds of market maker in the same seat on 39,700 paired seeds.",
+    "Headline test: the adaptive maker earned more than the best fixed-spread maker when the other three makers quoted fixed spreads, and less when they were learned dealers, in both the frequent and the selective market. Against learned dealers the better fixed-spread maker quoted 64 ticks from the middle and hardly traded. The selective market with learned dealers failed its spread check on 200 seeds and passed one approved repeat on 1,000 fresh seeds.",
+    "The adaptive makers play strategies from one learning run per population. Another learning run could settle on other strategies."
+   ],
+   "off_base_volatility_caveats": [
+    "No maker was fitted again for this volatility, and the adaptive makers size their inventory shift for normal volatility.",
+    "A sensitivity test checked this volatility with the strategy the adaptive maker plays most often, not with its full mix."
+   ],
+   "sources": {
+    "config": "configs/phase4c/FF.json",
+    "config_hash": "7ca7438b112d60dd",
+    "mixes": "configs/phase4c/mixes/FF.json",
+    "mixes_hash": "3938d15abf3647dc"
+   },
+   "config": {
+    "run": {
+     "seed": 1,
+     "steps": 10000
+    },
+    "market": {
+     "opening_price_ticks": 10000,
+     "drift_per_step": 0,
+     "sigma_quiet": 0.0002,
+     "sigma_stressed": 0.001,
+     "p_quiet_to_stressed": 0.001,
+     "p_stressed_to_quiet": 0.01
+    },
+    "noise": {
+     "arrival_rate": 2,
+     "p_market": 0.3,
+     "offset_mean_ticks": 4,
+     "size_log_mu": 2.3,
+     "size_log_sigma": 0.5,
+     "max_order_qty": 1000,
+     "lifetime_mean_steps": 30
+    },
+    "seats": [
+     {
+      "type": "informed_trader",
+      "entry_threshold_ticks": 3,
+      "exit_threshold_ticks": 1,
+      "inventory_cap": 10000,
+      "order_qty": 10,
+      "lag_steps": 0,
+      "max_participation": 0.5
+     },
+     {
+      "type": "informed_trader",
+      "entry_threshold_ticks": 3,
+      "exit_threshold_ticks": 1,
+      "inventory_cap": 10000,
+      "order_qty": 10,
+      "lag_steps": 5,
+      "max_participation": 0.5
+     },
+     {
+      "type": "informed_trader",
+      "entry_threshold_ticks": 3,
+      "exit_threshold_ticks": 1,
+      "inventory_cap": 10000,
+      "order_qty": 10,
+      "lag_steps": 20,
+      "max_participation": 0.5
+     },
+     {
+      "type": "institutional_trader",
+      "parent_qty": 500,
+      "duration_steps": 100,
+      "slices": 10,
+      "gap_steps": 400,
+      "limit_offset_ticks": 10
+     },
+     {
+      "type": "competitive_dealer",
+      "quote_qty": 10,
+      "placement": "join",
+      "skew_multiplier": 1,
+      "floor_multiplier": 1,
+      "gamma": 0.009962831558985233,
+      "beta_ticks": 6.514402596117337,
+      "horizon_steps": 10,
+      "ofi_window_steps": 10,
+      "sigma_prior_ticks": 3.1681709401025966,
+      "sigma_half_life_steps": 1000000,
+      "a_prior_ticks": 3.659115666175702,
+      "a_volume_memory_shares": 1000,
+      "default_markup_ticks": 1,
+      "inventory_limit_shares": 1000
+     },
+     {
+      "type": "fixed_spread_maker",
+      "half_spread_ticks": 16,
+      "quote_qty": 10
+     },
+     {
+      "type": "fixed_spread_maker",
+      "half_spread_ticks": 16,
+      "quote_qty": 10
+     },
+     {
+      "type": "fixed_spread_maker",
+      "half_spread_ticks": 16,
+      "quote_qty": 10
+     }
+    ]
+   },
+   "learning_seats": [
+    4
+   ],
+   "mixes": [
+    [
+     0.000002083333333333333,
+     0.000004411231461481995,
+     0.000002083333333333333,
+     0.000002083333333333333,
+     0.000004621059027790279,
+     0.9978201237283407,
+     0.000002083333333333333,
+     0.000002083333333333333,
+     0.0000329257355717207,
+     0.002123334912265042,
+     0.000002083333333333333,
+     0.000002083333333333333
+    ]
+   ]
+  },
+  {
+   "id": "fixed-selective",
+   "field": "fixed",
+   "informed": "selective",
+   "volatilities": [
+    0.5,
+    1,
+    2
+   ],
+   "caveats": [
+    "This compares different traders in one market. It is not the headline test, which put the two kinds of market maker in the same seat on 39,700 paired seeds.",
+    "Headline test: the adaptive maker earned more than the best fixed-spread maker when the other three makers quoted fixed spreads, and less when they were learned dealers, in both the frequent and the selective market. Against learned dealers the better fixed-spread maker quoted 64 ticks from the middle and hardly traded. The selective market with learned dealers failed its spread check on 200 seeds and passed one approved repeat on 1,000 fresh seeds.",
+    "The adaptive makers play strategies from one learning run per population. Another learning run could settle on other strategies.",
+    "Selective means that informed traders wait for a larger gap and trade fewer shares, not that trading against them costs less. The makers were fitted again for this market, so it differs from the frequent one in more than the informed traders."
+   ],
+   "off_base_volatility_caveats": [
+    "No maker was fitted again for this volatility, and the adaptive makers size their inventory shift for normal volatility.",
+    "At this volatility, whether the price follows the true value and whether the spread is stable were not checked for this market."
+   ],
+   "sources": {
+    "config": "configs/phase6/selective_FF.json",
+    "config_hash": "2becbc93dc316df0",
+    "mixes": "configs/phase6/mixes/FF.json",
+    "mixes_hash": "14919bab7c9c3aeb"
+   },
+   "config": {
+    "run": {
+     "seed": 1,
+     "steps": 10000
+    },
+    "market": {
+     "opening_price_ticks": 10000,
+     "drift_per_step": 0,
+     "sigma_quiet": 0.0002,
+     "sigma_stressed": 0.001,
+     "p_quiet_to_stressed": 0.001,
+     "p_stressed_to_quiet": 0.01
+    },
+    "noise": {
+     "arrival_rate": 2,
+     "p_market": 0.3,
+     "offset_mean_ticks": 4,
+     "size_log_mu": 2.3,
+     "size_log_sigma": 0.5,
+     "max_order_qty": 1000,
+     "lifetime_mean_steps": 30
+    },
+    "seats": [
+     {
+      "type": "informed_trader",
+      "entry_threshold_ticks": 12,
+      "exit_threshold_ticks": 1,
+      "inventory_cap": 10000,
+      "order_qty": 10,
+      "lag_steps": 0,
+      "max_participation": 0.5
+     },
+     {
+      "type": "informed_trader",
+      "entry_threshold_ticks": 12,
+      "exit_threshold_ticks": 1,
+      "inventory_cap": 10000,
+      "order_qty": 10,
+      "lag_steps": 5,
+      "max_participation": 0.5
+     },
+     {
+      "type": "informed_trader",
+      "entry_threshold_ticks": 12,
+      "exit_threshold_ticks": 1,
+      "inventory_cap": 10000,
+      "order_qty": 10,
+      "lag_steps": 20,
+      "max_participation": 0.5
+     },
+     {
+      "type": "institutional_trader",
+      "parent_qty": 500,
+      "duration_steps": 100,
+      "slices": 10,
+      "gap_steps": 400,
+      "limit_offset_ticks": 10
+     },
+     {
+      "type": "competitive_dealer",
+      "quote_qty": 10,
+      "placement": "join",
+      "skew_multiplier": 1,
+      "floor_multiplier": 1,
+      "gamma": 0.007513042302188813,
+      "beta_ticks": 5.924345703373227,
+      "horizon_steps": 10,
+      "ofi_window_steps": 10,
+      "sigma_prior_ticks": 3.6483129345941356,
+      "sigma_half_life_steps": 1000000,
+      "a_prior_ticks": 4.105729472731587,
+      "a_volume_memory_shares": 1000,
+      "default_markup_ticks": 1,
+      "inventory_limit_shares": 1000
+     },
+     {
+      "type": "fixed_spread_maker",
+      "half_spread_ticks": 20,
+      "quote_qty": 10
+     },
+     {
+      "type": "fixed_spread_maker",
+      "half_spread_ticks": 20,
+      "quote_qty": 10
+     },
+     {
+      "type": "fixed_spread_maker",
+      "half_spread_ticks": 20,
+      "quote_qty": 10
+     }
+    ]
+   },
+   "learning_seats": [
+    4
+   ],
+   "mixes": [
+    [
+     0.000002083333333333333,
+     0.000008108880444071163,
+     0.000002083333333333333,
+     0.0000028184323346379875,
+     0.000008642190416565561,
+     0.0001942898334300162,
+     0.000002083333333333333,
+     0.0000045464457819332424,
+     0.00021687072128556478,
+     0.9995423381989372,
+     0.000005471003161747981,
+     0.000010664294208196132
+    ]
+   ]
+  },
+  {
+   "id": "learned-frequent",
+   "field": "learned",
+   "informed": "frequent",
+   "volatilities": [
+    0.5,
+    1,
+    2
+   ],
+   "caveats": [
+    "This compares different traders in one market. It is not the headline test, which put the two kinds of market maker in the same seat on 39,700 paired seeds.",
+    "Headline test: the adaptive maker earned more than the best fixed-spread maker when the other three makers quoted fixed spreads, and less when they were learned dealers, in both the frequent and the selective market. Against learned dealers the better fixed-spread maker quoted 64 ticks from the middle and hardly traded. The selective market with learned dealers failed its spread check on 200 seeds and passed one approved repeat on 1,000 fresh seeds.",
+    "The adaptive makers play strategies from one learning run per population. Another learning run could settle on other strategies."
+   ],
+   "off_base_volatility_caveats": [
+    "No maker was fitted again for this volatility, and the adaptive makers size their inventory shift for normal volatility.",
+    "At this volatility, whether the price follows the true value and whether the spread is stable were not checked for this market."
+   ],
+   "sources": {
+    "config": "configs/phase4c/N4.json",
+    "config_hash": "61ce61a2c648785c",
+    "mixes": "configs/phase4c/mixes/N4.json",
+    "mixes_hash": "051e60ee13a24f8d"
+   },
+   "config": {
+    "run": {
+     "seed": 1,
+     "steps": 10000
+    },
+    "market": {
+     "opening_price_ticks": 10000,
+     "drift_per_step": 0,
+     "sigma_quiet": 0.0002,
+     "sigma_stressed": 0.001,
+     "p_quiet_to_stressed": 0.001,
+     "p_stressed_to_quiet": 0.01
+    },
+    "noise": {
+     "arrival_rate": 2,
+     "p_market": 0.3,
+     "offset_mean_ticks": 4,
+     "size_log_mu": 2.3,
+     "size_log_sigma": 0.5,
+     "max_order_qty": 1000,
+     "lifetime_mean_steps": 30
+    },
+    "seats": [
+     {
+      "type": "informed_trader",
+      "entry_threshold_ticks": 3,
+      "exit_threshold_ticks": 1,
+      "inventory_cap": 10000,
+      "order_qty": 10,
+      "lag_steps": 0,
+      "max_participation": 0.5
+     },
+     {
+      "type": "informed_trader",
+      "entry_threshold_ticks": 3,
+      "exit_threshold_ticks": 1,
+      "inventory_cap": 10000,
+      "order_qty": 10,
+      "lag_steps": 5,
+      "max_participation": 0.5
+     },
+     {
+      "type": "informed_trader",
+      "entry_threshold_ticks": 3,
+      "exit_threshold_ticks": 1,
+      "inventory_cap": 10000,
+      "order_qty": 10,
+      "lag_steps": 20,
+      "max_participation": 0.5
+     },
+     {
+      "type": "institutional_trader",
+      "parent_qty": 500,
+      "duration_steps": 100,
+      "slices": 10,
+      "gap_steps": 400,
+      "limit_offset_ticks": 10
+     },
+     {
+      "type": "competitive_dealer",
+      "quote_qty": 10,
+      "placement": "join",
+      "skew_multiplier": 1,
+      "floor_multiplier": 1,
+      "gamma": 0.009962831558985233,
+      "beta_ticks": 6.514402596117337,
+      "horizon_steps": 10,
+      "ofi_window_steps": 10,
+      "sigma_prior_ticks": 3.1681709401025966,
+      "sigma_half_life_steps": 1000000,
+      "a_prior_ticks": 3.659115666175702,
+      "a_volume_memory_shares": 1000,
+      "default_markup_ticks": 1,
+      "inventory_limit_shares": 1000
+     },
+     {
+      "type": "competitive_dealer",
+      "quote_qty": 10,
+      "placement": "join",
+      "skew_multiplier": 1,
+      "floor_multiplier": 1,
+      "gamma": 0.009962831558985233,
+      "beta_ticks": 6.514402596117337,
+      "horizon_steps": 10,
+      "ofi_window_steps": 10,
+      "sigma_prior_ticks": 3.1681709401025966,
+      "sigma_half_life_steps": 1000000,
+      "a_prior_ticks": 3.659115666175702,
+      "a_volume_memory_shares": 1000,
+      "default_markup_ticks": 1,
+      "inventory_limit_shares": 1000
+     },
+     {
+      "type": "competitive_dealer",
+      "quote_qty": 10,
+      "placement": "join",
+      "skew_multiplier": 1,
+      "floor_multiplier": 1,
+      "gamma": 0.009962831558985233,
+      "beta_ticks": 6.514402596117337,
+      "horizon_steps": 10,
+      "ofi_window_steps": 10,
+      "sigma_prior_ticks": 3.1681709401025966,
+      "sigma_half_life_steps": 1000000,
+      "a_prior_ticks": 3.659115666175702,
+      "a_volume_memory_shares": 1000,
+      "default_markup_ticks": 1,
+      "inventory_limit_shares": 1000
+     },
+     {
+      "type": "competitive_dealer",
+      "quote_qty": 10,
+      "placement": "join",
+      "skew_multiplier": 1,
+      "floor_multiplier": 1,
+      "gamma": 0.009962831558985233,
+      "beta_ticks": 6.514402596117337,
+      "horizon_steps": 10,
+      "ofi_window_steps": 10,
+      "sigma_prior_ticks": 3.1681709401025966,
+      "sigma_half_life_steps": 1000000,
+      "a_prior_ticks": 3.659115666175702,
+      "a_volume_memory_shares": 1000,
+      "default_markup_ticks": 1,
+      "inventory_limit_shares": 1000
+     }
+    ]
+   },
+   "learning_seats": [
+    4,
+    5,
+    6,
+    7
+   ],
+   "mixes": [
+    [
+     0.000002083333333333333,
+     0.000008069407452435076,
+     0.000002083333333333333,
+     0.000017182990880441364,
+     0.000002083333333333333,
+     0.000002083333333333333,
+     0.000002083333333333333,
+     0.00002633229262946948,
+     0.0000021084048070228447,
+     0.9996668198150798,
+     0.000025670636990050794,
+     0.00024339978549422461
+    ],
+    [
+     0.000002083333333333333,
+     0.000004801135632262301,
+     0.000002083333333333333,
+     0.000014914269505686605,
+     0.000002083333333333333,
+     0.000006182597934307861,
+     0.00000517121826060522,
+     0.00002490731358308173,
+     0.000004013830049786825,
+     0.000016335926734624816,
+     0.00019573014679057335,
+     0.9997216935615092
+    ],
+    [
+     0.000002083333333333333,
+     0.000002083333333333333,
+     0.000002083333333333333,
+     0.000017434264611903576,
+     0.000002083333333333333,
+     0.000003903785205182321,
+     0.000002083333333333333,
+     0.00003614386886192656,
+     0.000002083333333333333,
+     0.00005225253613272458,
+     0.9996244118335348,
+     0.0002533537116535449
+    ],
+    [
+     0.000002083333333333333,
+     0.000009255058533392972,
+     0.0000033578720500026352,
+     0.000019605940545469835,
+     0.000004153813342009284,
+     0.000017993308845280796,
+     0.000010192106393157498,
+     0.000034277050508272556,
+     0.000018834123764000404,
+     0.00010355003046567548,
+     0.0005637823549784981,
+     0.999212915007241
+    ]
+   ]
+  },
+  {
+   "id": "learned-selective",
+   "field": "learned",
+   "informed": "selective",
+   "volatilities": [
+    0.5,
+    1,
+    2
+   ],
+   "caveats": [
+    "This compares different traders in one market. It is not the headline test, which put the two kinds of market maker in the same seat on 39,700 paired seeds.",
+    "Headline test: the adaptive maker earned more than the best fixed-spread maker when the other three makers quoted fixed spreads, and less when they were learned dealers, in both the frequent and the selective market. Against learned dealers the better fixed-spread maker quoted 64 ticks from the middle and hardly traded. The selective market with learned dealers failed its spread check on 200 seeds and passed one approved repeat on 1,000 fresh seeds.",
+    "The adaptive makers play strategies from one learning run per population. Another learning run could settle on other strategies.",
+    "Selective means that informed traders wait for a larger gap and trade fewer shares, not that trading against them costs less. The makers were fitted again for this market, so it differs from the frequent one in more than the informed traders.",
+    "This market failed its spread check on 200 seeds and passed one approved repeat on 1,000 fresh seeds."
+   ],
+   "off_base_volatility_caveats": [
+    "No maker was fitted again for this volatility, and the adaptive makers size their inventory shift for normal volatility.",
+    "At this volatility, whether the price follows the true value and whether the spread is stable were not checked for this market."
+   ],
+   "sources": {
+    "config": "configs/phase6/selective_N4.json",
+    "config_hash": "36e1969b47c5e0d8",
+    "mixes": "configs/phase6/mixes/N4.json",
+    "mixes_hash": "c34a1b73bd11774f"
+   },
+   "config": {
+    "run": {
+     "seed": 1,
+     "steps": 10000
+    },
+    "market": {
+     "opening_price_ticks": 10000,
+     "drift_per_step": 0,
+     "sigma_quiet": 0.0002,
+     "sigma_stressed": 0.001,
+     "p_quiet_to_stressed": 0.001,
+     "p_stressed_to_quiet": 0.01
+    },
+    "noise": {
+     "arrival_rate": 2,
+     "p_market": 0.3,
+     "offset_mean_ticks": 4,
+     "size_log_mu": 2.3,
+     "size_log_sigma": 0.5,
+     "max_order_qty": 1000,
+     "lifetime_mean_steps": 30
+    },
+    "seats": [
+     {
+      "type": "informed_trader",
+      "entry_threshold_ticks": 12,
+      "exit_threshold_ticks": 1,
+      "inventory_cap": 10000,
+      "order_qty": 10,
+      "lag_steps": 0,
+      "max_participation": 0.5
+     },
+     {
+      "type": "informed_trader",
+      "entry_threshold_ticks": 12,
+      "exit_threshold_ticks": 1,
+      "inventory_cap": 10000,
+      "order_qty": 10,
+      "lag_steps": 5,
+      "max_participation": 0.5
+     },
+     {
+      "type": "informed_trader",
+      "entry_threshold_ticks": 12,
+      "exit_threshold_ticks": 1,
+      "inventory_cap": 10000,
+      "order_qty": 10,
+      "lag_steps": 20,
+      "max_participation": 0.5
+     },
+     {
+      "type": "institutional_trader",
+      "parent_qty": 500,
+      "duration_steps": 100,
+      "slices": 10,
+      "gap_steps": 400,
+      "limit_offset_ticks": 10
+     },
+     {
+      "type": "competitive_dealer",
+      "quote_qty": 10,
+      "placement": "join",
+      "skew_multiplier": 1,
+      "floor_multiplier": 1,
+      "gamma": 0.007513042302188813,
+      "beta_ticks": 5.924345703373227,
+      "horizon_steps": 10,
+      "ofi_window_steps": 10,
+      "sigma_prior_ticks": 3.6483129345941356,
+      "sigma_half_life_steps": 1000000,
+      "a_prior_ticks": 4.105729472731587,
+      "a_volume_memory_shares": 1000,
+      "default_markup_ticks": 1,
+      "inventory_limit_shares": 1000
+     },
+     {
+      "type": "competitive_dealer",
+      "quote_qty": 10,
+      "placement": "join",
+      "skew_multiplier": 1,
+      "floor_multiplier": 1,
+      "gamma": 0.007513042302188813,
+      "beta_ticks": 5.924345703373227,
+      "horizon_steps": 10,
+      "ofi_window_steps": 10,
+      "sigma_prior_ticks": 3.6483129345941356,
+      "sigma_half_life_steps": 1000000,
+      "a_prior_ticks": 4.105729472731587,
+      "a_volume_memory_shares": 1000,
+      "default_markup_ticks": 1,
+      "inventory_limit_shares": 1000
+     },
+     {
+      "type": "competitive_dealer",
+      "quote_qty": 10,
+      "placement": "join",
+      "skew_multiplier": 1,
+      "floor_multiplier": 1,
+      "gamma": 0.007513042302188813,
+      "beta_ticks": 5.924345703373227,
+      "horizon_steps": 10,
+      "ofi_window_steps": 10,
+      "sigma_prior_ticks": 3.6483129345941356,
+      "sigma_half_life_steps": 1000000,
+      "a_prior_ticks": 4.105729472731587,
+      "a_volume_memory_shares": 1000,
+      "default_markup_ticks": 1,
+      "inventory_limit_shares": 1000
+     },
+     {
+      "type": "competitive_dealer",
+      "quote_qty": 10,
+      "placement": "join",
+      "skew_multiplier": 1,
+      "floor_multiplier": 1,
+      "gamma": 0.007513042302188813,
+      "beta_ticks": 5.924345703373227,
+      "horizon_steps": 10,
+      "ofi_window_steps": 10,
+      "sigma_prior_ticks": 3.6483129345941356,
+      "sigma_half_life_steps": 1000000,
+      "a_prior_ticks": 4.105729472731587,
+      "a_volume_memory_shares": 1000,
+      "default_markup_ticks": 1,
+      "inventory_limit_shares": 1000
+     }
+    ]
+   },
+   "learning_seats": [
+    4,
+    5,
+    6,
+    7
+   ],
+   "mixes": [
+    [
+     0.000002083333333333333,
+     0.00004076749753145708,
+     0.000002083333333333333,
+     0.000060963834037185783,
+     0.000002083333333333333,
+     0.00017920807223063056,
+     0.000003097336675513562,
+     0.00011350897947723121,
+     0.00021740071967302232,
+     0.0021049969577209933,
+     0.00007011351601344069,
+     0.9972036930866405
+    ],
+    [
+     0.000002083333333333333,
+     0.000002083333333333333,
+     0.000002083333333333333,
+     0.000002083333333333333,
+     0.000002083333333333333,
+     0.00004677825039534004,
+     0.000002083333333333333,
+     0.000019545638448271423,
+     0.000002083333333333333,
+     0.9976708310279795,
+     0.000002083333333333333,
+     0.0022461784165102605
+    ],
+    [
+     0.000002083333333333333,
+     0.000008220981294208823,
+     0.000002083333333333333,
+     0.00003768064965928601,
+     0.000004052824420002318,
+     0.000015184876061912368,
+     0.000003060646050911404,
+     0.000058273396646310824,
+     0.0006117515144841434,
+     0.000325388990293932,
+     0.00006027460058567391,
+     0.998871944853837
+    ],
+    [
+     0.000002083333333333333,
+     0.000014794034034495946,
+     0.000002083333333333333,
+     0.000002083333333333333,
+     0.000002083333333333333,
+     0.00008097952066301643,
+     0.000002083333333333333,
+     0.00000586186732594436,
+     0.000002083333333333333,
+     0.9993394656724202,
+     0.000002083333333333333,
+     0.0005443155722230403
+    ]
+   ]
+  }
+ ]
+}
