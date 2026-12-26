@@ -4,7 +4,7 @@
 
 ## From: Orchestrator (Opus), Phase 6 session → To: Phase 7 session
 **Date:** 2026-12-26
-**Phase:** Phase 6 is done except for the merge. Branch `phase-5` (worktree `.claude/worktrees/phase-5`) holds the approved Phase 5 and all of Phase 6, not merged to master.
+**Phase:** Phases 5 and 6 are approved and merged to master (user, 2026-12-26), without a CI run.
 
 ### Where things stand
 - **Read first:** `.10x/reviews/phase-6-walkthrough.md`. It has the headline result, the grid, the wrong predictions, the limits, and what must be said with each number.
@@ -18,8 +18,8 @@
 - Clang with ASan and the WebAssembly job run only on CI.
 
 ### Next steps, in order
-1. The user's answer on merging `phase-5` to master, and on the missing CI run.
-2. **Phase 7** on branch `phase-7-docs` (worktree of the same name): draft README, `docs/writeup.md` and the license exist, with every Phase 6 result marked pending. Fill them from the walkthrough, keep its caveats (cell D's failed check, one learning run, seat 4), and choose which charts to commit.
+1. One CI run on master once GitHub Actions minutes are back. Fix what it finds.
+2. **Phase 7** on branch `phase-7-docs` (worktree of the same name; merge master into it first): draft README, `docs/writeup.md` and the license exist, with every Phase 6 result marked pending. Fill them from the walkthrough, keep its caveats (cell D's failed check, one learning run, seat 4), and choose which charts to commit.
 3. Phase 8, the demo.
 
 ### Rules that still apply
@@ -30,7 +30,7 @@
 - **Codex on this laptop:** its Windows sandbox cannot open files. Inline the source and pass it on stdin.
 
 ### Confirm with the user before doing
-- Merging to `master`. Making the repo public (Phase 7). Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
+- Any later merge to `master`. Making the repo public (Phase 7). Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
 
 ## Handoff History
 

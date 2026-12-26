@@ -1,9 +1,9 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 6 (analysis), branch `phase-5`, which also holds the approved Phase 5. The headline test, the sensitivity grid and the charts are done (2026-12-26; `.10x/reviews/phase-6-walkthrough.md`). Phase 4c is merged to master.
+**Current Phase:** Phase 7 (packaging) is next. Phases 5 and 6 are approved and merged to master (2026-12-26). The headline test, the sensitivity grid and the charts are done (2026-12-26; `.10x/reviews/phase-6-walkthrough.md`). Phase 4c is merged to master.
 **Last Updated:** 2026-12-26 by orchestrator (Opus)
-**Health:** On Track. Left for Phase 6: one green CI run (GitHub Actions minutes are used up), and the user's approval to merge.
+**Health:** On Track. Owed: one green CI run on master, once GitHub Actions minutes are back.
 
 ## Progress
 
@@ -138,8 +138,8 @@
 - [x] Twelve charts in `data/sim_results/phase6_charts`; walkthrough `.10x/reviews/phase-6-walkthrough.md`
 - [x] Advisor review of the grid and walkthrough (8 blocking text items, all applied; the volatility 2 gap cleared); final review of the branch (no blocking finding, 5 small ones: 4 fixed, the missing CI run is open)
 - [x] Local suites, 2026-12-26: GCC release and MSVC 648 of 648 each; Python 1,995 passed, 3 skipped, plus one chart test added afterwards
-- [ ] One green CI run (Clang with ASan and WebAssembly run only there)
-- [ ] User approval to merge
+- [ ] Owed after the merge: one green CI run on master (Clang with ASan and WebAssembly run only there)
+- [x] User approval of Phase 6 and of the merge without a CI run (2026-12-26)
 
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
@@ -153,8 +153,8 @@
 - [x] Phase 4a — Competing fixed-spread makers (gate FAIL on TUNE-CONF and WC-MARKOUT; approved and merged 2026-11-26)
 - [x] Phase 4b — Competitive dealer model (gate FAIL on A-NULL; merged to master at 6fd9e51)
 - [x] Phase 4c — Learner and equilibrium checks (attempt 1 PASS; approved and merged 2026-12-24)
-- [x] Phase 5 — Stylized facts (approved 2026-12-24, without the SPY comparison; on branch `phase-5`, not yet merged)
-- [ ] Phase 6 — Analysis
+- [x] Phase 5 — Stylized facts (approved 2026-12-24, without the SPY comparison; merged with Phase 6 on 2026-12-26)
+- [x] Phase 6 — Analysis (approved and merged 2026-12-26)
 - [ ] Phase 7 — Packaging
 - [ ] Phase 8 — Watch-only demo (8a bindings in this repo, 8b page in `RevisedPortfolioWebsite`)
 

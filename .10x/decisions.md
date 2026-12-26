@@ -1115,3 +1115,6 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 ### 2026-12-26 — Phase 6 charts drawn from the final data
 - Twelve PNGs in `data/sim_results/phase6_charts` (gitignored). Whether any is committed is left to Phase 7.
 - Fixed first, tests first: histogram panels name the headline arm instead of its `summary` directory; the seat-swap chart and cell D's histogram carry D's failed check; the seat-swap chart also says that the rival is close to not quoting in C and D. The plan requires D's caveat with every statement of its result.
+
+### 2026-12-26 — User approves Phase 6 and the merge to master
+- "Yes", to "Do you approve Phase 6 as complete, and should I merge `phase-5` into `master` and push it now, without a green CI run?". The merge is marked `[skip ci]`. One CI run on master is owed once GitHub Actions minutes are back; Clang with ASan and the WebAssembly job have not seen the commits after 3724fca.
