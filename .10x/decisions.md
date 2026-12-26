@@ -1121,3 +1121,7 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 
 ### 2026-12-26 — Phase 7: charts committed
 - "yes", to committing `seat_swap`, `pnl_hist_A`, `pnl_hist_C`, `spread_n` and `regret` to `docs/figures/` and linking them from the README and write-up. The other seven stay in `data/sim_results/phase6_charts`: the B and D histograms repeat the seat-swap chart, the equity and inventory charts are dense, and `spread_time` mostly shows the institutional trader's cycle.
+
+### 2026-12-26 — User makes the repo public and approves the Phase 7 merge
+- The user made the GitHub repository public and said "go ahead and merge" for `phase-7-docs` into `master`, with a CI run.
+- Scan of the whole history before the merge, by pattern: no key, token, password or credential file. Commit metadata shows the author's two Gmail addresses.
