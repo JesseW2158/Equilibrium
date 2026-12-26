@@ -264,5 +264,5 @@ Seeds 3,700-3,899, build 19d4d6c. All integrity items pass, no diverged run, LOO
 
 - delta = 5,000 is large here. The seats' mean payoffs are 1,096, -2,345, 971 and -2,485, and D is 6,218 to 6,463. For seat 4 the joint bound is 0.78 of its mean payoff, so the joint check says little at the scale of what seat 4 earns.
 - Conditional on one learning run. Not a Nash equilibrium, and nothing about strategies outside the grid.
-- **Before cell D's run:** seat 4 earns about 1,100 here and its rival about 2,400 (on other seeds), so the adaptive maker is expected to come out slightly behind, by an amount below the 2,000 half-width the test aims for. "No difference shown" is the likeliest reading.
+- **Before cell D's run:** seat 4 earns about 1,100 here and its rival about 2,400 (on other seeds), so the adaptive maker is expected to come out slightly behind. (Corrected the same day, after the power run: the sentence first said "no difference shown" was likeliest, on the assumption of a half-width near 2,000. Cell D's sd is 5,915, so its half-width is far smaller and a gap of about 1,300 will show.)
 - **Predictions:** all right.

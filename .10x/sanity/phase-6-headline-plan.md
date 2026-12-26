@@ -95,3 +95,31 @@ Seats 5-7 are the frozen average mixes of one co-training run. That is ADR-006's
 - 2026-12-24, **after 4c's result was read** (this also holds for the three edits above): each cell's sentence carries both arms' own means, on the advisor's request, because seat 4 of N = 4 loses money. The CCE-4 condition is replaced by its outcome. No arm, seat, statistic, level or seed changed. The builder-violation edit follows the user's divergence rule of 17:43 and was asked for by the review of the tool's code, not by any result.
 - 2026-12-25: baseline width of cell C filled in (64, from step 7's rule). The frequent half of step 7 was run before step 8, on which it does not depend.
 - 2026-12-25: baseline width of cell D filled in (64, from step 7's rule). Step 8 failed for selective N4 on 200 seeds (spread stationarity) and passed its one repeat on 1,000 fresh seeds, a rule approved by the user before the repeat (ADR-012). Every statement of D's result says so.
+
+## Final values (2026-12-25)
+
+| Cell | sd of the paired difference (3,300-3,499) | n_power | Expected 95% half-width at n | Expected 98.75% half-width |
+|---|---|---|---|---|
+| A | 193,720 | 39,646 | 1,906 | 2,430 |
+| B | 116,475 | 14,332 | 1,146 | 1,461 |
+| C | 9,316 | 92 | 92 | 117 |
+| D | 5,915 | 37 | 58 | 74 |
+
+- **n = 39,700**, test seeds **1,000,000 to 1,039,699**, the same in every cell. If a void is declared: 1,100,000 to 1,139,699.
+- Arms: `configs/phase6/headline_arms.json` (config, learn and mixes hashes of all ten).
+
+## Predictions, before any test seed
+
+Premises: mean payoff of each frozen strategy on its training seeds (episodes 1,000 on), 103,273 for the frequent FF learner, 53,377 for the selective one, -4,694 and 1,095 for seat 4 of the two N = 4 runs; the rivals' mean E on their tuning seeds, 28,980 (14), 5,291 (19), 4,246 (64) and 2,448 (64). The rivals were picked as the best of 24, so their tuning means are slightly high.
+
+| Cell | Adaptive minus fixed, mean `pnl_fund` | Reading |
+|---|---|---|
+| A | +75,000 (80%: 68,000 to 82,000) | adaptive earned more (99%) |
+| B | +49,000 (80%: 44,000 to 54,000) | adaptive earned more (98%) |
+| C | -9,000 (80%: -9,700 to -8,300) | adaptive earned less (97%) |
+| D | -1,300 (80%: -1,700 to -900) | adaptive earned less (93%) |
+
+- "Holds in both markets": yes for the fixed field, and yes for the learned field with the opposite sign (90% each).
+- In C and D the rival is close to not quoting, so "earned less" will mean that seat 4 would have done better by hardly trading.
+- Triggers (a) and (c) do not fire (95%), LOOK contains 0 in all four cells (93%), no diverged run (90%).
+- Trigger (b) is close: its limit is 75,549 in mean E, and cell A is predicted at about 75,000. **It fires with probability about 45%.** That would hold the reading for the advisor and would not be evidence of a defect by itself.

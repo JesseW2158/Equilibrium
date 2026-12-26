@@ -1067,3 +1067,9 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 - `configs/phase6/headline_arms.json` holds the ten arms with config, learn and mixes hashes. The selective mixes are committed byte for byte as `configs/phase6/mixes/{FF,N4}.json` (SHA-256 1fb98b7a...48b88 and 185e289f...78b1).
 - Power run on 3,300-3,499 with build 19d4d6c, one file per cell, sd only. Seat 4 against 14, 19, 64 and 64.
 - **Prediction:** the largest sd is in cell A or B, between 120,000 and 260,000, so n is between 15,000 and 50,000 (80%). Cells C and D have smaller sds, because a 64-tick maker barely trades (85%).
+
+### 2026-12-25 — Headline power run: n = 39,700
+- sd of the paired `pnl_fund` difference on 3,300-3,499, build 19d4d6c: A 193,720, B 116,475, C 9,316, D 5,915. Target 2,000. `combine`: n = 39,700, test seeds 1,000,000-1,039,699. Below the cap of 50,000. One n for all cells, as planned. Files: `data/sim_results/phase6_power/`.
+- **Predictions:** right that A has the largest sd, inside the range, and that C and D are smaller. n is inside the range.
+- Predictions for the headline test are in the plan, section "Predictions, before any test seed".
+- **No test seed runs before the user says so.**
