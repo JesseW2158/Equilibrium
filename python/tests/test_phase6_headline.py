@@ -553,7 +553,7 @@ def test_the_reading_of_a_clean_run(tmp_path, capsys) -> None:
     )
     assert cell["diverged"]["adaptive"] == cell["diverged"]["rival"] == 0
     assert cell["diverged"]["without"] == cell["pnl_fund"]
-    assert report["holds_in_both_markets"] == {"fixed": True, "learned": True}
+    assert report["holds_in_both_markets"] == {"fixed": "more", "learned": "more"}
     assert list(report["descriptive"]) == ["A_w10", "B_w16"]
     assert report["release"] is None and report["held_for_advisor"] == []
     assert report["plumbing"] is False and report["seeds"] == [1_000_000, 1_000_003, 4]
@@ -590,6 +590,35 @@ def test_the_sentence_of_each_sign(tmp_path, a, r, word) -> None:
     assert analyze(world, run_dir, tmp_path / "out") == 0
     report = doc_of(tmp_path / "out", "report")
     assert word in report["cells"]["C"]["sentence"]
+    sign = word.split()[1]
+    assert report["holds_in_both_markets"] == {"fixed": sign, "learned": sign}
+    markdown = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
+    line = f"learned field: the adaptive maker earned {sign} than the fixed width in both markets."
+    assert line in markdown
+
+
+def test_a_rival_close_to_not_quoting_is_named_in_the_sentence() -> None:
+    diff = {"estimate": -9.0, "low": -10.0, "high": -8.0}
+    assert h.sentence("C", 64, diff, (-5.0, 4.0)) == (
+        "In cell C (learned field, frequent regime), the frozen adaptive maker earned less than "
+        "the best fixed width on the grid (64, close to not quoting), by 9 [8, 10]; mean per run: "
+        "adaptive -5, fixed 4"
+    )
+    none = {"estimate": 0.0, "low": -1.0, "high": 1.0}
+    assert "no difference shown against the best fixed width (64, close to not quoting)" in (
+        h.sentence("C", 64, none, (1.0, 1.0))
+    )
+    assert "quoting" not in h.sentence("A", 14, diff, (1.0, 10.0))
+
+
+@pytest.mark.parametrize("low", [-1.0, 0.5])
+def test_every_sentence_of_cell_d_says_its_market_failed_once(low) -> None:
+    text = h.sentence("D", 7, {"estimate": 1.0, "low": low, "high": 2.0}, (1.0, 0.0), (1, 0))
+    assert text.endswith(
+        "; this market failed its spread check on 200 seeds and passed one approved repeat on "
+        "1,000 fresh seeds"
+    )
+    assert "failed" not in h.sentence("B", 19, {"estimate": 1.0, "low": low, "high": 2.0}, (1, 0))
 
 
 def test_no_difference_and_a_field_that_does_not_hold(tmp_path) -> None:
@@ -607,7 +636,9 @@ def test_no_difference_and_a_field_that_does_not_hold(tmp_path) -> None:
         "In cell C (learned field, frequent regime): no difference shown; "
         "mean per run: adaptive 80, fixed 80"
     )
-    assert report["holds_in_both_markets"] == {"fixed": False, "learned": False}
+    assert report["holds_in_both_markets"] == {"fixed": None, "learned": None}
+    markdown = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
+    assert "learned field: nothing holds in both markets." in markdown
 
 
 def test_diverged_seeds_stay_in_the_headline_and_are_shown_without(tmp_path) -> None:
@@ -944,6 +975,44 @@ def test_a_trigger_holds_the_reading_and_prints_only_its_name(
     text = (tmp_path / "released" / "report.md").read_text(encoding="utf-8")
     label = "LOOK flagged, no defect found" in text
     assert label == fired[0].startswith("LOOK")
+
+
+@pytest.mark.parametrize(
+    "adaptive, rival, bands",
+    [
+        (103_000.0, 27_000.0, {"adaptive": "pass", "rival": "pass"}),
+        (99_999.0, 24_000.0, {"adaptive": "fail", "rival": "pass"}),
+        (106_501.0, 23_999.0, {"adaptive": "fail", "rival": "fail"}),
+        (math.nan, 34_000.0, {"adaptive": "fail", "rival": "pass"}),
+    ],
+)
+def test_the_release_bands_of_trigger_b_in_cell_a(adaptive, rival, bands) -> None:
+    assert h.trigger_b_bands(adaptive, rival) == bands
+
+
+def test_trigger_b_in_cell_a_prints_its_bands_without_a_number(tmp_path, capsys) -> None:
+    def world_of(cell, swap, seed):
+        f = fill(cell, swap, seed)
+        if cell == "A" and swap is None:
+            f.discount = 8_000
+        return f
+
+    world, run_dir = done(tmp_path, world=world_of)
+    capsys.readouterr()
+    assert analyze(world, run_dir, tmp_path / "held") == 3
+    out = capsys.readouterr().out
+    assert "(b) cell A release bands on mean E: adaptive fail, rival fail" in out
+    assert doc_of(tmp_path / "held", "integrity")["trigger_b_bands"] == {
+        "adaptive": "fail",
+        "rival": "fail",
+    }
+
+
+def test_the_bands_are_only_for_trigger_b_in_cell_a(tmp_path, capsys) -> None:
+    world, run_dir = done(tmp_path, world=trigger_b)
+    assert analyze(world, run_dir, tmp_path / "held") == 3
+    assert "bands" not in capsys.readouterr().out
+    assert doc_of(tmp_path / "held", "integrity")["trigger_b_bands"] is None
 
 
 def test_look_is_of_the_adaptive_arms_only(tmp_path) -> None:

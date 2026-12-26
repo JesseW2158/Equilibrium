@@ -66,6 +66,12 @@ FULL_SEEDS = 200
 POWER_SEEDS = (3_300, 3_499)
 TARGET_HALF_WIDTH = 2_000.0  # tick-shares of pnl_fund
 TOO_GOOD_E = 75_549.0  # trigger (b)
+# Trigger (b) in cell A is released only with both arms' mean E inside these (the plan, "Release")
+TRIGGER_B_BANDS = {"adaptive": (100_000.0, 106_500.0), "rival": (24_000.0, 34_000.0)}
+CELL_D_NOTE = (
+    "; this market failed its spread check on 200 seeds and passed one approved repeat on "
+    "1,000 fresh seeds"
+)
 HEADLINE_ARMS = 8  # trigger (a)'s family
 HEADLINE_LEVEL = pm.bonferroni_level(4)  # 98.75%
 LOOK_FAMILY = 4  # one LOOK statistic per cell
@@ -94,6 +100,10 @@ STATEMENTS = (
     "The other three dealers learned against a dealer in seat 4 and do not adapt to the "
     "fixed-spread maker: the learned-field cells measure a one-seat replacement.",
     "Only seat 4 is compared, fixed before any mix was read; the result is about that seat's mix.",
+    "Seat 4 is not typical of its field: it was the worst of the four seats in 4c's evaluation and "
+    "the best of the four in the selective equilibrium check.",
+    "The number of seeds is set by cell A, so C and D resolve far smaller gaps: an interval that "
+    "excludes 0 there does not mean that the gap is large.",
 )
 
 
@@ -686,6 +696,15 @@ def _pair_item(name: str, mine: Sequence[ArmData], n: int) -> dict[str, str]:
 # --------------------------------------------------------------------------------------
 
 
+def trigger_b_bands(adaptive: float, rival: float) -> dict[str, str]:
+    """Is each arm's mean E in cell A inside its release band? pass or fail, never a number."""
+    means = {"adaptive": adaptive, "rival": rival}
+    return {
+        role: "pass" if low <= means[role] <= high else "fail"
+        for role, (low, high) in TRIGGER_B_BANDS.items()
+    }
+
+
 def _by_role(arms: Mapping[str, Arm], cell: str, role: str) -> str:
     return next(n for n, a in arms.items() if a.cell == cell and a.role == role)
 
@@ -779,6 +798,7 @@ def _metric_rows(a: ArmData, r: ArmData, settings: Settings) -> dict[str, Any]:
 
 def sentence(
     cell: str,
+    rival_width: int,
     diff: Mapping[str, float],
     means: tuple[float, float],
     diverged: tuple[int, int] = (0, 0),
@@ -790,17 +810,22 @@ def sentence(
     name = f"cell {cell} ({info.field} field, {info.regime} regime)"
     estimate, low, high = diff["estimate"], diff["low"], diff["high"]
     own = f"; mean per run: adaptive {pl._num(means[0])}, fixed {pl._num(means[1])}"
+    rival = "best fixed width"
+    note = f" ({rival_width}, close to not quoting)" if rival_width in pb.NOT_QUOTING_WIDTHS else ""
     if any(diverged):
         own += f" (diverged runs kept: adaptive {diverged[0]}, fixed {diverged[1]})"
+    if cell == "D":
+        own += CELL_D_NOTE
     if low > 0.0:
         word = "more"
     elif high < 0.0:
         word, estimate, low, high = "less", -estimate, -high, -low
     else:
-        return f"In {name}: no difference shown{own}"
+        against = f" against the {rival}{note}" if note else ""
+        return f"In {name}: no difference shown{against}{own}"
     return (
-        f"In {name}, the frozen adaptive maker earned {word} than the best fixed width on the "
-        f"grid, by {pl._num(estimate)} [{pl._num(low)}, {pl._num(high)}]{own}"
+        f"In {name}, the frozen adaptive maker earned {word} than the {rival} on the "
+        f"grid{note}, by {pl._num(estimate)} [{pl._num(low)}, {pl._num(high)}]{own}"
     )
 
 
@@ -826,6 +851,7 @@ def read_cell(
         "n": int(pnl[0].size),
         "sentence": sentence(
             cell,
+            rival_width,
             whole["diff_98_75"],
             (float(np.mean(pnl[0])), float(np.mean(pnl[1]))),
             (a.recorded, r.recorded),
@@ -836,12 +862,17 @@ def read_cell(
     }
 
 
-def _holds(cells: Mapping[str, Any]) -> dict[str, bool]:
-    """Both cells of a field: the same sign, and 98.75% intervals that exclude 0."""
+def _holds(cells: Mapping[str, Any]) -> dict[str, str | None]:
+    """What the adaptive maker earned in both cells of a field, "more" or "less" than the fixed
+    width, where both 98.75% intervals exclude 0 on that side; None otherwise."""
     out = {}
     for name in ("fixed", "learned"):
         bounds = [c["pnl_fund"]["diff_98_75"] for c in cells.values() if c["field"] == name]
-        out[name] = all(b["low"] > 0.0 for b in bounds) or all(b["high"] < 0.0 for b in bounds)
+        out[name] = (
+            "more"
+            if all(b["low"] > 0.0 for b in bounds)
+            else ("less" if all(b["high"] < 0.0 for b in bounds) else None)
+        )
     return out
 
 
@@ -884,7 +915,12 @@ def report_markdown(report: Mapping[str, Any]) -> str:
     lines += [c["sentence"] for c in cells.values()]
     lines += [""]
     for name, holds in report["holds_in_both_markets"].items():
-        lines.append(f"{name} field: {'holds' if holds else 'does not hold'} in both markets.")
+        lines.append(
+            f"{name} field: nothing holds in both markets."
+            if holds is None
+            else f"{name} field: the adaptive maker earned {holds} than the fixed width in both "
+            "markets."
+        )
     rows = []
     for name, c in cells.items():
         d = c["diverged"]
@@ -1008,6 +1044,14 @@ def analyze(
     held = [] if void else too_good(arms, summaries, fulls, settings)
     if not void:
         held += [f"builder violation {a}" for a in arms if summaries[a].built | fulls[a].built]
+    bands = None
+    if "(b) cell A" in held:
+        bands = trigger_b_bands(
+            *(
+                float(np.mean(summaries[_by_role(arms, "A", role)].values["E"]))
+                for role in ("adaptive", "rival")
+            )
+        )
     head = {
         "plumbing": plumbing,
         "seeds": [low, high, high - low + 1],
@@ -1023,6 +1067,7 @@ def analyze(
         "head_commit": head_commit,
         "void": void,
         "held_for_advisor": held,
+        "trigger_b_bands": bands,
         "items": items,
     }
     _write(out / "integrity.json", pt.report_json(integrity))
@@ -1037,6 +1082,11 @@ def analyze(
         return EXIT_VOID
     if held and release is None:
         print(f"HELD for the advisor before any reading: {', '.join(held)}")
+        if bands is not None:
+            print(
+                "(b) cell A release bands on mean E: "
+                + ", ".join(f"{role} {word}" for role, word in bands.items())
+            )
         print(
             "nothing else was computed or written; to continue, pass --release with the recorded "
             "reason, --held-run with this output directory, and a new --out"

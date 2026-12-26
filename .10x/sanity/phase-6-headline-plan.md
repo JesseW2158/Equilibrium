@@ -1,6 +1,6 @@
 # Phase 6 headline test: plan
 
-**Status:** draft 2, committed 2026-12-24 while 4c's last learning run was going, before any 4c payoff, mix or regret was read. The advisor's review 1 is applied. **User decision, 2026-12-24, still before any 4c result was read:** the 24-width grid, the target of 2,000 with a cap of 50,000, and the divergence rule are approved.
+**Status:** final, 2026-12-25 (n, interval and predictions below; the advisor's pre-run review applied; waiting for the user's go-ahead for the run). First committed 2026-12-24 while 4c's last learning run was going, before any 4c payoff, mix or regret was read. The advisor's review 1 is applied. **User decision, 2026-12-24, still before any 4c result was read:** the 24-width grid, the target of 2,000 with a cap of 50,000, and the divergence rule are approved.
 
 ADR-006 fixes the protocol. This file fills in what it leaves open. Later edits only fill in baseline widths, sds, n and hashes; any other edit is listed at the end with its reason.
 
@@ -54,6 +54,17 @@ Computed first. The tool prints only whether each fired. If any fires, nothing e
 - **LOOK** (4c's statistic, horizon 10): on the first 200 test seeds, the per-seed total of s q (V_t+10 - V_t) over all fills of the dealer seats of each cell's adaptive arm (seat 4 in A and B, seats 4 to 7 in C and D). Four statistics, two-sided at level 1 - 0.05/4. An interval that excludes 0 is handled like a fired trigger. If a test then shows a defect the attempt is void; otherwise the reading is labelled "LOOK flagged, no defect found".
 - For (c), LOOK and the full-log integrity items, the first 200 test seeds of every arm are also run with `--log full` in the same attempt. Their `summary.csv` rows must equal the summary-only run's byte for byte.
 
+### Release of trigger (b)
+
+Fixed 2026-12-25, before any test seed. The limit of 75,549 stays, although cell A is predicted at about 75,000 in E: changing a trigger after payoffs have been seen is worse than an avoidable hold.
+
+- **If (b) fires in cell A only,** the reading is released when all three hold: every integrity item passes (ACCT recomputes E from the trades); no (a), (c), LOOK or builder hold fired in cell A; and the mean E is in [100,000, 106,500] for the adaptive arm and in [24,000, 34,000] for the rival. The tool prints pass or fail for each band and no number.
+- The bands come from what was known before the run: 103,273 in training for the adaptive maker, and 28,980 [25,434, 32,364] on tuning seeds for width 14.
+- **If a band fails,** the cause is investigated. If no defect is found, the reading is released with the label "trigger (b) fired, no defect found". A result is not withheld for its size.
+- A firing in B, C or D is not expected and needs a full advisor review.
+- `pnl_fund` is never used to decide a release.
+- Nothing under `python/` is committed between the run and the reading, because a release needs the same analysis code as the held run.
+
 ## Void
 
 - **Void:** a failed integrity item (4c's list), a halted run, a missing or unreadable seed from a job that reported success, or a simulation defect found later. Both runs are kept and the reason is recorded.
@@ -96,6 +107,8 @@ Seats 5-7 are the frozen average mixes of one co-training run. That is ADR-006's
 - 2026-12-25: baseline width of cell C filled in (64, from step 7's rule). The frequent half of step 7 was run before step 8, on which it does not depend.
 - 2026-12-25: baseline width of cell D filled in (64, from step 7's rule). Step 8 failed for selective N4 on 200 seeds (spread stationarity) and passed its one repeat on 1,000 fresh seeds, a rule approved by the user before the repeat (ADR-012). Every statement of D's result says so.
 
+- 2026-12-25, **after 4c's result and all selective learning payoffs were read, before any test seed**, from the advisor's pre-run review: the release rule of trigger (b); the "both markets" line says "more" or "less"; the sentences of C and D say that the rival is close to not quoting, and D's says that its market failed once; two statements added (seat 4 is not typical; n is set by A). No arm, seed, statistic, level or trigger limit changed.
+
 ## Final values (2026-12-25)
 
 | Cell | sd of the paired difference (3,300-3,499) | n_power | Expected 95% half-width at n | Expected 98.75% half-width |
@@ -123,3 +136,6 @@ Premises: mean payoff of each frozen strategy on its training seeds (episodes 1,
 - In C and D the rival is close to not quoting, so "earned less" will mean that seat 4 would have done better by hardly trading.
 - Triggers (a) and (c) do not fire (95%), LOOK contains 0 in all four cells (93%), no diverged run (90%).
 - Trigger (b) is close: its limit is 75,549 in mean E, and cell A is predicted at about 75,000. **It fires with probability about 45%.** That would hold the reading for the advisor and would not be evidence of a defect by itself.
+- Seat 4 is not typical of its field. It was the worst of four seats in 4c's evaluation (-4,802, the others 2,375 to 5,649) and the best of four in the selective check (1,096).
+- In D the adaptive maker is expected to make money and still earn less than its rival. On the tuning seeds only widths 48 and 64 earned more than about 1,100.
+- n is set by cell A, so C and D resolve gaps near 100 tick-shares. Excluding 0 there does not mean that the gap is large.
