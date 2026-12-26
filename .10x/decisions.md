@@ -1103,3 +1103,14 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 
 ### 2026-12-26 — The sensitivity grid runs on the home laptop
 - The user asked for it, to keep this laptop free overnight. Same code (an archive of this commit), the runner of build 19d4d6c already there (SHA-256 70157e37...6d175), whose output is byte-identical to the headline build's. Predictions are in the grid plan and committed before the run.
+
+### 2026-12-26 — Phase 6 sensitivity grid: result
+- **Run:** once, on `home`, 01:50 to 02:03, both exits 0. 24 arms, 4,800 runs, seeds 3,900-4,099. Analysis code fb3d08f (`phase6_grid.py` byte-identical), runner 19d4d6c (SHA-256 70157e37...6d175). 29 files copied to `data/sim_results/phase6_grid`, SHA-256 equal on both laptops (`report.json` 615cadf6...5702). Report: `.10x/sanity/phase-6-grid-report.md`.
+- Every integrity item passes. No diverged run, and no cell is labelled.
+- **Adaptive minus fixed in E: "more" in all 12 cells.** About 11,400 to 13,100 at volatility 0.5, 71,000 to 75,600 at 1, and 320,100 to 322,800 at 2. Within a row the intervals overlap; between rows they do not. Cell (1, 3) gives 75,602 [71,406, 79,707], in line with the headline's 73,885.
+- **Predictions:** all 12 readings right and all 12 values inside their ranges, but badly centred (too high at 0.5, too low at 2). Wrong: the gap shrinking with the entry threshold; the fixed maker's E at volatility 0.5 (above its (1, 3) value only at entry 3); a labelled cell at volatility 2.
+- **Looked at after the run:** the fixed maker's inventory term is negative in all 12 cells, and its interval excludes 0 in seven, so `pnl_fund` shows larger gaps than E. The cells share seeds, so this is close to one draw. 2.5% of 198 blocks of 200 headline seeds are at least as far from 0 in cell A. No sign of a defect: the adaptive maker's term is not distinguished from 0 anywhere.
+
+### 2026-12-26 — Phase 6 charts drawn from the final data
+- Twelve PNGs in `data/sim_results/phase6_charts` (gitignored). Whether any is committed is left to Phase 7.
+- Fixed first, tests first: histogram panels name the headline arm instead of its `summary` directory; the seat-swap chart says that the rival is close to not quoting in C and D, and that cell D's market failed a check once, as the plan requires of every statement of D's result.

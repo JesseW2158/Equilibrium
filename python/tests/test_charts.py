@@ -122,6 +122,12 @@ def test_an_arm_is_the_seats_final_pnl_by_seed(tmp_path) -> None:
     assert arm.seeds == [1, 2]
     assert arm.values.tolist() == [3.0, -5.0]
     assert (arm.kind, arm.label) == ("fixed", "fixed-spread maker, half spread 2")
+    assert arm.name == "a"
+
+
+def test_an_arm_in_the_headlines_summary_directory_is_named_after_its_parent(tmp_path) -> None:
+    arm = charts.load_arm(write_arm(tmp_path / "A_w14" / "summary", {1: 3.0, 2: -5.0}, MAKER), 2)
+    assert arm.name == "A_w14"
 
 
 def test_the_arms_share_bins_and_seeds(tmp_path) -> None:
@@ -193,6 +199,19 @@ def test_the_seat_swap_rows_come_from_the_report(headline_report) -> None:
     means = cell["metrics"]["pnl_fund"]
     assert first.adaptive == means["adaptive"]["estimate"]
     assert first.fixed == means["rival"]["estimate"]
+    # a rival that hardly quotes is called that, as in the report's sentences
+    assert first.not_quoting is False
+    wide = copy.deepcopy(headline_report)
+    wide["cells"]["C"]["rival_close_to_not_quoting"] = True
+    assert [r.not_quoting for r in charts.seat_swap_rows(wide)][2] is True
+
+
+def test_every_statement_of_cell_d_says_that_its_market_failed_a_check_once(
+    headline_report,
+) -> None:
+    note = charts.seat_swap_note(charts.seat_swap_rows(headline_report))
+    assert "Cell D: this market failed its spread check on 200 seeds and passed one" in note
+    assert "Cell D" not in charts.seat_swap_note(charts.seat_swap_rows(headline_report)[:3])
 
 
 def test_an_unevaluable_interval_is_an_error(headline_report) -> None:
