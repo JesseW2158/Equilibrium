@@ -998,3 +998,49 @@ def test_population_analyze_cli(tmp_path, capsys) -> None:
     assert pl.main(args, settings=SET) == 0
     assert "step 8, N4" in capsys.readouterr().out
     assert json.loads((tmp_path / "rep.json").read_text(encoding="utf-8"))["population"] == "N4"
+
+
+# --------------------------------------------------------------------------------------
+# The one repeat of step 8, for N4 (ADR-012 Decision 2, 2026-12-25)
+# --------------------------------------------------------------------------------------
+
+
+def test_the_repeat_runs_n4_on_4100_to_5099(exe, tmp_path) -> None:
+    code, fake = run(exe, tmp_path / "out", "--population", "N4", "--repeat", *mixes_args(tmp_path))
+    assert code == 0 and len(fake.runs) == 2
+    assert {c[c.index("--seeds") + 1] for c in fake.runs} == {"4100..5099"}
+    record = json.loads((tmp_path / "out" / "run.json").read_text(encoding="utf-8"))
+    assert record["seeds"] == [4100, 5099] and record["repeat"] is True
+
+
+def test_the_first_check_does_not_mention_a_repeat(exe, tmp_path) -> None:
+    code, _ = run(exe, tmp_path / "out", "--population", "N4", *mixes_args(tmp_path))
+    record = json.loads((tmp_path / "out" / "run.json").read_text(encoding="utf-8"))
+    assert code == 0 and "repeat" not in record
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--population", "FF", "--repeat"],
+        ["--repeat"],
+        ["--population", "N4", "--repeat", "--seeds", "3300..3499"],
+        ["--population", "N4", "--repeat", "--seeds", "4100..4999"],
+        ["--population", "N4", "--seeds", "4100..5099"],
+    ],
+)
+def test_the_repeat_is_for_n4_and_all_its_seeds_only(exe, tmp_path, extra) -> None:
+    mixes = mixes_args(tmp_path) if "--population" in extra else []
+    code, fake = run(exe, tmp_path / "out", *extra, *mixes)
+    assert code == 2 and fake.commands == [] and not (tmp_path / "out").exists()
+
+
+def test_the_repeats_verdict_names_its_consequence(tmp_path, capsys) -> None:
+    for name, qty, verdict in (("good", 10, "passes"), ("bad", 19, "fails: cell D is dropped")):
+        root = population_batch(tmp_path / name, qty=qty)
+        out = tmp_path / f"{name}_rep"
+        args = ["analyze", "--dir", str(root), "--population", "N4", "--repeat", "--out", str(out)]
+        assert pl.main(args, settings=SET) == 0
+        assert "the one repeat" in capsys.readouterr().out
+        doc = json.loads(Path(f"{out}.json").read_text(encoding="utf-8"))
+        assert doc["selection"] == verdict and doc["repeat"] is True

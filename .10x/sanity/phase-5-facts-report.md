@@ -6,7 +6,7 @@ A difference says that the price has more or less of the property than V. It doe
 
 ## Headline: N4
 
-Input: `C:\Users\jesse\GitHub\Equilibrium\data\sim_results\phase4c_attempt1\eval_N4`
+Input: `data\sim_results\phase4c_attempt1\eval_N4`
 
 A confound in the rows that pool seeds. Each seed draws its own strategy profile, so the price's variance can differ between seeds. Pooling alone then puts K and VC above 0, at every lag, with nothing inside any run. The own-mean and own-variance rows remove this. A within-regime row is called clustering, or fat tails, inside a run only if its own-seed version is also above 0 and larger than V's. The unconditional K and VC rows have no such check, so there the price can exceed V for this reason alone.
 
@@ -47,9 +47,9 @@ A confound in the rows that pool seeds. Each seed draws its own strategy profile
 
 ## Appendix
 
-Input of FF: `C:\Users\jesse\GitHub\Equilibrium\data\sim_results\phase4c_attempt1\eval_FF`
-Input of N2: `C:\Users\jesse\GitHub\Equilibrium\data\sim_results\phase4c_attempt1\eval_N2`
-Input of N1: `C:\Users\jesse\GitHub\Equilibrium\data\sim_results\phase4c_attempt1\eval_N1`
+Input of FF: `data\sim_results\phase4c_attempt1\eval_FF`
+Input of N2: `data\sim_results\phase4c_attempt1\eval_N2`
+Input of N1: `data\sim_results\phase4c_attempt1\eval_N1`
 
 A confound in the rows that pool seeds. Each seed draws its own strategy profile, so the price's variance can differ between seeds. Pooling alone then puts K and VC above 0, at every lag, with nothing inside any run. The own-mean and own-variance rows remove this. A within-regime row is called clustering, or fat tails, inside a run only if its own-seed version is also above 0 and larger than V's. The unconditional K and VC rows have no such check, so there the price can exceed V for this reason alone.
 

@@ -49,3 +49,19 @@ Per arm and cell: ANCHOR, CAPSHARE and ST3 with Phase 3's definitions and bounds
 ## Order
 
 Advisor review (done); tool and configs, tests first; predictions committed; **one run, only after the headline's test run has been read**; report. Cell (1, 3) repeats headline cell A on other seeds. It is the grid's reference point, not a second test of the headline.
+
+## Predictions (2026-12-26, before the run)
+
+Written after the headline was read. The rehearsal's per-cell values (seeds 1,900-1,905) are unread. Only cell (1, 3) has a measured premise: headline cell A gives +73,885 in E (adaptive 103,232, fixed 29,348). The selective market at a field of 20 gives +47,285 with both sides refitted, which is only a loose guide to (1, 12). The other rows are guesses, so their ranges are wide.
+
+| Multiplier | Entry 3 | Entry 6 | Entry 9 | Entry 12 | Reading "more" in each |
+|---|---|---|---|---|---|
+| 0.5 | +45,000 (10,000 to 80,000) | +45,000 (10,000 to 80,000) | +40,000 (5,000 to 80,000) | +40,000 (0 to 80,000) | 85% |
+| 1 | +74,000 (69,000 to 79,000) | +68,000 (50,000 to 85,000) | +58,000 (35,000 to 80,000) | +50,000 (25,000 to 75,000) | 97% |
+| 2 | +200,000 (80,000 to 350,000) | +200,000 (80,000 to 350,000) | +190,000 (70,000 to 350,000) | +180,000 (60,000 to 350,000) | 93% |
+
+- Ranges are 80%, for the mean paired difference in E, adaptive minus fixed.
+- **Reason for the ordering:** the fixed width of 14 does not widen when volatility rises, so it loses more to informed traders. The dealer's floor adapts. At low volatility the fixed maker's loss to informed traders shrinks, so the gap shrinks.
+- The fixed maker's own mean E is above its (1, 3) value at multiplier 0.5 (85%) and negative at multiplier 2 (85%).
+- At least one cell at multiplier 2 is labelled not anchored or often one-sided (60%); no cell at multiplier 0.5 or 1 is (75%).
+- No integrity failure (95%). At least one diverged run somewhere at multiplier 2 (25%).

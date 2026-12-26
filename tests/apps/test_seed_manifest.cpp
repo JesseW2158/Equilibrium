@@ -68,13 +68,17 @@ TEST_CASE("seed manifest: the committed file holds the ADR-011 and ADR-012 inter
     const er::SeedManifest m = repoManifest();
     CHECK(pairs(m.reserved) == P{{50000, 50999}, {51000, 59999}});
     CHECK(m.test_from == 1000000);
+    CHECK(!m.test_interval.has_value());  // the Phase 6 headline test is read; its seeds are spent
+    for (const SeedMode mode : kModes) {
+        CHECK(!accepted(m, mode, 1000000, 1));
+    }
     CHECK(pairs(intervalsOf(m, SeedMode::Learn)) == P{{60000, 99999}});
     CHECK(pairs(intervalsOf(m, SeedMode::Plumbing)) == P{{1600, 1699}, {1950, 1999}});
     CHECK(pairs(intervalsOf(m, SeedMode::Pilot)) == P{{1500, 1599}, {2800, 2899}});
     CHECK(pairs(intervalsOf(m, SeedMode::Shadow)) ==
           P{{1200, 1299}, {1400, 1499}, {1900, 1949}, {2600, 2699}});
     CHECK(pairs(intervalsOf(m, SeedMode::Evaluate)) ==
-          P{{51200, 51399}, {2900, 3499}, {3700, 3899}});
+          P{{51200, 51399}, {2900, 3499}, {3700, 3899}, {4100, 5099}});
     CHECK(pairs(intervalsOf(m, SeedMode::Deviations)) == P{{51200, 51399}, {3700, 3899}});
 
     std::ifstream in(std::string(er::defaultSeedManifestPath()), std::ios::binary);

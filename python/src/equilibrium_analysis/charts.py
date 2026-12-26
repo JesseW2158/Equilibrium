@@ -27,6 +27,7 @@ from equilibrium_analysis import phase4a_metrics as pm
 from equilibrium_analysis import phase4a_sanity as sn
 from equilibrium_analysis import phase4c_checks as c
 from equilibrium_analysis import phase4c_load as ld
+from equilibrium_analysis import phase6_headline as ph
 from equilibrium_analysis.phase2_sanity import InputError
 
 POPULATIONS = ("FF", "N1", "N2", "N4")
@@ -200,6 +201,7 @@ class Arm:
     values: np.ndarray  # final pnl_fund of the seat, by seed
     kind: str
     label: str
+    name: str
 
 
 def load_arm(directory: Path, agent: int) -> Arm:
@@ -214,7 +216,10 @@ def load_arm(directory: Path, agent: int) -> Arm:
     )
     account = account_roles(_json(directory / f"seed_{seeds[0]}" / "run_meta.json"), [])[agent]
     label = account.title.split(": ", 1)[-1].rsplit(" (", 1)[0]
-    return Arm(seeds, values, account.kind, label)
+    # phase6_headline writes <arm>/summary and <arm>/full
+    path = directory.resolve()
+    name = path.parent.name if path.name in ("summary", "full") else path.name
+    return Arm(seeds, values, account.kind, label, name)
 
 
 def shared_edges(a: Arm, b: Arm, bins: int = HISTOGRAM_BINS) -> np.ndarray:
@@ -277,6 +282,7 @@ class SwapRow:
     high: float
     adaptive: float
     fixed: float
+    not_quoting: bool  # the fixed width is close to not quoting
 
 
 def seat_swap_rows(report: dict[str, Any]) -> list[SwapRow]:
@@ -293,8 +299,22 @@ def seat_swap_rows(report: dict[str, Any]) -> list[SwapRow]:
         )
         _finite(numbers, f"cell {key}")
         name = f"{key}: {cell['field']} field, {cell['regime']} regime"
-        rows.append(SwapRow(key, name, cell["rival_width"], cell["n"], *numbers))
+        quiet = cell["rival_close_to_not_quoting"]
+        rows.append(SwapRow(key, name, cell["rival_width"], cell["n"], *numbers, quiet))
     return rows
+
+
+# What the plan requires with every statement of cell D's result
+CELL_D_LINE = f"\nCell D: {ph.CELL_D_NOTE.removeprefix('; ')}."
+
+
+def seat_swap_note(rows: Sequence[SwapRow]) -> str:
+    return CELL_D_LINE if any(row.cell == "D" for row in rows) else ""
+
+
+def pnl_hist_note(arms: Sequence[Arm]) -> str:
+    """phase6_headline names an arm <cell>_adaptive or <cell>_w<width>."""
+    return CELL_D_LINE if any(arm.name.startswith("D_") for arm in arms) else ""
 
 
 @dataclass(frozen=True)
@@ -522,7 +542,7 @@ def plot_pnl_hist(args: argparse.Namespace) -> None:
     edges = shared_edges(*arms)
     fig = _figure(10.0, 6.0)
     axes = fig.subplots(2, 1, sharex=True, sharey=True)
-    for ax, arm, directory in zip(axes, arms, (args.a, args.b), strict=True):
+    for ax, arm in zip(axes, arms, strict=True):
         ax.hist(arm.values, bins=edges, color=KIND_COLOUR[arm.kind], edgecolor="white", lw=0.5)
         mean = float(arm.values.mean())
         right = mean > (edges[0] + edges[-1]) / 2
@@ -537,7 +557,7 @@ def plot_pnl_hist(args: argparse.Namespace) -> None:
             ha="right" if right else "left",
         )
         ax.set_title(
-            f"{arm.label} ({directory.resolve().name}); lowest {arm.values.min():,.0f}, "
+            f"{arm.label} ({arm.name}); lowest {arm.values.min():,.0f}, "
             f"highest {arm.values.max():,.0f}"
         )
         ax.set_ylabel("seeds")
@@ -550,7 +570,8 @@ def plot_pnl_hist(args: argparse.Namespace) -> None:
         args.out,
         f"Final PnL of account {args.agent} (seat {args.agent - 1}) in two batches",
         "One count per seed. The two panels share their bins and both scales; dashed line: the "
-        f"batch's mean.\n{_seed_text(arms[0].seeds)}, the same in both batches.",
+        f"batch's mean.\n{_seed_text(arms[0].seeds)}, the same in both batches."
+        f"{pnl_hist_note(arms)}",
     )
 
 
@@ -621,7 +642,12 @@ def plot_seat_swap(args: argparse.Namespace) -> None:
     )
     for i, row in enumerate(rows):
         text.text(0.0, i, f"adaptive {row.adaptive:,.0f}\nfixed {row.fixed:,.0f}", va="center")
-    labels = [r.name.replace(", ", ",\n") + f"\nfixed half spread {r.width}" for r in rows]
+    labels = [
+        r.name.replace(", ", ",\n")
+        + f"\nfixed half spread {r.width}"
+        + ("\n(close to not quoting)" if r.not_quoting else "")
+        for r in rows
+    ]
     ax.set_yticks(y, labels)
     ax.set_ylim(len(rows) - 0.5, -0.5)
     ax.grid(axis="y", visible=False)
@@ -649,7 +675,7 @@ def plot_seat_swap(args: argparse.Namespace) -> None:
         title,
         "Point: mean over seeds of the difference, paired by seed; bar: its 98.75% percentile "
         "bootstrap interval. PnL is marked at the fundamental value.\n"
-        f"n = {n} seeds ({low}–{high}) per arm.",
+        f"n = {n} seeds ({low}–{high}) per arm.{seat_swap_note(rows)}",
     )
 
 

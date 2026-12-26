@@ -2,11 +2,43 @@
 
 > Each session overwrites "Current Handoff". Earlier handoffs are kept in the History section.
 
-## From: Orchestrator (Opus), Phase 4c session 2 → To: Phase 5 session
-**Date:** 2026-12-24
-**Phase:** 4c is merged to master and Phase 5 is approved. Work is in **Phase 6**, on branch `phase-5` (not merged). Updated 2026-12-25 14:05.
+## From: Orchestrator (Opus), Phase 6 session → To: Phase 7 session
+**Date:** 2026-12-26
+**Phase:** Phases 5 and 6 are approved and merged to master (user, 2026-12-26), without a CI run.
 
 ### Where things stand
+- **Read first:** `.10x/reviews/phase-6-walkthrough.md`. It has the headline result, the grid, the wrong predictions, the limits, and what must be said with each number.
+- **Headline test** (once, seeds 1,000,000-1,039,699; report `.10x/sanity/phase-6-headline-report.md`): the adaptive maker earned more than the best fixed width against fixed-spread makers and less against learned dealers, in both markets. Test seeds are spent and closed.
+- **Sensitivity grid** (once, seeds 3,900-4,099; report `.10x/sanity/phase-6-grid-report.md`): more in E in all 12 cells. The volatility 2 gap was cleared by the advisor.
+- **Reviews:** advisor on the grid and walkthrough, 8 blocking text items, applied. Final reviewer on the branch, no blocking finding; the small ones are fixed except the missing CI run.
+- **Raw outputs** (gitignored, main checkout, `data/sim_results/`): `phase6_headline`, `phase6_headline_analysis`, `phase6_grid`, `phase6_charts` (12 PNGs), and the earlier `phase6_*`. The grid's per-seed `summary.csv` files are only on `home`, in `C:\eqb\g6_out\grid`.
+
+### Checks
+- **CI:** no run since 3724fca, because the GitHub Actions minutes are used up. After it only one C++ file changed, `tests/apps/test_seed_manifest.cpp`. Local results on 2026-12-26: GCC release 648 of 648, MSVC 648 of 648, Python 1,995 passed and 3 skipped, plus one chart test added afterwards (that file: 28 passed), ruff clean.
+- Clang with ASan and the WebAssembly job run only on CI.
+
+### Next steps, in order
+1. One CI run on master once GitHub Actions minutes are back. Fix what it finds.
+2. **Phase 7** on branch `phase-7-docs` (worktree of the same name; merge master into it first): draft README, `docs/writeup.md` and the license exist, with every Phase 6 result marked pending. Fill them from the walkthrough, keep its caveats (cell D's failed check, one learning run, seat 4), and choose which charts to commit.
+3. Phase 8, the demo.
+
+### Rules that still apply
+- The headline test and the grid are run once. No rerun, no retuning, no new test seeds.
+- Every statement of cell D's result says that its market failed its spread check on 200 seeds and passed one approved repeat on 1,000.
+- GitHub Actions minutes: run checks locally, push rarely, mark docs-only commits `[skip ci]`.
+- **Long jobs on `home`:** start with `Invoke-CimMethod Win32_Process Create` over SSH, which survives the session. Its `prism` processes belong to the user.
+- **Codex on this laptop:** its Windows sandbox cannot open files. Inline the source and pass it on stdin.
+
+### Confirm with the user before doing
+- Any later merge to `master`. Making the repo public (Phase 7). Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
+
+## Handoff History
+
+### Orchestrator (Opus), Phase 4c session 2 → Phase 5 and 6 sessions (full text, updated until 2026-12-26 01:50)
+**Date:** 2026-12-24
+**Phase:** 4c is merged to master and Phase 5 is approved. Work is in **Phase 6**, on branch `phase-5` (not merged). Updated 2026-12-26 01:30. **The headline test is run and read** (last entry of decisions.md; report `.10x/sanity/phase-6-headline-report.md`): the adaptive maker earned more than the best fixed width against fixed-spread makers, less against learned dealers, in both markets. The test seeds are spent and closed. **The sensitivity grid runs on the `home` laptop** since 2026-12-26 01:50 (home's clock), detached, code fb3d08f in `C:\eqb\g6`, runner of build 19d4d6c; outputs in `C:\eqb\g6_out` (`progress.log`, `run.log`, `analyze.log`, `report.md`, `report.json`, `grid\reduced`). Its predictions are committed in `.10x/sanity/phase-6-grid-plan.md`. One run only; if it crashed, the unread run is rerun whole. **Next:** check `progress.log` (both exits 0), copy `report.md`, `report.json` and `grid\reduced` to `data/sim_results/phase6_grid`, compare hashes, check the predictions, then final charts, final-reviewer, one green CI run, then ask the user about merging. The older selective-learning status below is history.
+
+#### Where things stand
 - **4c:** branch `phase-4c` (= `phase-4c-analysis`). The user approved the merge to master on 2026-12-24. Result: `.10x/reviews/phase-4c-walkthrough.md`, report `.10x/sanity/phase-4c-attempt1-report.md`, reviews `.10x/reviews/phase-4c-advisor-reviews.md` (advisor: PASS stands; final-reviewer: no blocking code finding).
 - **Learned mixes:** `configs/phase4c/mixes/{FF,N4,N2,N1}.json`, byte-identical to the learning runs' `final.json`. Hashes (fnv1a64) FF 3938d15abf3647dc, N4 051e60ee13a24f8d, N2 701361ecda627385, N1 8af4c57931470020.
 - **Raw outputs** (gitignored, main checkout, `data/sim_results/`): `phase4c_learn`, `phase4c_learning_analysis`, `phase4c_attempt1`, `phase4c_attempt1_analysis`.
@@ -14,34 +46,32 @@
 - **Selective learning** (ADR-012) on the `home` laptop, `C:\eqb\l6` (build 19d4d6c, do not rebuild), outputs `C:\eqb\l6_learn`, log `progress.log` there. **FF done 2026-12-25 00:08:** exit 0, 40,000 episodes, nothing clipped, voided or diverged; copied to `data/sim_results/phase6_learn_selective/FF`, SHA-256 equal on both laptops, `final.json` 1fb98b7a...48b88. Its mixes and payoffs stay unread until N4 is done. **N4 was lost to a Windows crash at about 02:17** (bugcheck 0xEF; its episodes file was empty, nothing was read) and **rerun whole from 02:36** with the same runner and arguments (`C:\eqb\l6\run_learning_N4.cmd`); at episode 31,038 of 40,000 at 13:44, expected about 17:10. The crashed folder is kept as `N4_crash1`. Predictions and hashes: `.10x/sanity/phase-6-light-tuning.md`.
 - **CI is down since 6a6ab2f:** the monthly GitHub Actions minutes are used up (user, 2026-12-25). Run checks locally, push rarely, mark docs-only commits `[skip ci]`; one green run is needed before asking to merge. Local Python suite at 98f280d: 1974 passed, 3 skipped. No C++ change since the last green run (3724fca).
 
-### What 4c hands on
+#### What 4c hands on
 - The dealer in 4c has a sigma half-life of 1,000,000 steps, not 4b's 100. With 100 its volatility estimate feeds on its own quotes and prices run away (walkthrough, section 2). Any later use of the 4b dealer without fixed-spread makers must check for this.
 - Every result is conditional on **one learning run** per population. Both CCE items pass only through the concentrated-play rule, added before learning.
 - **Seat 4 of N = 4 loses money** (-4,802 per run) and is the compared dealer in the Phase 6 learned field. It was fixed before any mix was read, and it stays. Cell C's sentence must carry both arms' own means.
 - The frozen thresholds file is never edited. There is no attempt 2.
 
-### Seeds
+#### Seeds
 - **Spent:** 1,400-1,499, 1,500-1,599, 1,600-1,699, 1,950-1,999, 60,000-99,999 (4c's normal market; the selective runs reuse the same episodes by design), 51,200-51,399.
 - **Released at the merge:** 51,400-51,599. Held: 1,300-1,399, 50,500-50,999. Test seeds from 1,000,000 are for the Phase 6 headline test only.
 - Phase 5 and 6 blocks: see `phase-5`'s status and plans.
 
-### Next steps, in order
+#### Next steps, in order
 1. 4c is merged to master (user, 2026-12-24).
 2. Done 2026-12-24: master is merged into `phase-5`. Findings 4 and 7 of the 4c final review were examined and deliberately not applied (decisions.md on `phase-5`).
 3. When N4 ends: exit code and `clip.json` first (reset S once if more than 0.1% clipped), copy to `data/sim_results/phase6_learn_selective/N4`, compare hashes, check the predictions. **Step 7 in the frequent regime is done (2026-12-25): the baseline for cell C is 64**, 4,246 per run, close to not quoting. Then the headline plan's order: step 8, step 7 in the selective regime, the selective equilibrium check (`phase6_check`, with `C:/eqb/l6` on `work`, whose `configs/seeds.json` was updated without a rebuild), the power run. A failed step 8 goes to the user. **Ask the user before any test seed.**
 4. Phase 5: run, written up and reviewed on 2026-12-24 (`.10x/reviews/phase-5-walkthrough.md`); approved by the user the same day, without the SPY comparison. Not merged: the branch also holds unfinished Phase 6 work.
 
-### Facts learned
+#### Facts learned
 - **Codex on this laptop:** its Windows sandbox cannot open files. Inline the source and pass it on stdin (`codex exec -s read-only -o OUT - < prompt.md`).
 - **Long jobs on `home`:** start with `Invoke-CimMethod Win32_Process Create` over SSH, which survives the session. It is about 2.4 times slower than `work`, with identical output. Its `prism` processes belong to the user.
 - **The GateGuard hook** refuses the first write to a new path until the facts are stated. State them and retry; never bypass it.
 - Commit before any build used for runs. Use absolute paths for the Python run CLIs.
 
-### Confirm with the user before doing
+#### Confirm with the user before doing
 - Merging to `master`. Making the repo public (Phase 7). Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
 - Any change to the floor design. Standing rule: "Never tune parameters until the adaptive maker wins; report a null or negative result as it is."
-
-## Handoff History
 
 ### Orchestrator (Opus), Phase 4c session 1 → Phase 4c session 2 (full text, 2026-12-22, with session 2's progress block)
 **Date:** 2026-12-22

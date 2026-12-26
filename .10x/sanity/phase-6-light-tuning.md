@@ -175,3 +175,94 @@ The repeated cell (10 against 16) is byte-identical to 4a's. 3,800 runs, none re
 - Mean E rises with every step in width, so a wider maker might earn more. The grid is not extended.
 - **What this means for cell C, said before its run:** in 4c's evaluation seat 4 of N = 4 lost 4,802 per run (other seeds). Against a rival earning about +4,200, the adaptive maker is expected to come out **behind** in this cell, by about 9,000. The seat, the mix and the rule were fixed before either number was known, and none of them changes.
 - **Predictions:** all right.
+
+## Step 6: selective learning, result (2026-12-25)
+
+- **FF:** 12-24 19:57 to 12-25 00:08. **N4:** restarted whole after the crash, 12-25 02:36 to 17:00. Each exit 0, 40,000 of 40,000 episodes, 0 voided, 0 reproduce failures, 0 diverged, 0 integrity counts, **0 clipped evaluations**. SHA-256 of all four N4 files is equal on both laptops: `final.json` 185e289f...78b1, `episodes.jsonl` f68b1250...32dd. The mixes were opened only after both runs were done.
+
+| Run | Seat | Strategy | Share of episodes | Last play of another | In 4c |
+|---|---|---|---|---|---|
+| FF | 4 | behind, s = 1, f = 1 | 99.95% | 41 | join, s = 1, f = 1 |
+| N4 | 4 | behind, s = 4, f = 1 | 99.69% | 256 | behind, s = 1, f = 1 |
+| N4 | 5 | behind, s = 1, f = 1 | 99.76% | 301 | behind, s = 4, f = 1 |
+| N4 | 6 | behind, s = 4, f = 1 | 99.89% | 75 | behind, s = 4, f = 0 |
+| N4 | 7 | behind, s = 1, f = 1 | 99.95% | 37 | behind, s = 4, f = 1 |
+
+- Raw epsilon at most 3.2 (FF) and 4.4 (N4) tick-shares per episode. A training diagnostic on one learning seed, not evidence of an equilibrium.
+- **Predictions:** all right. Seat 4 has another strategy than in 4c.
+
+## Steps 8 and 7 (selective), before the runs (2026-12-25)
+
+- Same build (19d4d6c). Step 8 on 3,300-3,499 for FF and N4, against 4c's mixes. Step 7 selective on 2,900-3,099, only if step 8 passes for N4.
+- **Step 8 predictions.** FF passes all conditions (85%), with a ratio of informed shares between 0.45 and 0.60 (85%). N4 passes all (70%); the likeliest failures are condition 1, since dealers that quote behind may cut informed volume in both markets, and the spread's stationarity. No diverged run (97%).
+- **Step 7 predictions.** The best width is 48 or 64 (80%). Every width from 1 to 4 loses money (85%). The best mean E is between 0 and 10,000 (85%).
+
+## Step 8: result (2026-12-25). FF passes, N4 fails condition 4
+
+Seeds 3,300-3,499, build 19d4d6c. Integrity passes in all four arms, no diverged run. mixes_hash: selective FF 14919bab7c9c3aeb, N4 c34a1b73bd11774f; 4c's as before.
+
+| Selective arm | 1 informed shares, ratio | 2 ANCHOR | 3 ln distance from V | 4 ST1 (spread) | ST2 | ST3 | Verdict |
+|---|---|---|---|---|---|---|---|
+| FF | 0.465 [0.462, 0.469] | -0.017 [-0.039, 0.004] | 0.375 [0.369, 0.381] | -0.016 [-0.039, 0.008] | pass | pass | passes |
+| N4 | 0.379 [0.375, 0.382] | -0.019 [-0.042, 0.005] | 0.421 [0.416, 0.427] | **-0.025 [-0.062, 0.013]** | pass | pass | **fails** |
+
+- **The failure:** ST1 needs the whole interval inside [-0.05, 0.05]. The estimate is inside and the interval contains 0, but its lower end is -0.062. By ADR-012 this goes to the user. Step 7 in the selective regime is held.
+- **Diagnosis, after the result, on the same runs** (no new seeds, no payoff read). The share of stressed steps is 1.2 points lower in the late window than in the early one on these seeds, the same in every arm because V's regime path is exogenous. The per-seed change in log spread correlates 0.87 with the per-seed change in that share. With that change regressed out the estimate is 0.005 +-0.018. In quiet steps alone the spread is 2.90 early and 2.87 late. All four arms, 4c's included, have the same sign, and their per-seed values correlate at 0.90 or more.
+- **Why this arm and not the others:** its stressed spread is 2.5 times its quiet one (7.3 against 2.9 ticks), so the same chance in the regime path moves it most: per-seed sd 0.268, against 0.131 to 0.170 in the other arms.
+- **Predictions:** FF right. For N4 I gave 70% to a pass; the failure is one of the two I named.
+- **Limits of the diagnosis (advisor's review, 2026-12-25).** The unadjusted test does not show stationarity, and the evidence for it is post hoc. The four arms share one set of regime paths, so their common sign is not corroboration. Quiet steps alone: log ratio -0.009 +-0.022. Stressed steps alone: 7.34 early, 7.31 late. 4a found informed inventory still growing through the run, so a small real drift is possible.
+- **The check was underpowered for this arm, which should have been computed beforehand.** Resampling the per-seed values: with no drift at all this market passes at n = 200 with probability 0.51, at 400 with 0.92 and at 1,000 with 1.00. With a true drift of -0.025 it passes at 1,000 with probability 0.85, and with a drift of 0.05 with 0.025 at any n.
+
+### The repeat (approved by the user on 2026-12-25; rule in ADR-012, step 8)
+
+- Selective N4 against 4c's N4, once, on 1,000 fresh seeds, 4,100-5,099. Conditions 1 to 4 and integrity as before, unadjusted, same bands. No interim look and no extension.
+- The new block alone decides. The 200-seed failure is shown beside it everywhere. Two looks raise the chance of a false pass at the edge of the band from 2.5% to at most about 5%.
+- A second failure drops cell D for good. Cell B stays, since the selective FF passed its own check. Then nothing is said about both markets for the learned field, and step 7 selective is not run. The interval and trigger levels stay as they are.
+- FF is not repeated: it passed the registered rule. The report says that only the failed arm was repeated.
+- **Prediction:** passes all conditions (85%). ST1's interval is about +-0.017 wide around a value within 0.02 of 0 (80%). A failure would most likely be ST1 again.
+- Until this is decided, step 7 selective and the selective equilibrium check wait, because both show payoffs in the market in question.
+
+## Step 8, the repeat for N4: passes (2026-12-25)
+
+Seeds 4,100-5,099, both arms, build 19d4d6c, tool at cf18ae6, run once. Integrity passes, no diverged run. Report: `phase6_step8_N4_repeat_report` in `data/sim_results`.
+
+| Selective N4 | First check, 200 seeds | Repeat, 1,000 seeds (decides) | Limit |
+|---|---|---|---|
+| 1 informed shares, ratio | 0.379 [0.375, 0.382] | 0.379 [0.377, 0.380] | 0.6 |
+| 2 ANCHOR | -0.019 [-0.042, 0.005] | 0.004 [-0.007, 0.014] | +0.15 |
+| 3 ln distance from V | 0.421 [0.416, 0.427] | 0.421 [0.418, 0.424] | ln 2 |
+| 4 ST1, spread | **-0.025 [-0.062, 0.013], fail** | **0.010 [-0.007, 0.027], pass** | +-0.05 |
+| 4 ST2, depth | 0.003 [-0.006, 0.012] | -0.000 [-0.004, 0.004] | +-0.05 |
+| 4 ST3 | pass | pass | |
+
+- **Reported, not gated** (regression on the change in stressed share): d 0.0101, change in stressed share 0.0023, corr 0.881, adjusted 0.0043 +- 0.0080.
+- **What it shows:** the mean spread changes by less than 5% between the two windows, conditional on one learning run. Not that the drift is zero. Only the failed arm was repeated.
+- **Prediction:** right. **Cell D stays.** Steps 7 selective and the selective equilibrium check go ahead.
+
+**Prediction for the selective equilibrium check (3,700-3,899, before the run):** both the frozen and the joint check support an approximate equilibrium at 5,000 (80%), at least one of them only through the concentrated-play rule (75%). LOOK contains 0 (95%).
+
+## Step 7, selective regime: result (2026-12-25)
+
+4,800 runs on 2,900-3,099, none refused or failed. mixes_hash c34a1b73bd11774f. Report: `phase6_step7_light_report` in `data/sim_results`.
+
+| w' | 1 | 4 | 10 | 14 | 19 | 20 | 24 | 32 | 48 | **64** |
+|---|---|---|---|---|---|---|---|---|---|---|
+| mean E | -231,784 | -84,671 | -20,908 | -7,907 | -1,605 | -1,096 | 80 | 929 | 1,789 | **2,448** |
+| volume per run, shares | 35,920 | 10,613 | 1,941 | 672 | 240 | 205 | 125 | 78 | 59 | 53 |
+
+- **The baseline for cell D is 64**, 2,448 [2,271, 2,630], the edge of the grid, 659 [534, 789] ahead of 48. About 53 shares in 9 fills per run: **close to not quoting**, as in the frequent market.
+- **Predictions:** all right.
+
+## Selective equilibrium check: result (2026-12-25, reported, not gated)
+
+Seeds 3,700-3,899, build 19d4d6c. All integrity items pass, no diverged run, LOOK contains 0. Output: `phase6_check_selective` and `phase6_check_selective_analysis`.
+
+| Check | Reading | Largest bound on a gain | Without the concentrated-play rule |
+|---|---|---|---|
+| 3, frozen mixes | supports, discriminates | 20 | supports |
+| 3b, joint play | supports, discriminates | 858 (seat 4) | **inconclusive** |
+
+- delta = 5,000 is large here. The seats' mean payoffs are 1,096, -2,345, 971 and -2,485, and D is 6,218 to 6,463. For seat 4 the joint bound is 0.78 of its mean payoff, so the joint check says little at the scale of what seat 4 earns.
+- Conditional on one learning run. Not a Nash equilibrium, and nothing about strategies outside the grid.
+- **Before cell D's run:** seat 4 earns about 1,100 here and its rival about 2,400 (on other seeds), so the adaptive maker is expected to come out slightly behind. (Corrected the same day, after the power run: the sentence first said "no difference shown" was likeliest, on the assumption of a half-width near 2,000. Cell D's sd is 5,915, so its half-width is far smaller and a gap of about 1,300 will show.)
+- **Predictions:** all right.
