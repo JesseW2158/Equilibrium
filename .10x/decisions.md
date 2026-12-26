@@ -1087,3 +1087,16 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 
 ### 2026-12-25 20:18 — User approves the headline test
 - "yes", to "Do you approve running the one-time Phase 6 headline test now, on test seeds 1,000,000 to 1,039,699?", after the points of the advisor's review were put to them (one attempt; expected signs; D's failed and repeated check; trigger (b) may pause the reading; one learning run per population; run time).
+
+### 2026-12-26 — Phase 6 headline test: result
+- **Run:** 2026-12-25 20:19 to 23:50, build 33a8229, seeds 1,000,000-1,039,699, all ten arms exit 0, 0 halted, 0 diverged. The laptop slept and throttled during the run (about 3.5 hours instead of 55 minutes); the process was not interrupted and no arm was rerun. Read once, 2026-12-26 01:25.
+- **Integrity:** 204 of 204 items pass. No trigger, LOOK statistic or builder hold fired. Trigger (b) in cell A: 73,885 in mean E against its limit of 75,549.
+- **Result, adaptive minus fixed in `pnl_fund` [98.75% interval]:**
+  - A (fixed field, frequent, rival 14): +72,222 [69,935, 74,623]. Means 103,209 and 30,987.
+  - B (fixed field, selective, rival 19): +46,651 [45,183, 48,149]. Means 53,379 and 6,728.
+  - C (learned field, frequent, rival 64): -9,080 [-9,202, -8,956]. Means -4,640 and 4,440.
+  - D (learned field, selective, rival 64): -1,646 [-1,721, -1,571]. Means 1,104 and 2,750. This market failed its spread check on 200 seeds and passed one approved repeat on 1,000.
+- **Reading:** against fixed-spread makers the frozen adaptive maker earned more than the best fixed width on the grid in both markets. Against learned dealers it earned less in both markets. In C and D the rival trades about 0.1% of the makers' volume, so the seat would have done better by hardly quoting.
+- **Predictions:** all four signs right and all four estimates inside their 80% ranges (A 72,222 in 68,000-82,000; B 46,651 in 44,000-54,000; C -9,080 in -9,700 to -8,300; D -1,646 in -1,700 to -900, near its edge). Trigger (b) was given 45% and did not fire.
+- Report: `.10x/sanity/phase-6-headline-report.md`; raw output `data/sim_results/phase6_headline`, `phase6_headline_analysis`.
+- The test interval is removed from `configs/seeds.json` with this entry, as planned. The test seeds are spent.

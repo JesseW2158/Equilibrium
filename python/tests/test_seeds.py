@@ -121,12 +121,8 @@ def test_the_committed_manifest() -> None:
     m = seeds.parse_manifest(MANIFEST.read_text(encoding="utf-8"))
     assert m.reserved == ((50_000, 50_999), (51_000, 59_999))
     assert m.test_from == 1_000_000
-    # Phase 6 headline test only: removed after the final reading
-    assert m.test_interval == (1_000_000, 1_039_699)
-    for mode in MODES:
-        assert accepted(mode, 1_000_000, 39_700) == (mode == "evaluate")
-        assert not accepted(mode, 1_039_699, 2)
-        assert not accepted(mode, 1_100_000, 1)  # the void block
+    assert m.test_interval is None  # the Phase 6 headline test is read; its seeds are spent
+    assert not any(accepted(mode, 1_000_000, 1) for mode in MODES)
     assert m.modes == {
         "learn": ((60_000, 99_999),),
         "plumbing": ((1_600, 1_699), (1_950, 1_999)),
