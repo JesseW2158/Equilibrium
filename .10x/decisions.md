@@ -1073,3 +1073,13 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 - **Predictions:** right that A has the largest sd, inside the range, and that C and D are smaller. n is inside the range.
 - Predictions for the headline test are in the plan, section "Predictions, before any test seed".
 - **No test seed runs before the user says so.**
+
+### 2026-12-25 — Headline test prepared: advisor review, interval, build, REPRO. Nothing run on test seeds
+- **Advisor's pre-run review** (Opus): changes required, 3 blocking, all in wording and small tool code, applied in 040b559 (the report says who earned more in "both markets"; C and D name the rival as close to not quoting; D's sentence says its market failed once; a release rule for trigger (b), whose limit of 75,549 stays). Approved after the diff.
+- **Test interval** [1000000, 1039699] opened to `evaluate` only (33a8229), pinned in both manifest tests. It is removed after the final reading.
+- **Suites on that code:** Python 1,993 passed, 3 skipped; C++ (GCC) 648 of 648. No CI: the minutes are used up.
+- **Headline build:** `C:\eqb\h6`, gcc-release from clean 33a8229, SHA-256 bddd2a61bc7843f84316fdf0ea2262e6d8a98212a31bf2842207a88d32728201. Do not rebuild.
+- **REPRO:** against 19d4d6c (`C:\eqb\l6`), all ten arms, full logs on 3,300-3,309 and summaries on 3,300-3,349: every CSV byte-identical, the same file sets. Against 4c's saved FF and N4 evaluations (8a7e053, 51,200-51,399): 1,001 of 1,001 CSVs identical in each. In `run_meta.json` only `git_commit` and `seed_manifest_hash` differ. The second is the hash of `seeds.json`, recomputed for both builds; against 19d4d6c's copy the files differ in `test_interval` only.
+- **Power rerun with the new build:** all four sds equal to the last digit.
+- **Cost:** 6.1 to 10.3 s per 1,000 seeds and arm on 4,100-5,099 (timings only), so about 55 minutes and 16 GB. 515 GB free.
+- **Waiting for the user's go-ahead.** Commit nothing under `python/` between the run and the reading.
