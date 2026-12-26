@@ -74,7 +74,7 @@ TEST_CASE("seed manifest: the committed file holds the ADR-011 and ADR-012 inter
     CHECK(pairs(intervalsOf(m, SeedMode::Shadow)) ==
           P{{1200, 1299}, {1400, 1499}, {1900, 1949}, {2600, 2699}});
     CHECK(pairs(intervalsOf(m, SeedMode::Evaluate)) ==
-          P{{51200, 51399}, {2900, 3499}, {3700, 3899}});
+          P{{51200, 51399}, {2900, 3499}, {3700, 3899}, {4100, 5099}});
     CHECK(pairs(intervalsOf(m, SeedMode::Deviations)) == P{{51200, 51399}, {3700, 3899}});
 
     std::ifstream in(std::string(er::defaultSeedManifestPath()), std::ios::binary);

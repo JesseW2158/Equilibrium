@@ -78,6 +78,8 @@ PLUMBING_SEEDS = (1_900, 1_949)
 RECHECK = "recheck"  # the arm and the report's "round" of the re-check (--config)
 RECHECK_SEEDS = (3_300, 3_499)
 POPULATIONS = ("FF", "N4")  # step 8
+REPEAT_POPULATION = "N4"  # step 8 is repeated once, for this population only
+REPEAT_SEEDS = (4_100, 5_099)
 POPULATION_PLUMBING_SEEDS = (1_600, 1_699)  # evaluate --plumbing takes no seed below these
 DRAWN_KEYS = ("placement", "skew_multiplier", "floor_multiplier")  # a dealer's drawn strategy
 STEPS = 10_000
@@ -100,6 +102,11 @@ class Settings:
     round: int = 1  # this and ``config`` are all the command line sets
     config: str | Path | None = None  # the re-check's light config, in place of a round
     population: str | None = None  # step 8's population, in place of a round
+    repeat: bool = False  # step 8's one repeat
+
+    def __post_init__(self) -> None:
+        if self.repeat and self.population != REPEAT_POPULATION:
+            raise InputError(f"--repeat is for --population {REPEAT_POPULATION} only")
 
     @property
     def is_recheck(self) -> bool:
@@ -115,6 +122,8 @@ class Settings:
 
     @property
     def block(self) -> tuple[int, int]:
+        if self.repeat:
+            return REPEAT_SEEDS
         return RECHECK_SEEDS if self.is_recheck else ROUNDS[self.round][1]
 
     @property
@@ -356,6 +365,8 @@ def run_arms(
     }
     if mixes is not None:
         record["population"] = settings.population
+        if settings.repeat:
+            record["repeat"] = True
         record["mixes"] = {
             arm: {"path": str(Path(path).resolve()), "learn_hash": learn_hash}
             for arm, (path, learn_hash) in mixes.items()
@@ -576,9 +587,11 @@ def select(
     return None, "none qualifies: goes to the user"
 
 
-def recheck_verdict(passed: bool, integrity_failures: Sequence[str]) -> tuple[str | None, str]:
-    """Step 1b's outcome for its one config."""
-    failed = "fails: goes to the user"
+def recheck_verdict(
+    passed: bool, integrity_failures: Sequence[str], *, repeat: bool = False
+) -> tuple[str | None, str]:
+    """The outcome of step 1b or step 8 for its one config."""
+    failed = "fails: cell D is dropped" if repeat else "fails: goes to the user"
     if integrity_failures:
         return None, f"{failed} (integrity failure: {', '.join(integrity_failures)})"
     return (RECHECK, "passes") if passed else (None, failed)
@@ -606,6 +619,7 @@ class Report:
     plumbing: bool
     round: int | str
     population: str | None = None  # step 8 only
+    repeat: bool = False
 
 
 # --------------------------------------------------------------------------------------
@@ -700,7 +714,9 @@ def analyze(run_dir: str | Path, *, plumbing: bool = False, settings: Settings =
     if not settings.is_recheck:
         selected, text = select({a: bool(arms[a].qualifies) for a in settings.arms[1:]}, failures)
     else:
-        selected, text = recheck_verdict(bool(arms[RECHECK].qualifies), failures)
+        selected, text = recheck_verdict(
+            bool(arms[RECHECK].qualifies), failures, repeat=settings.repeat
+        )
     return Report(
         arms,
         selected,
@@ -711,6 +727,7 @@ def analyze(run_dir: str | Path, *, plumbing: bool = False, settings: Settings =
         plumbing,
         settings.round_id,
         settings.population,
+        settings.repeat,
     )
 
 
@@ -756,6 +773,8 @@ def report_json(report: Report) -> str:
     }
     if report.population is not None:
         doc["population"] = report.population
+        if report.repeat:
+            doc["repeat"] = True
         for arm, a in report.arms.items():
             doc["arms"][arm].update(learn_hash=a.learn_hash, mixes_hash=a.mixes_hash)
     return json.dumps(pt._jsonable(doc), indent=2) + "\n"
@@ -787,7 +806,8 @@ def report_markdown(report: Report) -> str:
             for a, p in population_paths(report.population).items()
         }
         lines += [
-            f"**ADR-012 step 8, {report.population}: T below is 4c's population "
+            f"**ADR-012 step 8, {report.population}"
+            f"{', the one repeat' if report.repeat else ''}: T below is 4c's population "
             f"({paths[REFERENCE]}), not configs/phase4a/T.json; recheck is {paths[RECHECK]}. "
             "Evaluate mode, frozen mixes, no swap.**",
             "",
@@ -916,6 +936,9 @@ def _parser() -> argparse.ArgumentParser:
         which.add_argument(
             "--population", choices=POPULATIONS, help="step 8: re-check a dealer population"
         )
+        command.add_argument(
+            "--repeat", action="store_true", help="step 8's one repeat: N4, seeds 4100-5099"
+        )
     return parser
 
 
@@ -928,13 +951,14 @@ def main(
     """Exit 0: done; 1: analyze found an integrity failure; 2: an input error, a refused seed
     set or a failed runner. ``settings`` and ``launcher`` are overridden only by the unit tests."""
     args = _parser().parse_args(argv)
-    settings = replace(
-        settings,
-        round=getattr(args, "round", None) or 1,
-        config=getattr(args, "config", None),
-        population=getattr(args, "population", None),
-    )
     try:
+        settings = replace(
+            settings,
+            round=getattr(args, "round", None) or 1,
+            config=getattr(args, "config", None),
+            population=getattr(args, "population", None),
+            repeat=getattr(args, "repeat", False),
+        )
         if args.command == "configs":
             write_light_configs(args.out)
             return 0
