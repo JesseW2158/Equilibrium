@@ -1055,3 +1055,6 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 ### 2026-12-25 — User approves one repeat of step 8 for selective N4
 - "Go ahead", to "Do you approve repeating the check once for the four-dealer selective market, on 1,000 new seeds (4,100-5,099), and dropping that comparison if it fails again?" Rule committed in ADR-012 before the run.
 - Build 19d4d6c (`C:/eqb/l6`) again, with its `configs/seeds.json` replaced by this branch's version and no rebuild, as was done for 3,700-3,899.
+
+### 2026-12-25 — The repeat of step 8 passes for selective N4; cell D stays
+- ST1 0.010 [-0.007, 0.027] on 4,100-5,099 (n = 1,000), after -0.025 [-0.062, 0.013] on 3,300-3,499. Every other condition and integrity pass. Run once, at cf18ae6 with build 19d4d6c. Table: `.10x/sanity/phase-6-light-tuning.md`.

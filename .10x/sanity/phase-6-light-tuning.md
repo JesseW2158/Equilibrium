@@ -221,3 +221,22 @@ Seeds 3,300-3,499, build 19d4d6c. Integrity passes in all four arms, no diverged
 - FF is not repeated: it passed the registered rule. The report says that only the failed arm was repeated.
 - **Prediction:** passes all conditions (85%). ST1's interval is about +-0.017 wide around a value within 0.02 of 0 (80%). A failure would most likely be ST1 again.
 - Until this is decided, step 7 selective and the selective equilibrium check wait, because both show payoffs in the market in question.
+
+## Step 8, the repeat for N4: passes (2026-12-25)
+
+Seeds 4,100-5,099, both arms, build 19d4d6c, tool at cf18ae6, run once. Integrity passes, no diverged run. Report: `phase6_step8_N4_repeat_report` in `data/sim_results`.
+
+| Selective N4 | First check, 200 seeds | Repeat, 1,000 seeds (decides) | Limit |
+|---|---|---|---|
+| 1 informed shares, ratio | 0.379 [0.375, 0.382] | 0.379 [0.377, 0.380] | 0.6 |
+| 2 ANCHOR | -0.019 [-0.042, 0.005] | 0.004 [-0.007, 0.014] | +0.15 |
+| 3 ln distance from V | 0.421 [0.416, 0.427] | 0.421 [0.418, 0.424] | ln 2 |
+| 4 ST1, spread | **-0.025 [-0.062, 0.013], fail** | **0.010 [-0.007, 0.027], pass** | +-0.05 |
+| 4 ST2, depth | 0.003 [-0.006, 0.012] | -0.000 [-0.004, 0.004] | +-0.05 |
+| 4 ST3 | pass | pass | |
+
+- **Reported, not gated** (regression on the change in stressed share): d 0.0101, change in stressed share 0.0023, corr 0.881, adjusted 0.0043 +- 0.0080.
+- **What it shows:** the mean spread changes by less than 5% between the two windows, conditional on one learning run. Not that the drift is zero. Only the failed arm was repeated.
+- **Prediction:** right. **Cell D stays.** Steps 7 selective and the selective equilibrium check go ahead.
+
+**Prediction for the selective equilibrium check (3,700-3,899, before the run):** both the frozen and the joint check support an approximate equilibrium at 5,000 (80%), at least one of them only through the concentrated-play rule (75%). LOOK contains 0 (95%).
