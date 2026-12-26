@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 7 (packaging) is next. Phases 5 and 6 are approved and merged to master (2026-12-26). The headline test, the sensitivity grid and the charts are done (2026-12-26; `.10x/reviews/phase-6-walkthrough.md`). Phase 4c is merged to master.
+**Current Phase:** Phase 7 (packaging) is in progress on `phase-7-docs`: README, write-up and license are complete. Phases 5 and 6 are approved and merged to master (2026-12-26). The headline test, the sensitivity grid and the charts are done (2026-12-26; `.10x/reviews/phase-6-walkthrough.md`). Phase 4c is merged to master.
 **Last Updated:** 2026-12-26 by orchestrator (Opus)
 **Health:** On Track. Owed: one green CI run on master, once GitHub Actions minutes are back.
 
@@ -140,6 +140,12 @@
 - [x] Local suites, 2026-12-26: GCC release and MSVC 648 of 648 each; Python 1,995 passed, 3 skipped, plus one chart test added afterwards
 - [ ] Owed after the merge: one green CI run on master (Clang with ASan and WebAssembly run only there)
 - [x] User approval of Phase 6 and of the merge without a CI run (2026-12-26)
+
+### Phase 7 (branch `phase-7-docs`)
+- [x] MIT license, README and `docs/writeup.md` with the Phase 6 results; advisor fact-check (no wrong figure, 7 blocking wording items, all applied)
+- [ ] Charts to commit: recommended, waiting for the user
+- [ ] CI run owed on master's code: still refused on billing (checked 2026-12-26)
+- [ ] User approval to merge, and separately to make the repo public
 
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)

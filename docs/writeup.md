@@ -1,14 +1,12 @@
 # Equilibrium: model, method and results
 
-**Draft. Phase 6 is not finished, and every Phase 6 result is marked as pending.**
-
-This document explains what the simulator models, how the experiments were run, and what Phases 4 and 5 found. For build instructions, see the [README](../README.md).
+This document explains what the simulator models, how the experiments were run, and what they found. The main result is in [Phase 6](#phase-6-the-headline-test). For build instructions, see the [README](../README.md).
 
 ## The question
 
 A market maker earns the spread from ordinary traders and loses money to traders who know more than it does. It also carries inventory whose value can move against it. The project asks whether a maker that learned how to quote earns more than a well-chosen fixed spread, when the other makers in the book stay the same.
 
-Phase 6 answers that question and is pending. Phases 4 and 5 built and tested what it needs: a field of competing makers, a dealer with a usable rule, a learner, and a check on the prices the market produces.
+Phase 6 answers that question. The learned maker earned more when the other makers used a fixed spread, and less when they were learned dealers too. One of the two markets behind the second result failed a check once and passed one approved repeat. Phases 4 and 5 built and tested what Phase 6 needs: a field of competing makers, a dealer with a usable rule, a learner, and a check on the prices the market produces.
 
 ## The model
 
@@ -44,11 +42,11 @@ The shift has the form of the reservation price in Avellaneda and Stoikov (2008,
 
 ### Rules fixed before each result
 
-- **Thresholds first.** Each gated check has a limit, a sample size and a seed block committed before the run. A gate gets one attempt. A failure stays on the record.
-- **Separate seeds.** Tuning, learning and gate checks use separate seed blocks. Seeds from 1,000,000 up are reserved for the final test.
+- **Thresholds first.** Each gated check has a limit, a sample size and a seed block committed before the run. A gate gets one attempt. A failure stays on the record. One market check in Phase 6 was repeated once, with approval, and its failure is shown with the result.
+- **Separate seeds.** Tuning, learning and gate checks use separate seed blocks. Seeds from 1,000,000 up are reserved for the final test. Phase 6 used 1,000,000 to 1,039,699 once.
 - **Paired comparisons.** To compare two strategies, the simulator puts each in the same seat, against the same other agents, on the same seeds.
-- **Intervals.** They are 95% intervals from a percentile bootstrap over seeds with 10,000 resamples, unless the text says otherwise. Gated checks use one-sided bounds adjusted for the number of checks. The equilibrium checks in 4c must pass with both a Student-t bound and a bootstrap bound.
-- **Predictions first.** Expectations were written down before each gated run in Phases 4b and 4c, and the wrong ones are listed below.
+- **Intervals.** They are 95% intervals from a percentile bootstrap over seeds with 10,000 resamples, unless the text says otherwise. Gated checks use one-sided bounds adjusted for the number of checks. The equilibrium checks in 4c must pass with both a Student-t bound and a bootstrap bound. The four headline comparisons in Phase 6 share one error rate, so each has a 98.75% interval.
+- **Predictions first.** Expectations were written down before each gated run in Phases 4b and 4c, and before the headline test and the sensitivity grid in Phase 6. The wrong ones are listed below.
 
 ### Profit
 
@@ -76,7 +74,7 @@ Counterfactual regret minimisation (Zinkevich et al., 2007) is later work that a
 
 The reproducibility check for this phase ran after the attempt instead of before it. The record lists that as a process failure.
 
-The later phases use three makers at 16 as the *fixed field*. It is a stable background and not an equilibrium.
+The later phases use three makers at 16 as the *fixed field* in the frequent market. It is a stable background and not an equilibrium.
 
 ## Phase 4b: the dealer's rule
 
@@ -182,30 +180,110 @@ The optional comparison with SPY was not run.
 
 ## Phase 6: the headline test
 
-**Pending. No Phase 6 result is stated here.**
+The test puts a frozen learned maker and a fixed-spread maker in the same seat (seat 4), against the same three makers, on the same seeds. It ran once, on 39,700 test seeds that nothing else had used. The measure is profit marked to V.
 
-The plan compares a frozen learned maker with the best of 24 fixed half-spreads. Both take the same seat, against the same field, on the same test seeds. The comparison runs in four settings.
+### The setup
 
-| Field | Informed trading | Learned maker minus best fixed spread |
-|---|---|---|
-| Three fixed-spread makers | Frequent | Pending |
-| Three fixed-spread makers | Selective | Pending |
-| Three frozen learned dealers | Frequent | Pending |
-| Three frozen learned dealers | Selective | Pending |
+- **Two markets.** In the *frequent* market, used in all phases above, informed traders act on a mispricing of 3 ticks. In the *selective* market they wait for 12 ticks. The makers were tuned again and the learners trained again for the selective market.
+- **Two fields.** The other three makers are either fixed-spread makers (half-spread 16 in the frequent market and 20 in the selective one) or frozen learned dealers from the four-learner run of that market. In the selective market every learner settled on quoting behind the best rival with f = 1.
+- **A tuned rival.** The fixed-spread maker uses the best of 24 half-spreads, from 1 to 64 ticks. It was chosen on separate seeds for each of the four settings, by its mean edge.
+- **The number of seeds** came from a separate run that printed standard deviations and no means. The largest one, in setting A, sets the number for all four.
 
-Selective informed traders wait for a mispricing of 12 ticks instead of 3. The main measure is profit marked to V, with 95% and 98.75% intervals. The four settings will be reported together, whatever their sign.
+The selective market was picked because informed traders trade fewer shares in it. It was a fifth candidate, added after the first four failed the selection rule, and it was first called "informed-light". That name was wrong. The cost was measured only after the choice: informed trading there costs the other accounts about 25% more in total, mostly because the slowest informed trader stops losing money. The name changed after the first tuning results for fixed-spread makers in that market had been read, and before any learned payoff or strategy was. Two markets show whether the result holds twice. They do not show a trend.
 
-Also pending are the Sharpe ratio, the maximum drawdown, inventory and volume share of each maker, the charts, and the grid of volatility against informed activity.
+### The answer
+
+| | Other three makers | Informed trading | Fixed half-spread | Learned maker earns | Fixed maker earns | Learned minus fixed [98.75%] |
+|---|---|---|---|---|---|---|
+| A | Fixed spread | Frequent | 14 | 103,209 | 30,987 | **+72,222** [69,935, 74,623] |
+| B | Fixed spread | Selective | 19 | 53,379 | 6,728 | **+46,651** [45,183, 48,149] |
+| C | Learned dealers | Frequent | 64 | -4,640 | 4,440 | **-9,080** [-9,202, -8,956] |
+| D | Learned dealers | Selective | 64 | 1,104 | 2,750 | **-1,646** [-1,721, -1,571] |
+
+**Against fixed-spread makers, the learned maker earned more than the best fixed spread in both markets. Against learned dealers, it earned less in both markets.** The market in D failed its spread check once and passed one approved repeat, as described below.
+
+### Reading the losses in C and D
+
+In the frequent market, little profit is left when four dealers follow the same rules. In 4c, profit per share in that field was 0.055 ticks. It was not measured in the selective market. In C, seat 4 ended on a strategy that loses 4,640 per run, and it has no option to stop quoting. Not quoting would have earned 0.
+
+The winning rival in both settings quotes 64 ticks from the mid, the widest value tried. It gets about 0.1% of the makers' volume. In tuning, mean edge against the learned dealers kept rising with width, up to that limit. So the losses show that the seat does better by almost staying out of the market. They do not show that a fixed spread is a better way to make markets. In D, whose market failed its spread check once and passed one approved repeat, not quoting would have earned less than the learned maker's 1,104. There the very wide quote beats the learned maker and staying out does not.
+
+A win for a fixed spread does not contradict the equilibrium check in 4c. That check covers 12 strategies, and a 64-tick quote is not one of them.
+
+### The failed check in setting D
+
+Before the test, each market had to show a stable spread. The 95% interval for the change from the early to the late part of a run, as a log ratio, had to stay inside -0.05 to 0.05. The selective market with four learned dealers failed on 200 seeds, with -0.025 [-0.062, 0.013]. Every other check passed.
+
+The interval was too wide for the limit. A market with no drift at all would pass at that sample size only about half the time. This was worked out after the failure and should have been computed before the check. One repeat was approved, on 1,000 new seeds with the same limits, and a second failure would have dropped the setting. Only the market that failed was repeated. The repeat gave 0.010 [-0.007, 0.027] and passed. Two looks raise the chance of a false pass from 2.5% to at most about 5%.
+
+### Risk and volume
+
+These numbers are for seat 4 and are descriptive. The Sharpe ratio is the mean of the final profit over seeds divided by its standard deviation, and is not annualised. Drawdown is the largest fall in profit within a run, averaged over seeds. The [headline report](../.10x/sanity/phase-6-headline-report.md) gives a 95% interval for each value and each difference.
+
+| | Maker | Sharpe ratio | Maximum drawdown | Mean squared inventory (shares²) | Share of makers' volume |
+|---|---|---|---|---|---|
+| A | Learned | 7.82 | 3,511 | 200 | 86.0% |
+| A | Fixed, 14 | 0.17 | 180,077 | 237,420 | 62.9% |
+| B | Learned | 6.64 | 3,680 | 171 | 87.1% |
+| B | Fixed, 19 | 0.06 | 116,308 | 94,809 | 55.9% |
+| C | Learned | -0.73 | 9,633 | 135 | 21.0% |
+| C | Fixed, 64 | 0.62 | 6,401 | 367 | 0.10% |
+| D | Learned | 0.479 | 2,895 | 30 | 27.2% |
+| D | Fixed, 64 | 0.479 | 5,266 | 238 | 0.13% |
+
+The fixed-spread maker does not manage its inventory. In A and B it holds large positions, and most of its risk comes from them. In C the learned maker is worse on both risk measures, with a Sharpe ratio of -0.73 against 0.62 and a deeper drawdown. In D the two Sharpe ratios cannot be told apart: the difference is -0.0004 [-0.016, 0.015]. The market in D is the one that failed its spread check once and passed the repeat.
+
+### Is the large gap a bug?
+
+A result that looks too good was treated as a possible leak of V. The checks and their limits were set before the run and computed before any result was shown. In setting A the limit was a gap of 75,549 in edge, and the measured gap was 73,885, so the check did not fire, by a small margin. Two descriptive comparisons outside that check are just above the limit: the same test against a fixed maker at 10 (75,719) and the matching grid cell (75,602). All 204 integrity checks passed, and no run diverged.
+
+### The sensitivity grid
+
+The grid repeats setting A's comparison at three levels of volatility and four entry thresholds for informed traders, with 200 seeds each. It is descriptive. Nothing was refitted, and it says nothing about a field of learned dealers. Seat 4 plays the learner's most common strategy (join, s = 1, f = 1), which it used in 99.8% of its episodes.
+
+The table shows edge, learned minus fixed, with 95% intervals.
+
+| Volatility | Entry at 3 ticks | 6 ticks | 9 ticks | 12 ticks |
+|---|---|---|---|---|
+| × 0.5 | 12,895 [11,824, 13,975] | 11,410 [10,318, 12,511] | 12,040 [10,995, 13,082] | 13,065 [12,044, 14,098] |
+| × 1 | 75,602 [71,406, 79,707] | 71,788 [67,477, 76,019] | 71,523 [67,126, 75,760] | 71,028 [66,715, 75,231] |
+| × 2 | 320,659 [302,514, 338,908] | 322,807 [304,379, 341,100] | 320,779 [302,434, 339,291] | 320,070 [301,717, 338,386] |
+
+- **The learned maker earned more in all 12 cells,** and the gap is larger at higher volatility.
+- **The entry threshold makes no visible difference to the gap.** Within a row the intervals overlap, which does not prove that the gaps are equal. Both makers earn less when the threshold is higher.
+- **At double volatility most of the growth in the gap is the fixed maker's loss.** Its edge is between -142,054 and -235,912 per run. Its half-spread stays at 14 ticks while V moves about twice as far per step, which is a likely reason, but the grid does not test it.
+- **The comparison is not even at other volatilities.** The dealer's inventory shift uses a volatility that is almost fixed, so at half and double volatility it is wrong by design. Its floor does adapt during a run, and the fixed spread cannot. The grid does not separate these effects.
+- **The gap at double volatility is over four times the limit used for setting A.** It was examined as a possible defect, and none was found.
+
+The grid is read in edge because the fixed maker's inventory makes total profit very noisy at 200 seeds. Total profit shows a larger gap in every cell.
+
+### Predictions that were wrong
+
+All four headline signs were predicted correctly, and all four values fell inside their 80% ranges. Wrong predictions from tuning the selective market are in [its record](../.10x/sanity/phase-6-light-tuning.md). The grid's predictions were worse than the headline's:
+
+- The gap at half volatility would be 40,000 to 45,000. It was about 12,000.
+- The gap at double volatility would be 180,000 to 200,000. It was about 321,000.
+- The gap would shrink as the entry threshold rises. The intervals overlap.
+- At half volatility the fixed maker's edge would be above its value in the market it was tuned in (normal volatility, entry at 3 ticks: 28,779). That held only at the 3-tick threshold.
+- At least one cell at double volatility would fail a market check. None did.
 
 ## Limitations
 
 ### What the learning result does not show
 
-- There is one learning run per population, so the spread of outcomes across learning seeds is unknown.
+- There is one learning run per population, so the spread of outcomes across learning seeds is unknown. No interval in this document covers it.
+- Phase 6 compares seat 4 only. The seat was fixed before any learned strategy was read, and it is not typical. It earned the least of the four in 4c's evaluation and the most of the four in the selective market's check.
+- In settings C and D the other three dealers are frozen, and they learned against a dealer in seat 4. They do not react to the fixed-spread maker that replaces it. Each dealer draws its strategy independently, and the equilibrium check on joint play does not cover that.
+- The same equilibrium check on the selective market supports the claim at a tolerance of 5,000, with a possible gain of at most 858. The joint check passes only through the extended rule and reads "inconclusive" without it. The dealers there earn only between -2,485 and 1,096, so at that scale it says little.
+- The two markets used the same random seeds for learning, so they are not independent replications.
+- The number of seeds was set by setting A. In C and D even a small gap has an interval that excludes 0.
+- The rival was chosen on edge, while the learner trained on total profit.
+- The dealer's parameters for the frequent market were measured with a fixed-spread maker at 10 in the book, and not at 14, the rival used in Phase 6.
+- In the frequent market the slowest informed trader loses money on average.
 - The checks cover 12 strategies and one deviating dealer at a time.
 - A strategy is fixed for a whole run. Collusion that works by reacting to a rival cannot appear, so its absence means nothing.
 - Not quoting is not a strategy in the grid.
-- Learners train on profit marked to the true V. A real dealer sees V only with noise and delay.
+- Learners train on profit marked to the true V. The dealer's quotes never use V, but a real dealer could not be scored this way either, because it sees V only with noise and delay.
 - Learners train without an inventory penalty. With the penalty from 4b, the reading with one learner turns against the claim, and the reading with four becomes inconclusive.
 
 ### What is weak in the dealer and the market
@@ -250,7 +328,7 @@ Each entry was checked against the text of the paper for the claim made above. T
 
 ### Citations still to be checked
 
-This draft does not rely on these sources for any claim. Each needs a check against the original before it is cited.
+This document does not rely on these sources for any claim. Each needs a check against the original before it is cited.
 
 - Ho and Stoll (1981, 1983), for the effect of inventory on dealer quotes and for competition between dealers
 - Cont (2001), for the list of stylized facts
@@ -261,6 +339,7 @@ This draft does not rely on these sources for any claim. Each needs a check agai
 ## Where the evidence is
 
 - [Design spec](../.10x/specs/2026-11-11-equilibrium-design.md) and [decision records](../.10x/adrs/)
-- Phase reports for [4a](../.10x/reviews/phase-4a-walkthrough.md), [4b](../.10x/reviews/phase-4b-walkthrough.md), [4c](../.10x/reviews/phase-4c-walkthrough.md) and [5](../.10x/reviews/phase-5-walkthrough.md)
+- Phase reports for [4a](../.10x/reviews/phase-4a-walkthrough.md), [4b](../.10x/reviews/phase-4b-walkthrough.md), [4c](../.10x/reviews/phase-4c-walkthrough.md), [5](../.10x/reviews/phase-5-walkthrough.md) and [6](../.10x/reviews/phase-6-walkthrough.md)
+- The [headline report](../.10x/sanity/phase-6-headline-report.md) and the [grid report](../.10x/sanity/phase-6-grid-report.md)
 - Frozen thresholds and full result tables in [`.10x/sanity/`](../.10x/sanity/)
 - [Citation check record](../.10x/reviews/citations-check.md)

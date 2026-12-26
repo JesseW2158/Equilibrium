@@ -2,37 +2,62 @@
 
 > Each session overwrites "Current Handoff". Earlier handoffs are kept in the History section.
 
-## From: Orchestrator (Opus), Phase 6 session → To: Phase 7 session
+## From: Orchestrator (Opus), Phase 7 session → To: next Phase 7 session
+**Date:** 2026-12-26
+**Phase:** 7 (packaging), on branch `phase-7-docs` (worktree of the same name), master merged in. Not merged back.
+
+### Where things stand
+- **README, `docs/writeup.md` and the MIT license are complete**, with the Phase 6 results filled in. The advisor checked every number against the reports: no wrong figure, 7 wording items, all applied.
+- **CI is still refused** (checked 2026-12-26 12:58 by rerunning one Python job of run 51733817311): "recent account payments have failed or your spending limit needs to be increased". The user has to fix this under Billing & plans.
+- **Charts:** recommendation made to the user, waiting for the answer. None is committed.
+
+### Next steps, in order
+1. The user's answer on the charts. Commit the chosen PNGs under `docs/figures/` and link them from the README and the write-up.
+2. One full CI run on the code of master once billing works. Clang with ASan and WebAssembly have not run since 3724fca. The workflow runs on push and pull request only, so a push of this branch without `[skip ci]` does it: its code equals master's.
+3. **Ask the user** before merging to master, and again before making the repo public. Check the history for secrets and private paths before it goes public.
+4. Phase 8, the demo.
+
+### Rules that still apply
+- The headline test and the grid are run once. No rerun, no retuning, no new test seeds.
+- Every statement of cell D's result says that its market failed its spread check on 200 seeds and passed one approved repeat on 1,000.
+- GitHub Actions minutes: run checks locally, push rarely, mark docs-only commits `[skip ci]`.
+- Raw outputs are gitignored in the main checkout's `data/sim_results/`; the 12 charts are in `phase6_charts`.
+
+### Confirm with the user before doing
+- Any merge to `master`. Making the repo public (Phase 7). Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
+
+## Handoff History
+
+### Orchestrator (Opus), Phase 6 session → To: Phase 7 session (full text, 2026-12-26)
 **Date:** 2026-12-26
 **Phase:** Phases 5 and 6 are approved and merged to master (user, 2026-12-26), without a CI run.
 
-### Where things stand
+#### Where things stand
 - **Read first:** `.10x/reviews/phase-6-walkthrough.md`. It has the headline result, the grid, the wrong predictions, the limits, and what must be said with each number.
 - **Headline test** (once, seeds 1,000,000-1,039,699; report `.10x/sanity/phase-6-headline-report.md`): the adaptive maker earned more than the best fixed width against fixed-spread makers and less against learned dealers, in both markets. Test seeds are spent and closed.
 - **Sensitivity grid** (once, seeds 3,900-4,099; report `.10x/sanity/phase-6-grid-report.md`): more in E in all 12 cells. The volatility 2 gap was cleared by the advisor.
 - **Reviews:** advisor on the grid and walkthrough, 8 blocking text items, applied. Final reviewer on the branch, no blocking finding; the small ones are fixed except the missing CI run.
 - **Raw outputs** (gitignored, main checkout, `data/sim_results/`): `phase6_headline`, `phase6_headline_analysis`, `phase6_grid`, `phase6_charts` (12 PNGs), and the earlier `phase6_*`. The grid's per-seed `summary.csv` files are only on `home`, in `C:\eqb\g6_out\grid`.
 
-### Checks
+#### Checks
 - **CI:** no run since 3724fca, because the GitHub Actions minutes are used up. After it only one C++ file changed, `tests/apps/test_seed_manifest.cpp`. Local results on 2026-12-26: GCC release 648 of 648, MSVC 648 of 648, Python 1,995 passed and 3 skipped, plus one chart test added afterwards (that file: 28 passed), ruff clean.
 - Clang with ASan and the WebAssembly job run only on CI.
 
-### Next steps, in order
+#### Next steps, in order
 1. One CI run on master once GitHub Actions minutes are back. Fix what it finds.
 2. **Phase 7** on branch `phase-7-docs` (worktree of the same name; merge master into it first): draft README, `docs/writeup.md` and the license exist, with every Phase 6 result marked pending. Fill them from the walkthrough, keep its caveats (cell D's failed check, one learning run, seat 4), and choose which charts to commit.
 3. Phase 8, the demo.
 
-### Rules that still apply
+#### Rules that still apply
 - The headline test and the grid are run once. No rerun, no retuning, no new test seeds.
 - Every statement of cell D's result says that its market failed its spread check on 200 seeds and passed one approved repeat on 1,000.
 - GitHub Actions minutes: run checks locally, push rarely, mark docs-only commits `[skip ci]`.
 - **Long jobs on `home`:** start with `Invoke-CimMethod Win32_Process Create` over SSH, which survives the session. Its `prism` processes belong to the user.
 - **Codex on this laptop:** its Windows sandbox cannot open files. Inline the source and pass it on stdin.
 
-### Confirm with the user before doing
+#### Confirm with the user before doing
 - Any later merge to `master`. Making the repo public (Phase 7). Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
 
-## Handoff History
 
 ### Orchestrator (Opus), Phase 4c session 2 → Phase 5 and 6 sessions (full text, updated until 2026-12-26 01:50)
 **Date:** 2026-12-24
