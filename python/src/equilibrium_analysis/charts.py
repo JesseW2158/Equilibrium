@@ -304,11 +304,17 @@ def seat_swap_rows(report: dict[str, Any]) -> list[SwapRow]:
     return rows
 
 
+# What the plan requires with every statement of cell D's result
+CELL_D_LINE = f"\nCell D: {ph.CELL_D_NOTE.removeprefix('; ')}."
+
+
 def seat_swap_note(rows: Sequence[SwapRow]) -> str:
-    """What the plan requires with every statement of cell D's result."""
-    if not any(row.cell == "D" for row in rows):
-        return ""
-    return f"\nCell D: {ph.CELL_D_NOTE.removeprefix('; ')}."
+    return CELL_D_LINE if any(row.cell == "D" for row in rows) else ""
+
+
+def pnl_hist_note(arms: Sequence[Arm]) -> str:
+    """phase6_headline names an arm <cell>_adaptive or <cell>_w<width>."""
+    return CELL_D_LINE if any(arm.name.startswith("D_") for arm in arms) else ""
 
 
 @dataclass(frozen=True)
@@ -564,7 +570,8 @@ def plot_pnl_hist(args: argparse.Namespace) -> None:
         args.out,
         f"Final PnL of account {args.agent} (seat {args.agent - 1}) in two batches",
         "One count per seed. The two panels share their bins and both scales; dashed line: the "
-        f"batch's mean.\n{_seed_text(arms[0].seeds)}, the same in both batches.",
+        f"batch's mean.\n{_seed_text(arms[0].seeds)}, the same in both batches."
+        f"{pnl_hist_note(arms)}",
     )
 
 

@@ -279,6 +279,15 @@ def test_a_png_of_the_pnl_histograms(tmp_path) -> None:
     png(tmp_path / "c.png", "pnl-hist", "--a", str(a), "--b", str(b), "--agent", "2")
 
 
+def test_a_histogram_of_cell_d_says_that_its_market_failed_a_check_once() -> None:
+    def arm(name: str) -> charts.Arm:
+        return charts.Arm([1], np.zeros(1), "fixed", "label", name)
+
+    note = charts.pnl_hist_note([arm("D_adaptive"), arm("D_w64")])
+    assert "Cell D: this market failed its spread check on 200 seeds and passed one" in note
+    assert charts.pnl_hist_note([arm("C_adaptive"), arm("C_w64")]) == ""
+
+
 def test_a_png_of_the_regret_curves(tmp_path) -> None:
     for pop in charts.POPULATIONS:
         write_episodes(tmp_path / pop)
