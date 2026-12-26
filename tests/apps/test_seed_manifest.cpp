@@ -68,6 +68,16 @@ TEST_CASE("seed manifest: the committed file holds the ADR-011 and ADR-012 inter
     const er::SeedManifest m = repoManifest();
     CHECK(pairs(m.reserved) == P{{50000, 50999}, {51000, 59999}});
     CHECK(m.test_from == 1000000);
+    // Phase 6 headline test only: removed after the final reading.
+    REQUIRE(m.test_interval.has_value());
+    CHECK(m.test_interval->lo == 1000000);
+    CHECK(m.test_interval->hi == 1039699);
+    for (const SeedMode mode : kModes) {
+        CAPTURE(static_cast<int>(mode));
+        CHECK(accepted(m, mode, 1000000, 39700) == (mode == SeedMode::Evaluate));
+        CHECK(!accepted(m, mode, 1039699, 2));
+        CHECK(!accepted(m, mode, 1100000, 1));  // the void block
+    }
     CHECK(pairs(intervalsOf(m, SeedMode::Learn)) == P{{60000, 99999}});
     CHECK(pairs(intervalsOf(m, SeedMode::Plumbing)) == P{{1600, 1699}, {1950, 1999}});
     CHECK(pairs(intervalsOf(m, SeedMode::Pilot)) == P{{1500, 1599}, {2800, 2899}});
