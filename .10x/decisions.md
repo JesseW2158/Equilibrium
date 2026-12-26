@@ -1125,3 +1125,9 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 ### 2026-12-26 — User makes the repo public and approves the Phase 7 merge
 - The user made the GitHub repository public and said "go ahead and merge" for `phase-7-docs` into `master`, with a CI run.
 - Scan of the whole history before the merge, by pattern: no key, token, password or credential file. Commit metadata shows the author's two Gmail addresses.
+
+### 2026-12-26 — Phase 8a: interfaces, demo seeds and the release check
+- Branch `phase-8a-wasm` off master 97bb301. Interfaces in ADR-013 and `web/`; advisor review 1: changes required, 8 blocking, applied (`.10x/reviews/phase-8a-advisor-reviews.md`). No `core/` or `io/` header changes.
+- **Demo seeds 100,000-999,999: approved by the user** ("Approve", to assigning the range to the demo for tests and a 200-seed crash check). Note in ADR-006.
+- **Release check, rule fixed before any run:** 4 markets by volatility 0.5, 1 and 2, seeds 100,000-100,199, through `runMarket` in the WebAssembly build under Node; counts of halted and diverged runs only. A combination at 0.5 or 2 with any such run is not offered; one at volatility 1 stops the work and goes to the user.
+- **Emscripten 3.1.74 -> 6.0.13** in CI, to match the local install, because the golden file holds for one version. `core_smoke` gives 2,068 trades with both.
