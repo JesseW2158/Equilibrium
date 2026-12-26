@@ -15,3 +15,24 @@
 | 8 | C signatures unspecified; `int64_t` and stack strings would break | ADR-013 item 2 |
 
 Non-blocking items 9 to 17 are all applied, in the drafts or in the implementation brief.
+
+## Review 2 (2026-12-26, Opus): phase exit, code at e53dbd2
+**Verdict:** APPROVE, no blocking item, on condition that CI is green before the merge. All eight blocking items of review 1 confirmed applied. The `dead` event, added after review 1, approved.
+
+| # | Non-blocking item | Applied |
+|---|---|---|
+| 1 | The off-base caveat of `fixed-frequent` suggested that the spread was checked there | text corrected, data regenerated; configs and mixes unchanged |
+| 2 | Empty or missing caveat lists were accepted | the worker refuses them before the module loads |
+| 3 | The config was not checked against its recorded hash | native test |
+| 4 | No test tied the strategy draw to the evaluation's | native test, 4,000 demo seeds per market, config only |
+| 5 | ADR-013 did not mention the `dead` event | item 10 |
+
+## Final review (2026-12-26, `final-reviewer`, Opus): 97bb301..e53dbd2
+No critical or high finding.
+
+| Severity | Item | Applied |
+|---|---|---|
+| Medium | A command that could not be cloned stayed pending; for `start` that held back every later snapshot | fixed, test |
+| Low | A dead client still passed on snapshots, and its worker kept running | fixed, test |
+| Low | Comments: never throws, 2^53, test count | corrected |
+| Low | `parseObject` nearly duplicates a private helper of `io` | left: sharing it needs an `io/` header change |

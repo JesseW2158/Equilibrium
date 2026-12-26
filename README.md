@@ -97,13 +97,13 @@ uv run pytest
 
 ## Find your way around
 
-`core/` holds the simulator and the learner. `apps/runner/` is the command-line program, `python/` the analysis, and `configs/` the exact configurations behind each result. Decision records, frozen thresholds and phase reports are in `.10x/`.
+`core/` holds the simulator and the learner. `apps/runner/` is the command-line program, `python/` the analysis, `web/` the WebAssembly bindings for the demo, and `configs/` the exact configurations behind each result. Decision records, frozen thresholds and phase reports are in `.10x/`.
 
 ## Status
 
-The simulator, the learner and the analysis are done. The planned watch-only browser demo is not built.
+The simulator, the learner and the analysis are done. The watch-only browser demo has its WebAssembly module and worker (`web/`). Its page is not built yet.
 
-CI builds and tests every push with GCC, Clang with sanitizers, MSVC, WebAssembly and Python. The WebAssembly job runs a smoke test and not the full test suite.
+CI builds and tests every push with GCC, Clang with sanitizers, MSVC, WebAssembly and Python. The WebAssembly job runs a smoke test and the demo module's own tests, not the full test suite.
 
 ## License
 

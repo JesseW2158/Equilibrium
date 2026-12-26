@@ -1131,3 +1131,19 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 - **Demo seeds 100,000-999,999: approved by the user** ("Approve", to assigning the range to the demo for tests and a 200-seed crash check). Note in ADR-006.
 - **Release check, rule fixed before any run:** 4 markets by volatility 0.5, 1 and 2, seeds 100,000-100,199, through `runMarket` in the WebAssembly build under Node; counts of halted and diverged runs only. A combination at 0.5 or 2 with any such run is not offered; one at volatility 1 stops the work and goes to the user.
 - **Emscripten 3.1.74 -> 6.0.13** in CI, to match the local install, because the golden file holds for one version. `core_smoke` gives 2,068 trades with both.
+
+### 2026-12-26 — Phase 8a: release check result
+- Run once, on the WebAssembly build of e53dbd2 (Emscripten 6.0.13, `equilibrium.wasm` SHA-256 915d2dbd...4d17, Node 24.21), seeds 100,000-100,199. Halted and diverged runs, out of 200 each:
+
+| Market | Volatility 0.5 | 1 | 2 |
+|---|---|---|---|
+| fixed-frequent | 0 halted, 0 diverged | 0, 0 | 0, 0 |
+| fixed-selective | 0, 0 | 0, 0 | 0, 0 |
+| learned-frequent | 0, 0 | 0, 0 | 0, 0 |
+| learned-selective | 0, 0 | 0, 0 | 0, 0 |
+
+- By the rule fixed before the run, every market offers all three levels. 0 of 200 bounds the rate below about 1.5% (95%), so a visitor can still meet such a run, and it is flagged.
+- The check counted those two things only. Nothing was read about who earned more.
+
+### 2026-12-26 — Phase 8a: a `dead` event added after the header review
+- The reviewed protocol told the page that the module had died only in answer to a command. If it died while playing, the page would have shown a frozen market with no reason. The worker now also posts one `dead` event, and the client has `onDead`.
