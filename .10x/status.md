@@ -156,7 +156,7 @@
 - [x] Advisor exit review: APPROVE; final review: 1 medium and small items, fixed
 - [x] Local: GCC release and MSVC 664 of 664; wrapper 39 of 39; module 6 of 6
 - [x] CI run 52004980107 green on all 7 jobs at e53dbd2, before the review fixes
-- [ ] CI run on the review fixes
+- [x] CI run 52010935083 green on all 7 jobs at 0d3ab8f, the final code
 - [ ] User approval of 8a and of the merge
 
 ### Awaiting (Phase 0)
