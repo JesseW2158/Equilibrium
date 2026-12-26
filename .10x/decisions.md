@@ -1058,3 +1058,12 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 
 ### 2026-12-25 — The repeat of step 8 passes for selective N4; cell D stays
 - ST1 0.010 [-0.007, 0.027] on 4,100-5,099 (n = 1,000), after -0.025 [-0.062, 0.013] on 3,300-3,499. Every other condition and integrity pass. Run once, at cf18ae6 with build 19d4d6c. Table: `.10x/sanity/phase-6-light-tuning.md`.
+
+### 2026-12-25 — Step 7 selective (baseline 64) and the selective equilibrium check
+- Baseline for cell D: 64, mean E 2,448 [2,271, 2,630] on 2,900-3,099, about 53 shares per run. Close to not quoting.
+- Equilibrium check on 3,700-3,899: frozen and joint both support at 5,000 (largest bounds 20 and 858); the joint one only through the concentrated-play rule. The seats earn between -2,485 and 1,096, so the tolerance is large against them.
+
+### 2026-12-25 — Headline power run: arms fixed before it
+- `configs/phase6/headline_arms.json` holds the ten arms with config, learn and mixes hashes. The selective mixes are committed byte for byte as `configs/phase6/mixes/{FF,N4}.json` (SHA-256 1fb98b7a...48b88 and 185e289f...78b1).
+- Power run on 3,300-3,499 with build 19d4d6c, one file per cell, sd only. Seat 4 against 14, 19, 64 and 64.
+- **Prediction:** the largest sd is in cell A or B, between 120,000 and 260,000, so n is between 15,000 and 50,000 (80%). Cells C and D have smaller sds, because a 64-tick maker barely trades (85%).

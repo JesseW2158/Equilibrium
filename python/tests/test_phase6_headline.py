@@ -1265,3 +1265,22 @@ def test_the_bootstrap_at_50000_seeds_holds_no_resample_matrix() -> None:
     tracemalloc.stop()
     assert math.isfinite(result["diff_98_75"]["low"])
     assert peak < 30e6  # one resample at a time; 10,000 x 50,000 indices would be 4 GB
+
+
+def test_the_committed_arms_file_is_the_plans_and_its_mixes_have_their_hashes() -> None:
+    entries = json.loads(
+        (h.pl.REPO / "configs" / "phase6" / "headline_arms.json").read_text(encoding="utf-8")
+    )["arms"]
+    arms = h.load_arms(entries)
+    assert list(arms) == [
+        "A_adaptive", "A_w14", "A_w10",
+        "B_adaptive", "B_w19", "B_w16",
+        "C_adaptive", "C_w64",
+        "D_adaptive", "D_w64",
+    ]  # fmt: skip
+    for arm in arms.values():
+        assert ld.fnv1a64(arm.mixes.read_bytes()) == arm.mixes_hash
+        learned = json.loads(arm.mixes.read_text(encoding="utf-8"))
+        assert learned["config_hash"] == arm.config_hash
+        assert learned["learn_hash"] == arm.learn_hash
+        assert learned["complete"] is True and learned["episodes_run"] == 40_000

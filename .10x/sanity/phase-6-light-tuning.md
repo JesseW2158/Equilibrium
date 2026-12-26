@@ -240,3 +240,29 @@ Seeds 4,100-5,099, both arms, build 19d4d6c, tool at cf18ae6, run once. Integrit
 - **Prediction:** right. **Cell D stays.** Steps 7 selective and the selective equilibrium check go ahead.
 
 **Prediction for the selective equilibrium check (3,700-3,899, before the run):** both the frozen and the joint check support an approximate equilibrium at 5,000 (80%), at least one of them only through the concentrated-play rule (75%). LOOK contains 0 (95%).
+
+## Step 7, selective regime: result (2026-12-25)
+
+4,800 runs on 2,900-3,099, none refused or failed. mixes_hash c34a1b73bd11774f. Report: `phase6_step7_light_report` in `data/sim_results`.
+
+| w' | 1 | 4 | 10 | 14 | 19 | 20 | 24 | 32 | 48 | **64** |
+|---|---|---|---|---|---|---|---|---|---|---|
+| mean E | -231,784 | -84,671 | -20,908 | -7,907 | -1,605 | -1,096 | 80 | 929 | 1,789 | **2,448** |
+| volume per run, shares | 35,920 | 10,613 | 1,941 | 672 | 240 | 205 | 125 | 78 | 59 | 53 |
+
+- **The baseline for cell D is 64**, 2,448 [2,271, 2,630], the edge of the grid, 659 [534, 789] ahead of 48. About 53 shares in 9 fills per run: **close to not quoting**, as in the frequent market.
+- **Predictions:** all right.
+
+## Selective equilibrium check: result (2026-12-25, reported, not gated)
+
+Seeds 3,700-3,899, build 19d4d6c. All integrity items pass, no diverged run, LOOK contains 0. Output: `phase6_check_selective` and `phase6_check_selective_analysis`.
+
+| Check | Reading | Largest bound on a gain | Without the concentrated-play rule |
+|---|---|---|---|
+| 3, frozen mixes | supports, discriminates | 20 | supports |
+| 3b, joint play | supports, discriminates | 858 (seat 4) | **inconclusive** |
+
+- delta = 5,000 is large here. The seats' mean payoffs are 1,096, -2,345, 971 and -2,485, and D is 6,218 to 6,463. For seat 4 the joint bound is 0.78 of its mean payoff, so the joint check says little at the scale of what seat 4 earns.
+- Conditional on one learning run. Not a Nash equilibrium, and nothing about strategies outside the grid.
+- **Before cell D's run:** seat 4 earns about 1,100 here and its rival about 2,400 (on other seeds), so the adaptive maker is expected to come out slightly behind, by an amount below the 2,000 half-width the test aims for. "No difference shown" is the likeliest reading.
+- **Predictions:** all right.
