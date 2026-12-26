@@ -1100,3 +1100,6 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 - **Predictions:** all four signs right and all four estimates inside their 80% ranges (A 72,222 in 68,000-82,000; B 46,651 in 44,000-54,000; C -9,080 in -9,700 to -8,300; D -1,646 in -1,700 to -900, near its edge). Trigger (b) was given 45% and did not fire.
 - Report: `.10x/sanity/phase-6-headline-report.md`; raw output `data/sim_results/phase6_headline`, `phase6_headline_analysis`.
 - The test interval is removed from `configs/seeds.json` with this entry, as planned. The test seeds are spent.
+
+### 2026-12-26 — The sensitivity grid runs on the home laptop
+- The user asked for it, to keep this laptop free overnight. Same code (an archive of this commit), the runner of build 19d4d6c already there (SHA-256 70157e37...6d175), whose output is byte-identical to the headline build's. Predictions are in the grid plan and committed before the run.
