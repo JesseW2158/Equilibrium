@@ -116,6 +116,10 @@ Every learner played one strategy in at least 99.77% of its 40,000 episodes. The
 | Four learners | 6 | behind, s = 4, f = 0 | 5,649 ± 452 |
 | Four learners | 7 | behind, s = 4, f = 1 | 2,375 ± 336 |
 
+The chart shows each learner's average regret per episode. FF is the fixed field with one learner, and N1, N2 and N4 are one, two and four learners. The straight lines on the right mean that the total regret no longer changed, because the learner had settled on one strategy. Low regret in training is not evidence of an equilibrium. The next section tests that on other seeds.
+
+![Average regret per episode for each of the eight learners, on logarithmic axes. All eight fall to below 2 tick-shares after 40,000 episodes.](figures/regret.png)
+
 ### Can a dealer do better by switching?
 
 | Check | Result (98.75% bound) | Limit |
@@ -138,6 +142,8 @@ This part is reported and not gated. Each row is one learning run.
 | 1 | 12.82 | 2.28 |
 | 2 | 10.09 | 1.12 |
 | 4 | 8.07 | 0.055 [0.038, 0.073] |
+
+![Mean quoted spread of the dealers with one, two and four learning dealers: 12.82, 10.09 and 8.07 ticks.](figures/spread_n.png)
 
 With four dealers, profit per share is below the competitive benchmark of half a tick. The quoted spread points the other way. It is 3.72 [3.68, 3.76] ticks above the benchmark built from the dealers' measured adverse selection. Profit per share was named the primary measure before any run, because quotes that never trade also count in the quoted spread.
 
@@ -200,6 +206,10 @@ The selective market was picked because informed traders trade fewer shares in i
 | C | Learned dealers | Frequent | 64 | -4,640 | 4,440 | **-9,080** [-9,202, -8,956] |
 | D | Learned dealers | Selective | 64 | 1,104 | 2,750 | **-1,646** [-1,721, -1,571] |
 
+![Difference in profit between the learned maker and the best fixed spread in settings A to D, with 98.75% intervals. It is positive in A and B and negative in C and D.](figures/seat_swap.png)
+
+*In this chart, "adaptive" is the learned maker, and "field" means the other three makers.*
+
 **Against fixed-spread makers, the learned maker earned more than the best fixed spread in both markets. Against learned dealers, it earned less in both markets.** The market in D failed its spread check once and passed one approved repeat, as described below.
 
 ### Reading the losses in C and D
@@ -232,6 +242,12 @@ These numbers are for seat 4 and are descriptive. The Sharpe ratio is the mean o
 | D | Fixed, 64 | 0.479 | 5,266 | 238 | 0.13% |
 
 The fixed-spread maker does not manage its inventory. In A and B it holds large positions, and most of its risk comes from them. In C the learned maker is worse on both risk measures, with a Sharpe ratio of -0.73 against 0.62 and a deeper drawdown. In D the two Sharpe ratios cannot be told apart: the difference is -0.0004 [-0.016, 0.015]. The market in D is the one that failed its spread check once and passed the repeat.
+
+The histograms show the final profit of seat 4 on each test seed, in setting A and then in setting C. The learned maker is in the upper panel of each and is labelled "competitive dealer". The two charts have different scales.
+
+![Final profit per seed in setting A. The learned maker's profit is concentrated around a mean of 103,209. The fixed maker's is spread widely around a mean of 30,987, with a long left tail.](figures/pnl_hist_A.png)
+
+![Final profit per seed in setting C. The learned maker's mean is -4,640 and the fixed maker's is 4,440.](figures/pnl_hist_C.png)
 
 ### Is the large gap a bug?
 

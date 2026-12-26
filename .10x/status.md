@@ -143,7 +143,8 @@
 
 ### Phase 7 (branch `phase-7-docs`)
 - [x] MIT license, README and `docs/writeup.md` with the Phase 6 results; advisor fact-check (no wrong figure, 7 blocking wording items, all applied)
-- [ ] Charts to commit: recommended, waiting for the user
+- [x] Five charts committed in `docs/figures/` (user, 2026-12-26)
+- [x] Local Python suite on the merged branch, 2026-12-26: 1,992 passed, 7 skipped (no built runner or old data in this worktree)
 - [ ] CI run owed on master's code: still refused on billing (checked 2026-12-26)
 - [ ] User approval to merge, and separately to make the repo public
 

@@ -17,6 +17,10 @@ One seat was switched between the learned maker and the best of 24 fixed spreads
 | C | Learned dealers | Frequent | -4,640 | 4,440 | **-9,080** [-9,202, -8,956] |
 | D | Learned dealers | Selective | 1,104 | 2,750 | **-1,646** [-1,721, -1,571] |
 
+![Difference in profit between the learned maker and the best fixed spread in the four settings, with 98.75% intervals. It is positive in A and B and negative in C and D.](docs/figures/seat_swap.png)
+
+*In the chart, "adaptive" is the learned maker, and "fixed field" and "learned field" are the other three makers.*
+
 - **In C the learned maker loses money.** It would have earned more by not quoting at all.
 - **In C and D the best fixed spread hardly trades.** It quotes 64 ticks from the mid and gets about 0.1% of the makers' volume. The result is that the seat does better by almost staying out, and not that a fixed spread is a better way to make markets.
 - **The market in D failed its spread check once,** on 200 seeds, and passed one approved repeat on 1,000 new seeds.

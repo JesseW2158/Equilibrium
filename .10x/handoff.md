@@ -9,13 +9,12 @@
 ### Where things stand
 - **README, `docs/writeup.md` and the MIT license are complete**, with the Phase 6 results filled in. The advisor checked every number against the reports: no wrong figure, 7 wording items, all applied.
 - **CI is still refused** (checked 2026-12-26 12:58 by rerunning one Python job of run 51733817311): "recent account payments have failed or your spending limit needs to be increased". The user has to fix this under Billing & plans.
-- **Charts:** recommendation made to the user, waiting for the answer. None is committed.
+- **Charts:** five are committed in `docs/figures/` (user, 2026-12-26): `seat_swap` (README and write-up), `pnl_hist_A`, `pnl_hist_C`, `spread_n`, `regret` (write-up). They are copies of the files in `phase6_charts`.
 
 ### Next steps, in order
-1. The user's answer on the charts. Commit the chosen PNGs under `docs/figures/` and link them from the README and the write-up.
-2. One full CI run on the code of master once billing works. Clang with ASan and WebAssembly have not run since 3724fca. The workflow runs on push and pull request only, so a push of this branch without `[skip ci]` does it: its code equals master's.
-3. **Ask the user** before merging to master, and again before making the repo public. Check the history for secrets and private paths before it goes public.
-4. Phase 8, the demo.
+1. One full CI run on the code of master once billing works. Clang with ASan and WebAssembly have not run since 3724fca. The workflow runs on push and pull request only, so a push of this branch without `[skip ci]` does it: its code equals master's.
+2. **Ask the user** before merging to master, and again before making the repo public. Check the history for secrets and private paths before it goes public.
+3. Phase 8, the demo.
 
 ### Rules that still apply
 - The headline test and the grid are run once. No rerun, no retuning, no new test seeds.
