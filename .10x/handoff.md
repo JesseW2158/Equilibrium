@@ -2,28 +2,25 @@
 
 > Each session overwrites "Current Handoff". Earlier handoffs are kept in the History section.
 
-## From: Orchestrator (Opus), Phase 7 session → To: next Phase 7 session
+## From: Orchestrator (Opus), Phase 7 session → To: Phase 8 session
 **Date:** 2026-12-26
-**Phase:** 7 (packaging), on branch `phase-7-docs` (worktree of the same name), master merged in. Not merged back.
+**Phase:** 7 (packaging), approved and merged to master (user, 2026-12-26).
 
 ### Where things stand
 - **README, `docs/writeup.md` and the MIT license are complete**, with the Phase 6 results filled in. The advisor checked every number against the reports: no wrong figure, 7 wording items, all applied.
-- **CI is still refused** (checked 2026-12-26 12:58 by rerunning one Python job of run 51733817311): "recent account payments have failed or your spending limit needs to be increased". The user has to fix this under Billing & plans.
+- **CI is green again.** The repo is public since 2026-12-26 (user), and run 51993766149 on `phase-7-docs` passed all 7 jobs, Clang with ASan and WebAssembly included. Its code equals master's, so the run owed since 3724fca is done.
 - **Charts:** five are committed in `docs/figures/` (user, 2026-12-26): `seat_swap` (README and write-up), `pnl_hist_A`, `pnl_hist_C`, `spread_n`, `regret` (write-up). They are copies of the files in `phase6_charts`.
 
 ### Next steps, in order
-1. One full CI run on the code of master once billing works. Clang with ASan and WebAssembly have not run since 3724fca. The workflow runs on push and pull request only, so a push of this branch without `[skip ci]` does it: its code equals master's.
-2. **Ask the user** before merging to master, and again before making the repo public. Check the history for secrets and private paths before it goes public.
-3. Phase 8, the demo.
+1. Phase 8, the demo.
 
 ### Rules that still apply
 - The headline test and the grid are run once. No rerun, no retuning, no new test seeds.
 - Every statement of cell D's result says that its market failed its spread check on 200 seeds and passed one approved repeat on 1,000.
-- GitHub Actions minutes: run checks locally, push rarely, mark docs-only commits `[skip ci]`.
 - Raw outputs are gitignored in the main checkout's `data/sim_results/`; the 12 charts are in `phase6_charts`.
 
 ### Confirm with the user before doing
-- Any merge to `master`. Making the repo public (Phase 7). Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
+- Any later merge to `master`. Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
 
 ## Handoff History
 

@@ -103,7 +103,7 @@ uv run pytest
 
 The simulator, the learner and the analysis are done. The planned watch-only browser demo is not built.
 
-CI is set up for GCC, Clang with sanitizers, MSVC, WebAssembly and Python. It last passed at commit `3724fca`. GitHub has refused every job since `6a6ab2f` because of an account limit. Later commits were tested locally with GCC, MSVC and Python. The Clang and WebAssembly jobs have not run on them. One C++ file changed in that time, and it is a test.
+CI builds and tests every push with GCC, Clang with sanitizers, MSVC, WebAssembly and Python. The WebAssembly job runs a smoke test and not the full test suite.
 
 ## License
 

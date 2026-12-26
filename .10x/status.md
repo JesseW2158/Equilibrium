@@ -1,9 +1,9 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 7 (packaging) is in progress on `phase-7-docs`: README, write-up and license are complete. Phases 5 and 6 are approved and merged to master (2026-12-26). The headline test, the sensitivity grid and the charts are done (2026-12-26; `.10x/reviews/phase-6-walkthrough.md`). Phase 4c is merged to master.
+**Current Phase:** Phase 8 (the demo) is next. Phase 7 (packaging) is approved and merged to master (2026-12-26), and the repo is public. Phases 5 and 6 are approved and merged to master (2026-12-26). The headline test, the sensitivity grid and the charts are done (2026-12-26; `.10x/reviews/phase-6-walkthrough.md`). Phase 4c is merged to master.
 **Last Updated:** 2026-12-26 by orchestrator (Opus)
-**Health:** On Track. Owed: one green CI run on master, once GitHub Actions minutes are back.
+**Health:** On Track.
 
 ## Progress
 
@@ -138,14 +138,14 @@
 - [x] Twelve charts in `data/sim_results/phase6_charts`; walkthrough `.10x/reviews/phase-6-walkthrough.md`
 - [x] Advisor review of the grid and walkthrough (8 blocking text items, all applied; the volatility 2 gap cleared); final review of the branch (no blocking finding, 5 small ones: 4 fixed, the missing CI run is open)
 - [x] Local suites, 2026-12-26: GCC release and MSVC 648 of 648 each; Python 1,995 passed, 3 skipped, plus one chart test added afterwards
-- [ ] Owed after the merge: one green CI run on master (Clang with ASan and WebAssembly run only there)
+- [x] Owed after the merge: one green CI run (done in Phase 7, run 51993766149)
 - [x] User approval of Phase 6 and of the merge without a CI run (2026-12-26)
 
 ### Phase 7 (branch `phase-7-docs`)
 - [x] MIT license, README and `docs/writeup.md` with the Phase 6 results; advisor fact-check (no wrong figure, 7 blocking wording items, all applied)
 - [x] Five charts committed in `docs/figures/` (user, 2026-12-26)
 - [x] Local Python suite on the merged branch, 2026-12-26: 1,992 passed, 7 skipped (no built runner or old data in this worktree)
-- [ ] CI run owed on master's code: still refused on billing (checked 2026-12-26)
+- [x] CI run 51993766149 green on all 7 jobs (2026-12-26); its code equals master's, so the owed run is done
 - [x] User approved the merge and made the repo public (2026-12-26)
 
 ### Awaiting (Phase 0)
@@ -162,7 +162,7 @@
 - [x] Phase 4c — Learner and equilibrium checks (attempt 1 PASS; approved and merged 2026-12-24)
 - [x] Phase 5 — Stylized facts (approved 2026-12-24, without the SPY comparison; merged with Phase 6 on 2026-12-26)
 - [x] Phase 6 — Analysis (approved and merged 2026-12-26)
-- [ ] Phase 7 — Packaging
+- [x] Phase 7 — Packaging (approved and merged 2026-12-26; repo public)
 - [ ] Phase 8 — Watch-only demo (8a bindings in this repo, 8b page in `RevisedPortfolioWebsite`)
 
 ### Not applicable (lean process)
