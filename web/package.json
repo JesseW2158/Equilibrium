@@ -1,0 +1,19 @@
+{
+  "name": "equilibrium-demo",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
+    "dist": "npm run build && node scripts/assemble.mjs",
+    "test": "node --test \"wrapper/test/*.test.ts\"",
+    "test:module": "node scripts/build-data.mjs --check && node --test test/module.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2"
+  }
+}

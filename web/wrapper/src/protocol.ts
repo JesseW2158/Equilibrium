@@ -147,8 +147,8 @@ export interface DemoData {
   markets: MarketData[];
 }
 
-// Messages. Every command gets exactly one 'reply' or 'error' with its id; 'snapshot' and
-// 'progress' are events in between.
+// Messages. Every command gets exactly one 'reply' or 'error' with its id; 'snapshot',
+// 'progress' and 'dead' are events.
 //   start         leaves the run paused at step 0 and replaces the current run.
 //   play          posts snapshots until pause, total_steps or a halt; again: changes the speed.
 //   batch         refused at once if count < 1 or the last seed is past DEMO_SEEDS.last. One
@@ -181,7 +181,8 @@ export interface Replies {
 /**
  * invalid: the command was refused and nothing changed. cancelled: a batch stopped by
  * cancel_batch. dead: the module aborted (or ran out of memory); every later command fails
- * the same way, and the page must create a new worker.
+ * the same way, and the page must create a new worker. A 'dead' event says so once, also when
+ * it happened while playing and no command is waiting.
  */
 export type ErrorCode = 'invalid' | 'cancelled' | 'dead';
 
@@ -191,4 +192,5 @@ export type FromWorker =
   | { type: 'reply'; id: number; value: Replies[keyof Replies] }
   | { type: 'error'; id: number; code: ErrorCode; message: string }
   | { type: 'snapshot'; snapshot: Snapshot }
+  | { type: 'dead'; message: string }
   | { type: 'progress'; id: number; done: number; total: number };

@@ -7,3 +7,5 @@ __pycache__/
 *.egg-info/
 CMakeUserPresets.json
 .claude/worktrees/
+web/node_modules/
+web/dist/
