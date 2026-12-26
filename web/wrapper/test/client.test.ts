@@ -165,6 +165,30 @@ test('a dead module is reported once, by its event or by the worker failing', as
   assert.deepEqual(reasons, ['aborted']);
 });
 
+test('a command that cannot be sent is rejected and does not silence the snapshots', async () => {
+  const worker = new StubWorker();
+  const client = new DemoClient(worker);
+  const steps: number[] = [];
+  client.onSnapshot((s) => steps.push(s.step));
+  const post = worker.postMessage.bind(worker);
+  worker.postMessage = () => {
+    throw new Error('could not be cloned');
+  };
+  await assert.rejects(client.start(request, 1), /could not be cloned/);
+  worker.postMessage = post;
+  worker.emit({ type: 'snapshot', snapshot: snapshot(7) });
+  assert.deepEqual(steps, [7]);
+});
+
+test('a dead client terminates its worker and passes on nothing more', () => {
+  const worker = new StubWorker();
+  const client = new DemoClient(worker);
+  client.onSnapshot(() => assert.fail('a snapshot after the death'));
+  worker.fail('boom');
+  assert.ok(worker.terminated);
+  worker.emit({ type: 'snapshot', snapshot: snapshot(8) });
+});
+
 test('dispose is not reported as a death', () => {
   const client = new DemoClient(new StubWorker());
   client.onDead(() => assert.fail('reported'));

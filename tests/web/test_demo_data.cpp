@@ -1,6 +1,7 @@
 // The frozen data file and the config a request runs (ADR-013).
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -10,8 +11,10 @@
 #include <nlohmann/json.hpp>
 
 #include "equilibrium/config.hpp"
+#include "equilibrium/learn/frozen.hpp"
 #include "equilibrium_io/config_json.hpp"
 #include "equilibrium_web/demo_data.hpp"
+#include "output.hpp"
 #include "web_test_support.hpp"
 
 using equilibrium::Config;
@@ -56,6 +59,45 @@ TEST_CASE("web data: every market equals its committed sources", "[web]") {
         CHECK(market.learning_seats ==
               mixes.at("learning_seats").get<std::vector<std::size_t>>());
         CHECK(market.volatilities == entry.at("volatilities").get<std::vector<double>>());
+        CHECK(equilibrium::runner::configHash(market.config) ==
+              entry.at("sources").at("config_hash").get<std::string>());
+    }
+}
+
+// Config only, no simulation: a draw that always took the most-played strategy, or took another
+// seed, would pass the golden test, because the learned mixes are close to pure.
+TEST_CASE("web data: the strategies are drawn as the evaluation draws them", "[web]") {
+    const std::vector<DemoMarket> markets = demoMarkets();
+    const Json file = Json::parse(web_test::dataText());
+    for (std::size_t i = 0; i < markets.size(); ++i) {
+        const Json sources = file.at("markets").at(i).at("sources");
+        INFO(markets[i].id);
+        const Config base = repoConfig(sources.at("config").get<std::string>());
+        const Json learned =
+            Json::parse(web_test::repoFile(sources.at("mixes").get<std::string>()));
+        const auto seats = learned.at("learning_seats").get<std::vector<std::size_t>>();
+        const auto mixes =
+            learned.at("average_mixes").get<std::vector<std::vector<double>>>();
+        std::vector<std::size_t> most_played;
+        for (const auto& mix : mixes) {
+            most_played.push_back(static_cast<std::size_t>(
+                std::max_element(mix.begin(), mix.end()) - mix.begin()));
+        }
+        std::size_t wrong = 0;
+        std::size_t other_draws = 0;
+        for (std::uint64_t seed = 100'000; seed < 104'000; ++seed) {
+            const auto profile = equilibrium::drawProfile(seats, mixes, seed);
+            const auto resolved = resolveRun(markets, {markets[i].id, 1.0, seed});
+            if (resolved.config !=
+                equilibrium::profileConfigs(base, seats, profile, seed).front()) {
+                ++wrong;
+            }
+            if (profile != most_played) {
+                ++other_draws;
+            }
+        }
+        CHECK(wrong == 0);
+        CHECK(other_draws > 0);
     }
 }
 

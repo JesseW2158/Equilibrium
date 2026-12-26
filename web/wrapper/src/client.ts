@@ -125,11 +125,18 @@ export class DemoClient {
       }
       const id = this.next_id_++;
       this.pending_.set(id, { type: command.type, resolve, reject, onProgress });
-      this.worker_.postMessage({ ...command, id });
+      try {
+        this.worker_.postMessage({ ...command, id });
+      } catch (error) {
+        // Not cloneable. A pending start would hold back every later snapshot.
+        this.pending_.delete(id);
+        reject(error);
+      }
     });
   }
 
   private receive(message: FromWorker): void {
+    if (this.dead_ !== null) return;
     if (message.type === 'snapshot') {
       // Until a start is answered, snapshots still belong to the run it replaces.
       if ([...this.pending_.values()].some((p) => p.type === 'start')) return;
@@ -154,6 +161,7 @@ export class DemoClient {
   private die(reason: string): void {
     if (this.dead_ !== null) return;
     this.fail(reason);
+    this.worker_.terminate();
     for (const listener of this.dead_listeners_) listener(reason);
   }
 

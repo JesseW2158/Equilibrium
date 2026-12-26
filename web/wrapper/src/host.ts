@@ -76,6 +76,22 @@ function requireInteger(value: number, min: number, max: number, name: string): 
 const finished = (run: Snapshot): boolean =>
   run.status === 'halted' || run.step >= run.total_steps;
 
+/** The module checks everything else; the caveats' text is used only here (ADR-013 item 5). */
+function requireCaveats(data: DemoData): void {
+  const markets: unknown = data?.markets;
+  if (!Array.isArray(markets)) return; // the module refuses it
+  markets.forEach((market, i) => {
+    for (const key of ['caveats', 'off_base_volatility_caveats']) {
+      const list: unknown = market?.[key];
+      const valid =
+        Array.isArray(list) &&
+        list.length > 0 &&
+        list.every((text) => typeof text === 'string' && text !== '');
+      if (!valid) throw invalid(`markets[${i}].${key}: expected a non-empty list of texts`);
+    }
+  });
+}
+
 export function createHost(
   port: HostPort,
   createModule: ModuleFactory,
@@ -140,6 +156,7 @@ export function createHost(
   }
 
   function load(command: Init): Replies['init'] {
+    requireCaveats(command.data);
     const reply = callWithJson<Replies['init']>(command.data, (m, ptr) => m._eq_load(ptr));
     data = command.data;
     agentTypes = new Map(reply.markets.map((m) => [m.id, m.agent_types]));

@@ -1,5 +1,5 @@
 // Puts the module, its loader and the data beside the compiled wrapper in web/dist: the whole
-// set of files the page needs (ADR-013 item 10). Run by "npm run dist" after the "web" preset.
+// set of files the page needs (ADR-013 item 11). Run by "npm run dist" after the "web" preset.
 import { copyFileSync } from 'node:fs';
 
 const root = new URL('../../', import.meta.url);

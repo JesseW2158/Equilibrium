@@ -4,8 +4,8 @@
 // bindings.cpp exports each member as one C function (signatures in ADR-013); there is no
 // other export. JSON keeps the C++ and TypeScript sides free of a shared memory layout.
 // Integers are written as JSON integers; every quantity, price and cash value of a demo run is
-// far below 2^53, so JavaScript reads them exactly. Doubles are written so they read back
-// exactly.
+// far below 2^53, so JavaScript reads them exactly (a run halted by a ledger overflow could be
+// above it, and is flagged). Doubles are written so they read back exactly.
 //
 // Every reply is one object: the documented one, or {"errors": [{"field", "message"}, ...]}.
 // No member throws (demo_data.hpp says how). The TypeScript types of the replies are in

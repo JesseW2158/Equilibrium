@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createHost } from '../src/host.ts';
 import type { ModuleOptions } from '../src/module.ts';
 import { DEMO_SEEDS } from '../src/protocol.ts';
-import type { BatchRequest, Command, FromWorker, RunRequest } from '../src/protocol.ts';
+import type { BatchRequest, Command, DemoData, FromWorker, RunRequest } from '../src/protocol.ts';
 import { data, FakeModule, FakePort, FakeTimers, settle } from './fakes.ts';
 
 const request: RunRequest = { market: 'learned-selective', volatility: 1, seed: 100_000 };
@@ -233,6 +233,19 @@ test('a throw while playing stops playing', async () => {
   timers.fire(100);
   assert.equal(timers.pending.length, 0);
   assert.equal(code(port, port.send({ type: 'pause' })), 'dead');
+});
+
+test('data without its caveats is refused before the module sees it', async () => {
+  for (const key of ['caveats', 'off_base_volatility_caveats'] as const) {
+    for (const bad of [[], null, [''], [1], 'text']) {
+      const { module, port } = setUp();
+      const markets = data.markets.map((m, i) => (i === 3 ? { ...m, [key]: bad } : m));
+      const id = port.send({ type: 'init', data: { markets } as unknown as DemoData });
+      await settle();
+      assert.equal(code(port, id), 'invalid', `${key}: ${JSON.stringify(bad)}`);
+      assert.deepEqual(module.calls, []);
+    }
+  }
 });
 
 test('the death of the module is posted once, also when no command is waiting', async () => {

@@ -22,7 +22,7 @@ const LEARNED_SELECTIVE =
 const OFF_BASE =
   'No maker was fitted again for this volatility, and the adaptive makers size their inventory shift for normal volatility.';
 const OFF_BASE_GRID =
-  'A sensitivity test checked this volatility with the strategy the adaptive maker plays most often, not with its full mix.';
+  'A sensitivity test found that the price still followed the true value at this volatility. It used the strategy the adaptive maker plays most often, not its full mix, and did not check whether the spread is stable.';
 const OFF_BASE_UNCHECKED =
   'At this volatility, whether the price follows the true value and whether the spread is stable were not checked for this market.';
 

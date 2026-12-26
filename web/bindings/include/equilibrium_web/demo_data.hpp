@@ -48,7 +48,8 @@ struct DemoDataResult {
 // Never throws, by construction and not by a catch: Emscripten builds have catching off, so a
 // throw would abort the module. No .at(), no unchecked get<T>(); parsing with
 // allow_exceptions = false; dumping with error_handler_t::replace. The same table of bad
-// inputs runs natively and in the module under Node.
+// inputs runs natively and in the module under Node. The exception is depth: a "config" nested
+// many thousands of levels deep exhausts the module's stack. Only our own data file gets there.
 [[nodiscard]] DemoDataResult parseDemoData(std::string_view json_text);
 
 // What the visitor asks for.
