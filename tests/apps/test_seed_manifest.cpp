@@ -62,18 +62,24 @@ Json validDocument() {
 
 }  // namespace
 
-TEST_CASE("seed manifest: the committed file holds the ADR-011 intervals", "[seed_manifest]") {
+TEST_CASE("seed manifest: the committed file holds the ADR-011 and ADR-012 intervals",
+          "[seed_manifest]") {
     using P = std::vector<std::pair<std::uint64_t, std::uint64_t>>;
     const er::SeedManifest m = repoManifest();
     CHECK(pairs(m.reserved) == P{{50000, 50999}, {51000, 59999}});
     CHECK(m.test_from == 1000000);
+    CHECK(!m.test_interval.has_value());  // the Phase 6 headline test is read; its seeds are spent
+    for (const SeedMode mode : kModes) {
+        CHECK(!accepted(m, mode, 1000000, 1));
+    }
     CHECK(pairs(intervalsOf(m, SeedMode::Learn)) == P{{60000, 99999}});
     CHECK(pairs(intervalsOf(m, SeedMode::Plumbing)) == P{{1600, 1699}, {1950, 1999}});
-    CHECK(pairs(intervalsOf(m, SeedMode::Pilot)) == P{{1500, 1599}});
+    CHECK(pairs(intervalsOf(m, SeedMode::Pilot)) == P{{1500, 1599}, {2800, 2899}});
     CHECK(pairs(intervalsOf(m, SeedMode::Shadow)) ==
-          P{{1200, 1299}, {1400, 1499}, {1900, 1949}});
-    CHECK(pairs(intervalsOf(m, SeedMode::Evaluate)) == P{{51200, 51399}});
-    CHECK(pairs(intervalsOf(m, SeedMode::Deviations)) == P{{51200, 51399}});
+          P{{1200, 1299}, {1400, 1499}, {1900, 1949}, {2600, 2699}});
+    CHECK(pairs(intervalsOf(m, SeedMode::Evaluate)) ==
+          P{{51200, 51399}, {2900, 3499}, {3700, 3899}, {4100, 5099}});
+    CHECK(pairs(intervalsOf(m, SeedMode::Deviations)) == P{{51200, 51399}, {3700, 3899}});
 
     std::ifstream in(std::string(er::defaultSeedManifestPath()), std::ios::binary);
     const std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
@@ -162,6 +168,49 @@ TEST_CASE("seed manifest: test seeds and reserved blocks override the intervals"
     }
 }
 
+TEST_CASE("seed manifest: the test interval opens test seeds to evaluate only, and only inside it",
+          "[seed_manifest]") {
+    Json j = validDocument();  // test_from 1000
+    for (auto& mode : j["modes"]) {
+        mode = Json::parse("[[50, 2000]]");
+    }
+    j["test_interval"] = Json::parse("[1000, 1199]");
+    const auto parsed = er::parseSeedManifest(j.dump());
+    REQUIRE(parsed.error == "");
+    const er::SeedManifest& m = *parsed.manifest;
+    for (const SeedMode mode : kModes) {
+        CAPTURE(static_cast<int>(mode));
+        const bool evaluate = mode == SeedMode::Evaluate;
+        CHECK(accepted(m, mode, 1000, 1) == evaluate);
+        CHECK(accepted(m, mode, 1000, 200) == evaluate);
+        CHECK(accepted(m, mode, 1199, 1) == evaluate);
+        CHECK(!accepted(m, mode, 1200, 1));
+        CHECK(!accepted(m, mode, 1000, 201));
+        CHECK(!accepted(m, mode, 999, 2));  // partly below the interval
+        CHECK(accepted(m, mode, 999, 1));   // below test_from nothing changes
+    }
+
+    // An interval that starts later leaves the test seeds before it refused.
+    j["test_interval"] = Json::parse("[1100, 1199]");
+    const auto later = er::parseSeedManifest(j.dump());
+    REQUIRE(later.manifest.has_value());
+    CHECK(accepted(*later.manifest, SeedMode::Evaluate, 1100, 100));
+    CHECK(!accepted(*later.manifest, SeedMode::Evaluate, 1000, 1));
+    CHECK(!accepted(*later.manifest, SeedMode::Evaluate, 1099, 2));
+}
+
+TEST_CASE("seed manifest: a bad test interval is refused", "[seed_manifest]") {
+    for (const char* bad : {"[999, 1199]", "[1199, 1000]", "[1000]", "[1000, 1100, 1199]",
+                            "[[1000, 1199]]", "[1000, \"1199\"]", "1000", "null"}) {
+        CAPTURE(bad);
+        Json j = validDocument();
+        j["test_interval"] = Json::parse(bad);
+        const auto result = er::parseSeedManifest(j.dump());
+        CHECK(!result.manifest.has_value());
+        CHECK(result.error.find("test_interval") != std::string::npos);
+    }
+}
+
 TEST_CASE("seed manifest: the parser is strict", "[seed_manifest]") {
     REQUIRE(er::parseSeedManifest(validDocument().dump()).manifest.has_value());
 
@@ -176,6 +225,8 @@ TEST_CASE("seed manifest: the parser is strict", "[seed_manifest]") {
     mutated([](Json& j) { j.erase("test_from"); });
     mutated([](Json& j) { j.erase("modes"); });
     mutated([](Json& j) { j["modes"]["gate"] = Json::array(); });
+    mutated([](Json& j) { j["modes"][""] = Json::array(); });  // no key is optional there
+    mutated([](Json& j) { j[""] = 1; });
     mutated([](Json& j) { j["modes"].erase("shadow"); });
     mutated([](Json& j) { j["modes"] = Json::array(); });
     mutated([](Json& j) { j["test_from"] = "1000"; });

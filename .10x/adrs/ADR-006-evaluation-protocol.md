@@ -24,7 +24,7 @@ The brief's success test was "same random seed, naive versus your market maker, 
 
 - *Fixed field:* the other maker seats are fixed-spread makers at tuned widths. The focal adaptive maker is a competitive dealer frozen at the average strategy it learned against that fixed field.
 - *Learned field:* the other maker seats are the frozen co-trained competitive makers from the all-learners run (Phase 4c). The focal adaptive maker is the focal seat's own co-trained frozen mix. The fixed-spread baseline is tuned against this frozen field.
-- *Regimes:* informed-heavy and informed-light.
+- *Regimes:* frequent and selective informed trading. (Amended 2026-12-24 by ADR-012, user approval: this said "informed-heavy and informed-light".)
 - All field and regime configs are committed, in canonical form, before the test seeds are first run.
 
 **Metrics per field and regime**, as paired differences (adaptive minus fixed) across test seeds:
@@ -113,3 +113,12 @@ the next free block.
   1,000-49,999 exploration and tuning pool; test seeds 1,000,000 and up.
 
 *Amended by ADR-011 (Phase 4c): the seed manifest `configs/seeds.json` and the 4c training-seed note (first episode seed 60,000).*
+
+*Amended by ADR-012 (Phase 6, 2026-12-24): the second regime is defined there and named "selective". Seeds 2,000-3,899 of the exploration pool are assigned to it, as listed in its Decision 2 (3,700-3,899 is the reported equilibrium check of the selective N = 4 run), 3,900-4,099 to the Phase 6 sensitivity grid, and 4,100-5,099 to the one repeat of its step 8 for the selective N = 4 population (2026-12-25); 3,500-3,699 was selection round 2 and 1,900-1,949 its plumbing.*
+
+## Note, 2026-12-24 (Phase 6 headline plan; approved by the user before any 4c result was read)
+
+- **Baseline grid:** every cell's fixed-spread rival is the best of 24 widths (1 to 20, 24, 32, 48, 64). The coarser grids of 4a and 4b left gaps next to the field's own width.
+- **Number of seeds:** `n = max(200, n_power)` is now capped at 50,000. The target is a 95% half-width of 2,000 tick-shares in `pnl_fund`.
+- **Diverged runs with no defect behind them** stay in the headline, which is labelled and shown beside the interval without them.
+- Details: `.10x/sanity/phase-6-headline-plan.md`.

@@ -1006,3 +1006,115 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 
 ### 2026-12-24 — User approves merging Phase 4c
 - "go ahead", to "Do you approve merging Phase 4c into master and pushing it?", after being told of the concentrated-play dependence, the single learning run, seat 4's loss, the mixed competition evidence and the wrong predictions. 51,400-51,599 is released with this merge.
+
+### 2026-12-24 — Phase 5: stylized facts, run once
+- `stylized_facts` at 62b638b on 4c's evaluate outputs, seeds 51,200-51,399, output `data/sim_results/phase5_facts/`. All four populations pass ANCHOR, so none is labelled. Write-up: `.10x/reviews/phase-5-walkthrough.md`.
+- **Within a regime, price returns have fat tails and volatility clustering at N = 4, where V has neither,** own-seed checks included. At 100 steps the excess kurtosis is not distinguished from V's.
+- **Lag-1 autocorrelation of one-step price returns is 0.48 at N = 4.** The advisor read the quoting code and found no sign of a defect: dealers centre on each other's quotes and add shifts that last several steps. Untested.
+- After the tables: the largest N = 4 seed (51,244) and fixed-field seed (51,340) were opened to see why each supplies over a third of the fourth moment. N4: all four dealers' asks were filled in one step and buying reached an old noise order; the book was two-sided at the end of the step. Fixed field: two successive jumps while a side was empty.
+- Advisor review: result stands, six text corrections to the write-up, all applied.
+
+### 2026-12-24 — Two follow-ups of the 4c final review closed without a change, and a seed block for the selective check
+- **Finding 4, not applied:** removing 51,200-51,399 from `configs/seeds.json` makes the committed 4c analysis refuse its own recorded attempt (55 tests failed when tried). The block stays listed so that 4c can be reproduced. It is spent: no new configuration may use it. That is a rule on record only, since the runner would still accept the block. The Phase 6 tools have their own seed blocks and none includes it.
+- **Finding 7, not applied:** a NaN payoff would exit 2 instead of 4. Both stop the run with an error and neither writes a usable result, so the core is not changed before the headline test for a case that has not occurred. A payoff can be NaN only if V is, and a non-finite gap already marks the run diverged, so it cannot reach the learner; only the exit code would be wrong.
+- **Seeds 3,700-3,899** are listed for `evaluate` and `deviations`: the reported equilibrium check of the selective N = 4 run (ADR-012), which had no block. Fixed before any selective learning output was opened.
+
+### 2026-12-24 — User approves Phase 5
+- "Sure", to "Do you approve Phase 5 as complete, without the optional SPY comparison?". The SPY comparison is dropped. Not a merge approval: `phase-5` also holds unfinished Phase 6 work, so its merge to master is asked for separately.
+
+### 2026-12-24 — Phase 6 tools: the selective equilibrium check and the sensitivity grid
+- Both built, reviewed and rehearsed on plumbing seeds only (build 19d4d6c). Neither has touched its real seeds.
+- **Build of the selective check:** 4c's one-build rule stays, so it runs on the learning build 19d4d6c at `C:/eqb/l6` on the work laptop. That checkout's `configs/seeds.json` predates block 3,700-3,899, so the file is replaced by this branch's version, without a rebuild. The runner reads the manifest at run time; the binary is unchanged (SHA-256 70157e37...6d175). The tool now refuses any other build before a seed is run.
+- **What the selective check leaves out, decided before any selective output was opened:** 4c's too-good triggers (the first concerns the fixed-field learner; the headline plan applies the adverse-part trigger to every cell), 4c's payoff variants (the primary payoff only), and ANCHOR, which step 8 checks for this population.
+- **Grid tool:** no runner build is pinned and the analysis code need not be committed, since the grid is descriptive. The report records the build. Predictions are committed before the run, and the rehearsal's per-cell values stay unread until then.
+
+### 2026-12-24 — Phase 6 charts
+- `python -m equilibrium_analysis.charts`: the seven charts of spec section 7, static PNGs, one subcommand each. matplotlib is a new dependency. Rendered from 4b's and 4c's recorded runs; the seat-swap chart is ready but has only been drawn from a fabricated report. The regret curves equal 4c's learning analysis at every stored point.
+- Seen in the charts, not tested: the market spread widens every 500 steps in all four 4c populations, which is the institutional trader's cycle (100 steps active, 400 not).
+- **GitHub Actions refused every job from 6a6ab2f on (billing or spending limit).** No CI result exists for f03881c, 215ca7e or later. The full Python suite passed locally at 215ca7e's content (1949 passed, 3 skipped); no C++ file changed since the last green CI run (3724fca).
+
+### 2026-12-25 — Selective N4 learning rerun after a system crash
+- The `home` laptop crashed at about 02:17 (Windows bugcheck 0xEF, CRITICAL_PROCESS_DIED) and rebooted at 02:31. N4 had run since 00:08. Its `episodes.jsonl` was 0 bytes on disk, so no output was read or could be.
+- By the crash rule the job is rerun whole: same runner (SHA-256 70157e37...6d175, checked after the crash), config, learn file and arguments, from episode 0, started 02:36. The crashed folder is kept as `N4_crash1`. FF had finished and been copied before the crash; it is not affected.
+
+### 2026-12-25 — Step 7, frequent regime: the fixed-spread baseline against the learned field is 64
+- By ADR-012's rule on seeds 3,100-3,299: mean E 4,246 [4,021, 4,485] at 64, the edge of the grid, about 86 shares per run. Close to not quoting. Every width up to 19 has a negative mean E; the interval at 19 includes 0.
+- Together with 4c's -4,802 for seat 4, the adaptive maker is expected to lose cell C of the headline. Nothing is changed because of that.
+- Run at build 19d4d6c while the selective N = 4 run was still learning. The plan listed it after step 8, but it uses nothing selective.
+
+### 2026-12-25 — Selective learning finished clean (ADR-012 step 6)
+- FF and N4: exit 0, 40,000 episodes each, nothing clipped, voided or diverged, S never reset. N4 is the whole rerun after the system crash. Files match on both laptops.
+- Every learner settled on one strategy (99.69% or more), the last switch at episode 301 or earlier. All five quote behind with f = 1. Table: `.10x/sanity/phase-6-light-tuning.md`.
+- One learning run per population, so this does not show that another seed would end on the same strategies.
+
+### 2026-12-25 — ADR-012 step 8: selective FF passes, selective N4 fails ST1; the decision is the user's
+- N4: ln(late over early spread) -0.025 [-0.062, 0.013] against [-0.05, 0.05]. Every other condition passes. Numbers and diagnosis: `.10x/sanity/phase-6-light-tuning.md`.
+- Advisor: the diagnosis is sound, a precision failure and not evidence of drift. Recommends one repeat of N4 on 1,000 fresh seeds (4,100-5,099) with the same bands, and dropping cell D if it fails again. Accepting the market without a new run is weaker, and dropping D now discards a cell over a check that a drift-free market fails half the time.
+- Seen so far in the selective market: the strategies, epsilon, and the pilot's S. Cell C is expected to go against the adaptive maker, so keeping D is not blind to that.
+
+### 2026-12-25 — User approves one repeat of step 8 for selective N4
+- "Go ahead", to "Do you approve repeating the check once for the four-dealer selective market, on 1,000 new seeds (4,100-5,099), and dropping that comparison if it fails again?" Rule committed in ADR-012 before the run.
+- Build 19d4d6c (`C:/eqb/l6`) again, with its `configs/seeds.json` replaced by this branch's version and no rebuild, as was done for 3,700-3,899.
+
+### 2026-12-25 — The repeat of step 8 passes for selective N4; cell D stays
+- ST1 0.010 [-0.007, 0.027] on 4,100-5,099 (n = 1,000), after -0.025 [-0.062, 0.013] on 3,300-3,499. Every other condition and integrity pass. Run once, at cf18ae6 with build 19d4d6c. Table: `.10x/sanity/phase-6-light-tuning.md`.
+
+### 2026-12-25 — Step 7 selective (baseline 64) and the selective equilibrium check
+- Baseline for cell D: 64, mean E 2,448 [2,271, 2,630] on 2,900-3,099, about 53 shares per run. Close to not quoting.
+- Equilibrium check on 3,700-3,899: frozen and joint both support at 5,000 (largest bounds 20 and 858); the joint one only through the concentrated-play rule. The seats earn between -2,485 and 1,096, so the tolerance is large against them.
+
+### 2026-12-25 — Headline power run: arms fixed before it
+- `configs/phase6/headline_arms.json` holds the ten arms with config, learn and mixes hashes. The selective mixes are committed byte for byte as `configs/phase6/mixes/{FF,N4}.json` (SHA-256 1fb98b7a...48b88 and 185e289f...78b1).
+- Power run on 3,300-3,499 with build 19d4d6c, one file per cell, sd only. Seat 4 against 14, 19, 64 and 64.
+- **Prediction:** the largest sd is in cell A or B, between 120,000 and 260,000, so n is between 15,000 and 50,000 (80%). Cells C and D have smaller sds, because a 64-tick maker barely trades (85%).
+
+### 2026-12-25 — Headline power run: n = 39,700
+- sd of the paired `pnl_fund` difference on 3,300-3,499, build 19d4d6c: A 193,720, B 116,475, C 9,316, D 5,915. Target 2,000. `combine`: n = 39,700, test seeds 1,000,000-1,039,699. Below the cap of 50,000. One n for all cells, as planned. Files: `data/sim_results/phase6_power/`.
+- **Predictions:** right that A has the largest sd, inside the range, and that C and D are smaller. n is inside the range.
+- Predictions for the headline test are in the plan, section "Predictions, before any test seed".
+- **No test seed runs before the user says so.**
+
+### 2026-12-25 — Headline test prepared: advisor review, interval, build, REPRO. Nothing run on test seeds
+- **Advisor's pre-run review** (Opus): changes required, 3 blocking, all in wording and small tool code, applied in 040b559 (the report says who earned more in "both markets"; C and D name the rival as close to not quoting; D's sentence says its market failed once; a release rule for trigger (b), whose limit of 75,549 stays). Approved after the diff.
+- **Test interval** [1000000, 1039699] opened to `evaluate` only (33a8229), pinned in both manifest tests. It is removed after the final reading.
+- **Suites on that code:** Python 1,993 passed, 3 skipped; C++ (GCC) 648 of 648. No CI: the minutes are used up.
+- **Headline build:** `C:\eqb\h6`, gcc-release from clean 33a8229, SHA-256 bddd2a61bc7843f84316fdf0ea2262e6d8a98212a31bf2842207a88d32728201. Do not rebuild.
+- **REPRO:** against 19d4d6c (`C:\eqb\l6`), all ten arms, full logs on 3,300-3,309 and summaries on 3,300-3,349: every CSV byte-identical, the same file sets. Against 4c's saved FF and N4 evaluations (8a7e053, 51,200-51,399): 1,001 of 1,001 CSVs identical in each. In `run_meta.json` only `git_commit` and `seed_manifest_hash` differ. The second is the hash of `seeds.json`, recomputed for both builds; against 19d4d6c's copy the files differ in `test_interval` only.
+- **Power rerun with the new build:** all four sds equal to the last digit.
+- **Cost:** 6.1 to 10.3 s per 1,000 seeds and arm on 4,100-5,099 (timings only), so about 55 minutes and 16 GB. 515 GB free.
+- **Waiting for the user's go-ahead.** Commit nothing under `python/` between the run and the reading.
+- **How the REPRO verdict was reached:** the comparison script itself printed FAIL, because its list of keys to ignore (`git_commit`, `wall_time_seconds`) does not include `seed_manifest_hash`. The script was not edited to pass. The advisor confirmed the explanation above and accepted REPRO as passed. No blocker remains except the user's approval.
+
+### 2026-12-25 20:18 — User approves the headline test
+- "yes", to "Do you approve running the one-time Phase 6 headline test now, on test seeds 1,000,000 to 1,039,699?", after the points of the advisor's review were put to them (one attempt; expected signs; D's failed and repeated check; trigger (b) may pause the reading; one learning run per population; run time).
+
+### 2026-12-26 — Phase 6 headline test: result
+- **Run:** 2026-12-25 20:19 to 23:50, build 33a8229, seeds 1,000,000-1,039,699, all ten arms exit 0, 0 halted, 0 diverged. The laptop slept and throttled during the run (about 3.5 hours instead of 55 minutes); the process was not interrupted and no arm was rerun. Read once, 2026-12-26 01:25.
+- **Integrity:** 204 of 204 items pass. No trigger, LOOK statistic or builder hold fired. Trigger (b) in cell A: 73,885 in mean E against its limit of 75,549.
+- **Result, adaptive minus fixed in `pnl_fund` [98.75% interval]:**
+  - A (fixed field, frequent, rival 14): +72,222 [69,935, 74,623]. Means 103,209 and 30,987.
+  - B (fixed field, selective, rival 19): +46,651 [45,183, 48,149]. Means 53,379 and 6,728.
+  - C (learned field, frequent, rival 64): -9,080 [-9,202, -8,956]. Means -4,640 and 4,440.
+  - D (learned field, selective, rival 64): -1,646 [-1,721, -1,571]. Means 1,104 and 2,750. This market failed its spread check on 200 seeds and passed one approved repeat on 1,000.
+- **Reading:** against fixed-spread makers the frozen adaptive maker earned more than the best fixed width on the grid in both markets. Against learned dealers it earned less in both markets. In C and D the rival trades about 0.1% of the makers' volume, so the seat would have done better by hardly quoting.
+- **Predictions:** all four signs right and all four estimates inside their 80% ranges (A 72,222 in 68,000-82,000; B 46,651 in 44,000-54,000; C -9,080 in -9,700 to -8,300; D -1,646 in -1,700 to -900, near its edge). Trigger (b) was given 45% and did not fire.
+- Report: `.10x/sanity/phase-6-headline-report.md`; raw output `data/sim_results/phase6_headline`, `phase6_headline_analysis`.
+- The test interval is removed from `configs/seeds.json` with this entry, as planned. The test seeds are spent.
+
+### 2026-12-26 — The sensitivity grid runs on the home laptop
+- The user asked for it, to keep this laptop free overnight. Same code (an archive of this commit), the runner of build 19d4d6c already there (SHA-256 70157e37...6d175), whose output is byte-identical to the headline build's. Predictions are in the grid plan and committed before the run.
+
+### 2026-12-26 — Phase 6 sensitivity grid: result
+- **Run:** once, on `home`, 01:50 to 02:03, both exits 0. 24 arms, 4,800 runs, seeds 3,900-4,099. Analysis code fb3d08f (`phase6_grid.py` byte-identical), runner 19d4d6c (SHA-256 70157e37...6d175). 30 files (with `run.json`) copied to `data/sim_results/phase6_grid`, SHA-256 equal on both laptops (`report.json` 615cadf6...5702). Report: `.10x/sanity/phase-6-grid-report.md`.
+- Every integrity item passes. No diverged run, and no cell is labelled.
+- **Adaptive minus fixed in E: "more" in all 12 cells.** About 11,400 to 13,100 at volatility 0.5, 71,000 to 75,600 at 1, and 320,100 to 322,800 at 2. Within a row the intervals overlap; between rows they do not. Cell (1, 3) gives 75,602 [71,406, 79,707], in line with the headline's 73,885.
+- **Predictions:** all 12 readings right and all 12 values inside their ranges, but badly centred (too high at 0.5, too low at 2). Wrong: the gap shrinking with the entry threshold; the fixed maker's E at volatility 0.5 (above its (1, 3) value only at entry 3); a labelled cell at volatility 2.
+- **Looked at after the run:** the fixed maker's inventory term is negative in all 12 cells, and its interval excludes 0 in seven, so `pnl_fund` shows larger gaps than E. The cells share seeds, so this is close to one draw. 2.5% of 198 blocks of 200 headline seeds are at least as far from 0 in cell A. No sign of a defect: over the headline's 39,700 seeds the fixed maker's term is +1,639 and trigger (a) did not fire. In cell (1, 3) five seeds account for the whole negative mean.
+- **The gap of about 320,000 at volatility 2 was checked as a too-good result** (advisor, 2026-12-26: cleared, no rerun). 70 to 86% of its growth from volatility 1 is the fixed maker's loss, the other makers at 16 lose too, the dealer's inputs hold no V, and its inventory term is near 0. ACCT, not among the grid's integrity items, was run afterwards on the 24 `summary.csv` files kept on `home`: 0 problems in 4,800 runs.
+
+### 2026-12-26 — Phase 6 charts drawn from the final data
+- Twelve PNGs in `data/sim_results/phase6_charts` (gitignored). Whether any is committed is left to Phase 7.
+- Fixed first, tests first: histogram panels name the headline arm instead of its `summary` directory; the seat-swap chart and cell D's histogram carry D's failed check; the seat-swap chart also says that the rival is close to not quoting in C and D. The plan requires D's caveat with every statement of its result.
+
+### 2026-12-26 — User approves Phase 6 and the merge to master
+- "Yes", to "Do you approve Phase 6 as complete, and should I merge `phase-5` into `master` and push it now, without a green CI run?". The merge is marked `[skip ci]`. One CI run on master is owed once GitHub Actions minutes are back; Clang with ASan and the WebAssembly job have not seen the commits after 3724fca.

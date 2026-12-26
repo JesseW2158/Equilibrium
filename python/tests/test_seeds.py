@@ -121,13 +121,15 @@ def test_the_committed_manifest() -> None:
     m = seeds.parse_manifest(MANIFEST.read_text(encoding="utf-8"))
     assert m.reserved == ((50_000, 50_999), (51_000, 59_999))
     assert m.test_from == 1_000_000
+    assert m.test_interval is None  # the Phase 6 headline test is read; its seeds are spent
+    assert not any(accepted(mode, 1_000_000, 1) for mode in MODES)
     assert m.modes == {
         "learn": ((60_000, 99_999),),
         "plumbing": ((1_600, 1_699), (1_950, 1_999)),
-        "pilot": ((1_500, 1_599),),
-        "shadow": ((1_200, 1_299), (1_400, 1_499), (1_900, 1_949)),
-        "evaluate": ((51_200, 51_399),),
-        "deviations": ((51_200, 51_399),),
+        "pilot": ((1_500, 1_599), (2_800, 2_899)),
+        "shadow": ((1_200, 1_299), (1_400, 1_499), (1_900, 1_949), (2_600, 2_699)),
+        "evaluate": ((51_200, 51_399), (2_900, 3_499), (3_700, 3_899), (4_100, 5_099)),
+        "deviations": ((51_200, 51_399), (3_700, 3_899)),
     }
 
 
@@ -249,3 +251,54 @@ def test_manifest_strictness(mutate) -> None:
 def test_manifest_that_is_not_an_object_is_refused(text: str) -> None:
     with pytest.raises(seeds.SeedRangeError):
         seeds.parse_manifest(text)
+
+
+# The one test interval (headline plan, step 9): an optional top-level key, absent today.
+
+
+def with_test_interval(interval: list) -> dict:
+    doc = document()  # test_from 1000
+    doc["test_interval"] = interval
+    return doc
+
+
+def test_the_test_interval_opens_test_seeds_to_evaluate_only() -> None:
+    manifest = seeds.parse_manifest(json.dumps(with_test_interval([1000, 1199])))
+    assert manifest.test_interval == (1000, 1199)
+    for mode in MODES:
+        opened = mode == "evaluate"
+        for first, count in ((1000, 1), (1000, 200), (1199, 1)):
+            assert accepted(mode, first, count, manifest=manifest) == opened, (mode, first, count)
+        for first, count in ((1200, 1), (1000, 201), (999, 2)):
+            assert not accepted(mode, first, count, manifest=manifest), (mode, first, count)
+
+
+def test_a_later_test_interval_leaves_the_seeds_before_it_refused() -> None:
+    manifest = seeds.parse_manifest(json.dumps(with_test_interval([1100, 1199])))
+    assert accepted("evaluate", 1100, 100, manifest=manifest)
+    assert not accepted("evaluate", 1000, 1, manifest=manifest)
+    assert not accepted("evaluate", 1099, 2, manifest=manifest)
+
+
+def test_without_the_key_there_is_no_test_interval() -> None:
+    manifest = seeds.parse_manifest(json.dumps(document()))
+    assert manifest.test_interval is None
+    assert not accepted("evaluate", 1000, 1, manifest=manifest)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        [999, 1199],
+        [1199, 1000],
+        [1000],
+        [1000, 1100, 1199],
+        [[1000, 1199]],
+        [1000, "1199"],
+        1000,
+        None,
+    ],
+)
+def test_a_bad_test_interval_is_refused(bad) -> None:
+    with pytest.raises(seeds.SeedRangeError, match="test_interval"):
+        seeds.parse_manifest(json.dumps(with_test_interval(bad)))

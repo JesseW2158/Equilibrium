@@ -21,6 +21,13 @@ enum class RunnerMode : std::uint8_t { Learn, Pilot, Evaluate, Deviations };
 // --source of --mode deviations.
 enum class DeviationSource : std::uint8_t { Frozen, Joint };
 
+// --swap <seat>:<half_spread> of --mode evaluate (ADR-012 Decision 4). Whether the seat and
+// the half-spread fit the config is the mode's check.
+struct SeatSwap {
+    std::size_t seat = 0;
+    std::int64_t half_spread_ticks = 0;
+};
+
 // The most episodes a learning run may ask for (ADR-011 s3).
 inline constexpr std::int64_t kMaxEpisodes = 40'000;
 inline constexpr unsigned kMaxThreads = 256;
@@ -58,6 +65,7 @@ struct CliOptions {
     std::optional<DeviationSource> source;                     // --source frozen|joint
     std::optional<std::string> expect_config_hash;             // --expect-config-hash <hex>
     std::optional<std::string> expect_learn_hash;              // --expect-learn-hash <hex>
+    std::optional<SeatSwap> swap;                              // --swap <seat>:<half_spread>
 };
 
 struct CliParseResult {

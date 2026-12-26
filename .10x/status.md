@@ -1,9 +1,9 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 4c (the regret learner), branch `phase-4c-analysis` (pushed to `phase-4c`): learning and the attempt are done (2026-12-24): **verdict PASS** on 51,200-51,399 (decisions.md; walkthrough). Merged to master on the user's approval. Phase 4b is merged to master (6fd9e51; gate FAIL on A-NULL reported as found).
-**Last Updated:** 2026-12-24 by orchestrator (Opus)
-**Health:** On Track. Attempt 1 PASS, confirmed by the advisor. The final review is done and the user approved the merge (2026-12-24). Next: Phase 5.
+**Current Phase:** Phase 7 (packaging) is next. Phases 5 and 6 are approved and merged to master (2026-12-26). The headline test, the sensitivity grid and the charts are done (2026-12-26; `.10x/reviews/phase-6-walkthrough.md`). Phase 4c is merged to master.
+**Last Updated:** 2026-12-26 by orchestrator (Opus)
+**Health:** On Track. Owed: one green CI run on master, once GitHub Actions minutes are back.
 
 ## Progress
 
@@ -125,6 +125,22 @@
 - [x] Advisor review of the result (PASS stands) and final review (records completed)
 - [x] User merge approval (2026-12-24)
 
+### Phase 5 (approved 2026-12-24; on branch `phase-5`)
+- [x] Stylized facts on 4c's four evaluate populations; definitions committed first. Walkthrough `.10x/reviews/phase-5-walkthrough.md`
+
+### Phase 6 (branch `phase-5`)
+- [x] ADR-012: the selective market (entry 12), its refitted field (20), rival (19) and dealer parameters
+- [x] Selective learning runs FF and N4 clean (N4 rerun whole after a Windows crash)
+- [x] Step 8: FF passes; N4 fails ST1 on 200 seeds and passes the one approved repeat on 1,000
+- [x] Rivals from 24 widths: 14, 19, 64 and 64. Selective equilibrium check supports at 5,000
+- [x] **Headline test, once, on 1,000,000-1,039,699:** adaptive minus fixed +72,222 (A), +46,651 (B), -9,080 (C), -1,646 (D). Test seeds closed
+- [x] **Sensitivity grid, once, on 3,900-4,099:** adaptive earned more in E in all 12 cells; no cell labelled
+- [x] Twelve charts in `data/sim_results/phase6_charts`; walkthrough `.10x/reviews/phase-6-walkthrough.md`
+- [x] Advisor review of the grid and walkthrough (8 blocking text items, all applied; the volatility 2 gap cleared); final review of the branch (no blocking finding, 5 small ones: 4 fixed, the missing CI run is open)
+- [x] Local suites, 2026-12-26: GCC release and MSVC 648 of 648 each; Python 1,995 passed, 3 skipped, plus one chart test added afterwards
+- [ ] Owed after the merge: one green CI run on master (Clang with ASan and WebAssembly run only there)
+- [x] User approval of Phase 6 and of the merge without a CI run (2026-12-26)
+
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
 - [x] User approved Phase 0 (2026-11-13); `phase-0-setup` merged into `master`
@@ -137,8 +153,8 @@
 - [x] Phase 4a — Competing fixed-spread makers (gate FAIL on TUNE-CONF and WC-MARKOUT; approved and merged 2026-11-26)
 - [x] Phase 4b — Competitive dealer model (gate FAIL on A-NULL; merged to master at 6fd9e51)
 - [x] Phase 4c — Learner and equilibrium checks (attempt 1 PASS; approved and merged 2026-12-24)
-- [ ] Phase 5 — Stylized facts
-- [ ] Phase 6 — Analysis
+- [x] Phase 5 — Stylized facts (approved 2026-12-24, without the SPY comparison; merged with Phase 6 on 2026-12-26)
+- [x] Phase 6 — Analysis (approved and merged 2026-12-26)
 - [ ] Phase 7 — Packaging
 - [ ] Phase 8 — Watch-only demo (8a bindings in this repo, 8b page in `RevisedPortfolioWebsite`)
 

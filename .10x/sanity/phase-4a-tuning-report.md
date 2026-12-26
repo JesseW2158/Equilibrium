@@ -213,3 +213,7 @@ ebar(w', w), rows w', columns w:
   "best_pnl_width": 20
 }
 ```
+
+## Note, 2026-12-24: the grid's gaps
+
+The widths 7, 9, 11, 13 to 15 and 17 to 19 were not on this grid. Run later against three makers at 16 on the same seeds, 14 is the best response at 28,980 (10: 26,516), so g(16) is 30,378 on the full grid. The other columns were not re-run, so w* on the full grid is unknown. The field stays at 16.

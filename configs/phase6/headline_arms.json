@@ -1,0 +1,104 @@
+{
+  "arms": [
+    {
+      "cell": "A",
+      "regime": "frequent",
+      "config": "configs/phase4c/FF.json",
+      "mixes": "configs/phase4c/mixes/FF.json",
+      "config_hash": "7ca7438b112d60dd",
+      "learn_hash": "91e7e3355dfe2ff6",
+      "mixes_hash": "3938d15abf3647dc",
+      "swap": null
+    },
+    {
+      "cell": "A",
+      "regime": "frequent",
+      "config": "configs/phase4c/FF.json",
+      "mixes": "configs/phase4c/mixes/FF.json",
+      "config_hash": "7ca7438b112d60dd",
+      "learn_hash": "91e7e3355dfe2ff6",
+      "mixes_hash": "3938d15abf3647dc",
+      "swap": 14
+    },
+    {
+      "cell": "A",
+      "regime": "frequent",
+      "config": "configs/phase4c/FF.json",
+      "mixes": "configs/phase4c/mixes/FF.json",
+      "config_hash": "7ca7438b112d60dd",
+      "learn_hash": "91e7e3355dfe2ff6",
+      "mixes_hash": "3938d15abf3647dc",
+      "swap": 10
+    },
+    {
+      "cell": "B",
+      "regime": "selective",
+      "config": "configs/phase6/selective_FF.json",
+      "mixes": "configs/phase6/mixes/FF.json",
+      "config_hash": "2becbc93dc316df0",
+      "learn_hash": "240997886f7d0f1e",
+      "mixes_hash": "14919bab7c9c3aeb",
+      "swap": null
+    },
+    {
+      "cell": "B",
+      "regime": "selective",
+      "config": "configs/phase6/selective_FF.json",
+      "mixes": "configs/phase6/mixes/FF.json",
+      "config_hash": "2becbc93dc316df0",
+      "learn_hash": "240997886f7d0f1e",
+      "mixes_hash": "14919bab7c9c3aeb",
+      "swap": 19
+    },
+    {
+      "cell": "B",
+      "regime": "selective",
+      "config": "configs/phase6/selective_FF.json",
+      "mixes": "configs/phase6/mixes/FF.json",
+      "config_hash": "2becbc93dc316df0",
+      "learn_hash": "240997886f7d0f1e",
+      "mixes_hash": "14919bab7c9c3aeb",
+      "swap": 16
+    },
+    {
+      "cell": "C",
+      "regime": "frequent",
+      "config": "configs/phase4c/N4.json",
+      "mixes": "configs/phase4c/mixes/N4.json",
+      "config_hash": "61ce61a2c648785c",
+      "learn_hash": "2b3422dffc116836",
+      "mixes_hash": "051e60ee13a24f8d",
+      "swap": null
+    },
+    {
+      "cell": "C",
+      "regime": "frequent",
+      "config": "configs/phase4c/N4.json",
+      "mixes": "configs/phase4c/mixes/N4.json",
+      "config_hash": "61ce61a2c648785c",
+      "learn_hash": "2b3422dffc116836",
+      "mixes_hash": "051e60ee13a24f8d",
+      "swap": 64
+    },
+    {
+      "cell": "D",
+      "regime": "selective",
+      "config": "configs/phase6/selective_N4.json",
+      "mixes": "configs/phase6/mixes/N4.json",
+      "config_hash": "36e1969b47c5e0d8",
+      "learn_hash": "d9f5bda8491e0d74",
+      "mixes_hash": "c34a1b73bd11774f",
+      "swap": null
+    },
+    {
+      "cell": "D",
+      "regime": "selective",
+      "config": "configs/phase6/selective_N4.json",
+      "mixes": "configs/phase6/mixes/N4.json",
+      "config_hash": "36e1969b47c5e0d8",
+      "learn_hash": "d9f5bda8491e0d74",
+      "mixes_hash": "c34a1b73bd11774f",
+      "swap": 64
+    }
+  ]
+}

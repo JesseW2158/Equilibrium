@@ -1,0 +1,13 @@
+{
+  "quote_qty": 10,
+  "gamma": 0.007513042302188813,
+  "beta_ticks": 5.924345703373227,
+  "horizon_steps": 10,
+  "ofi_window_steps": 10,
+  "sigma_prior_ticks": 3.6483129345941356,
+  "sigma_half_life_steps": 1000000.0,
+  "a_prior_ticks": 4.105729472731587,
+  "a_volume_memory_shares": 1000.0,
+  "default_markup_ticks": 1.0,
+  "inventory_limit_shares": 1000
+}

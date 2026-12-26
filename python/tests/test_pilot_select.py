@@ -333,3 +333,142 @@ def test_existing_output_is_not_overwritten(
     assert ps.main(args) == 2
     assert "pilot_select.json" in capsys.readouterr().err
     assert target.read_text(encoding="utf-8") == "earlier"
+
+
+# The light regime (ADR-012 Decision 2, step 5): two pilots on 2,800-2,899, S only; the estimator
+# is carried over, so no estimator statistic is computed.
+
+LIGHT_ROLES = ("ff", "n4")
+
+
+def light_pilots() -> dict[str, Doc]:
+    docs = {role: pilot(role) for role in LIGHT_ROLES}
+    for doc in docs.values():
+        doc["provenance"]["seeds"] = list(range(2800, 2900))
+    return docs
+
+
+def light_args(tmp_path: Path, docs: dict[str, Doc]) -> list[str]:
+    args = ["--regime", "light"]
+    for role, doc in docs.items():
+        path = tmp_path / f"{role}.json"
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        args += [f"--{role}", str(path), f"--expect-{role}", HASHES[role]]
+    return [*args, "--out", str(tmp_path / "out"), "--learn-dir", str(tmp_path / "learn")]
+
+
+def assert_light_refused(tmp_path, args, capsys, message) -> None:
+    assert_refused(tmp_path, args, capsys, message)
+    assert not (tmp_path / "learn").exists()
+
+
+def test_light_writes_s_and_the_two_learn_files(tmp_path: Path, capsys) -> None:
+    docs = light_pilots()
+    docs["n4"]["learners"][2]["pnl_fund"] = {"max_u": 12.5, "min_u": -123.456789012345}
+    docs["n4"]["learners"][0]["edge"] = {"max_u": 1e9, "min_u": -1e9}  # the unused estimator
+    assert ps.main(light_args(tmp_path, docs)) == 0
+    assert capsys.readouterr() == ("", "")
+    out = json.loads((tmp_path / "out" / "pilot_select.json").read_text(encoding="utf-8"))
+    assert list(out) == ["regime", "estimator", "S", "provenance"]  # no statistic, no counts
+    assert (out["regime"], out["estimator"]) == ("light", "pnl_fund")
+    assert out["S"] == {"ff": 60.0, "n4": 2 * 123.456789012345}
+    assert set(out["provenance"]["config_hashes"]) == set(LIGHT_ROLES)
+    assert sorted(p.name for p in (tmp_path / "learn").iterdir()) == ["FF.json", "N4.json"]
+    for name, seats, seed, scale in (
+        ("FF", [4], 5, 60.0),
+        ("N4", [4, 5, 6, 7], 6, 2 * 123.456789012345),
+    ):
+        got = json.loads((tmp_path / "learn" / f"{name}.json").read_text(encoding="utf-8"))
+        want = {
+            "learning_seats": seats,
+            "learning_seed": seed,
+            "first_episode_seed": 60_000,
+            "estimator": "pnl_fund",
+            "eta": 0.0,
+            "scale": scale,
+        }
+        assert got == want and list(got) == list(want)
+
+
+def test_light_learn_files_have_4cs_keys(tmp_path: Path) -> None:
+    assert ps.main(light_args(tmp_path, light_pilots())) == 0
+    heavy = Path(__file__).resolve().parents[2] / "configs" / "phase4c" / "learn" / "FF.json"
+    got = json.loads((tmp_path / "learn" / "FF.json").read_text(encoding="utf-8"))
+    assert list(got) == list(json.loads(heavy.read_text(encoding="utf-8")))
+
+
+def test_light_does_not_apply_the_estimator_rule(tmp_path: Path) -> None:
+    """A pair with one sd 0 stops 4c's aggregator; the light one computes no statistic."""
+    docs = light_pilots()
+    docs["ff"]["learners"][0]["pairs"][0]["sd_edge"] = 0.0
+    assert ps.main(light_args(tmp_path, docs)) == 0
+
+
+LIGHT_REFUSALS: dict[str, tuple[Callable[[dict[str, Doc]], None], str]] = {
+    "heavy seeds": (_set("ff", "provenance", "seeds", value=list(range(1500, 1600))), "seeds"),
+    "seed missing": (
+        _set("n4", "provenance", "seeds", value=list(range(2800, 2899))),
+        "seeds",
+    ),
+    "eta not 0": (
+        lambda docs: [d["provenance"].update(eta=63.4) for d in docs.values()],
+        "eta",
+    ),
+    "eta differs": (_set("n4", "provenance", "eta", value=63.4), "eta"),
+    "commit differs": (_set("n4", "provenance", "git_commit", value="f" * 40), "git_commit"),
+    "config hash": (_set("n4", "provenance", "config_hash", value="dead"), "config_hash"),
+    "a count": (_set("ff", "counts", "diverged_runs", value=1), "diverged_runs"),
+    "steps": (_set("n4", "provenance", "steps", value=9999), "steps"),
+    "zero scale": (
+        _set("ff", "learners", 0, "pnl_fund", value={"max_u": 0.0, "min_u": 0.0}),
+        "S for ff",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", LIGHT_REFUSALS)
+def test_light_refusals_write_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], case: str
+) -> None:
+    mutate, message = LIGHT_REFUSALS[case]
+    docs = light_pilots()
+    mutate(docs)
+    assert_light_refused(tmp_path, light_args(tmp_path, docs), capsys, message)
+
+
+@pytest.mark.parametrize("target", ["out/pilot_select.json", "learn/FF.json", "learn/N4.json"])
+def test_light_never_overwrites_and_writes_nothing_else(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], target: str
+) -> None:
+    args = light_args(tmp_path, light_pilots())
+    existing = tmp_path / target
+    existing.parent.mkdir()
+    existing.write_text("earlier", encoding="utf-8")
+    assert ps.main(args) == 2
+    assert existing.name in capsys.readouterr().err
+    assert existing.read_text(encoding="utf-8") == "earlier"
+    written = [p for d in ("out", "learn") for p in (tmp_path / d).glob("*")]
+    assert written == [existing]
+
+
+@pytest.mark.parametrize("extra", [["--n2", "x"], ["--expect-n1", "x"]], ids=["n2", "n1"])
+def test_light_takes_two_pilots_only(tmp_path: Path, extra: list[str]) -> None:
+    with pytest.raises(SystemExit) as stop:
+        ps.main([*light_args(tmp_path, light_pilots()), *extra])
+    assert stop.value.code == 2
+
+
+@pytest.mark.parametrize("flag", ["--ff", "--expect-n4", "--learn-dir"])
+def test_light_required_arguments(tmp_path: Path, flag: str) -> None:
+    args = light_args(tmp_path, light_pilots())
+    i = args.index(flag)
+    del args[i : i + 2]
+    with pytest.raises(SystemExit) as stop:
+        ps.main(args)
+    assert stop.value.code == 2
+
+
+def test_heavy_takes_no_learn_dir(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit) as stop:
+        ps.main([*args_for(tmp_path, pilots()), "--learn-dir", str(tmp_path)])
+    assert stop.value.code == 2

@@ -1,0 +1,1447 @@
+{
+  "plumbing": false,
+  "seeds": [
+    1000000,
+    1039699,
+    39700
+  ],
+  "git_commit": "33a822944cbc38351e969740353af2ce302b5093",
+  "plan_sha256": "84efdaa08c34210554adcc9a89cbc5ea49824b60c20ade54a972908d660a3d4b",
+  "arms_sha256": "11603393536924bd4591ad371fc4a5b125ec2608f5d1f1607bb90ee5a8add481",
+  "release": null,
+  "python_tree": "3637eb02485949ca44bf034aee8bfb5572e06a61",
+  "head_commit": "ac62f9d470fdcee2a460440bb1d28ca842d2c608",
+  "void": false,
+  "held_for_advisor": [],
+  "trigger_b_bands": null,
+  "items": [
+    {
+      "id": "OUTPUT",
+      "config": "A_adaptive summary",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "A_adaptive summary",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "A_adaptive summary",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "A_adaptive summary",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "A_adaptive summary",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "A_adaptive summary",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "A_adaptive full",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "A_adaptive full",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS",
+      "config": "A_adaptive full",
+      "statistic": "inventories and cash sum to 0 at every step",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "A_adaptive full",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "BOOK",
+      "config": "A_adaptive full",
+      "statistic": "steps with best_bid >= best_ask when both exist",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CAP",
+      "config": "A_adaptive full",
+      "statistic": "informed |inventory| above inventory_cap",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "INF-PX",
+      "config": "A_adaptive full",
+      "statistic": "informed trades outside s +/- exit",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "PAR",
+      "config": "A_adaptive full",
+      "statistic": "parent identity and schedule",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "A_adaptive full",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-POST",
+      "config": "A_adaptive full",
+      "statistic": "trades whose incoming account is a dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "A_adaptive full",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "A_adaptive full",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "FULL-EQ",
+      "config": "A_adaptive",
+      "statistic": "summary.csv rows of the full-log run equal the summary-log run's byte for byte",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DIVERGED-AGREE",
+      "config": "A_adaptive",
+      "statistic": "diverged runs named or recomputed agree with the recorded counts",
+      "status": "pass",
+      "note": "2 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "A_w14 summary",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "A_w14 summary",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "A_w14 summary",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "A_w14 summary",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "A_w14 summary",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "A_w14 summary",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "A_w14 full",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "A_w14 full",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS",
+      "config": "A_w14 full",
+      "statistic": "inventories and cash sum to 0 at every step",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "A_w14 full",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "BOOK",
+      "config": "A_w14 full",
+      "statistic": "steps with best_bid >= best_ask when both exist",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CAP",
+      "config": "A_w14 full",
+      "statistic": "informed |inventory| above inventory_cap",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "INF-PX",
+      "config": "A_w14 full",
+      "statistic": "informed trades outside s +/- exit",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "PAR",
+      "config": "A_w14 full",
+      "statistic": "parent identity and schedule",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "A_w14 full",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-POST",
+      "config": "A_w14 full",
+      "statistic": "trades whose incoming account is a dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "A_w14 full",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "A_w14 full",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "FULL-EQ",
+      "config": "A_w14",
+      "statistic": "summary.csv rows of the full-log run equal the summary-log run's byte for byte",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DIVERGED-AGREE",
+      "config": "A_w14",
+      "statistic": "diverged runs named or recomputed agree with the recorded counts",
+      "status": "pass",
+      "note": "2 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "A_w10 summary",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "A_w10 summary",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "A_w10 summary",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "A_w10 summary",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "A_w10 summary",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "A_w10 summary",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "A_w10 full",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "A_w10 full",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS",
+      "config": "A_w10 full",
+      "statistic": "inventories and cash sum to 0 at every step",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "A_w10 full",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "BOOK",
+      "config": "A_w10 full",
+      "statistic": "steps with best_bid >= best_ask when both exist",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CAP",
+      "config": "A_w10 full",
+      "statistic": "informed |inventory| above inventory_cap",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "INF-PX",
+      "config": "A_w10 full",
+      "statistic": "informed trades outside s +/- exit",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "PAR",
+      "config": "A_w10 full",
+      "statistic": "parent identity and schedule",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "A_w10 full",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-POST",
+      "config": "A_w10 full",
+      "statistic": "trades whose incoming account is a dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "A_w10 full",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "A_w10 full",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "FULL-EQ",
+      "config": "A_w10",
+      "statistic": "summary.csv rows of the full-log run equal the summary-log run's byte for byte",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DIVERGED-AGREE",
+      "config": "A_w10",
+      "statistic": "diverged runs named or recomputed agree with the recorded counts",
+      "status": "pass",
+      "note": "2 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "B_adaptive summary",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "B_adaptive summary",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "B_adaptive summary",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "B_adaptive summary",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "B_adaptive summary",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "B_adaptive summary",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "B_adaptive full",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "B_adaptive full",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS",
+      "config": "B_adaptive full",
+      "statistic": "inventories and cash sum to 0 at every step",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "B_adaptive full",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "BOOK",
+      "config": "B_adaptive full",
+      "statistic": "steps with best_bid >= best_ask when both exist",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CAP",
+      "config": "B_adaptive full",
+      "statistic": "informed |inventory| above inventory_cap",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "INF-PX",
+      "config": "B_adaptive full",
+      "statistic": "informed trades outside s +/- exit",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "PAR",
+      "config": "B_adaptive full",
+      "statistic": "parent identity and schedule",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "B_adaptive full",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-POST",
+      "config": "B_adaptive full",
+      "statistic": "trades whose incoming account is a dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "B_adaptive full",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "B_adaptive full",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "FULL-EQ",
+      "config": "B_adaptive",
+      "statistic": "summary.csv rows of the full-log run equal the summary-log run's byte for byte",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DIVERGED-AGREE",
+      "config": "B_adaptive",
+      "statistic": "diverged runs named or recomputed agree with the recorded counts",
+      "status": "pass",
+      "note": "2 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "B_w19 summary",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "B_w19 summary",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "B_w19 summary",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "B_w19 summary",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "B_w19 summary",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "B_w19 summary",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "B_w19 full",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "B_w19 full",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS",
+      "config": "B_w19 full",
+      "statistic": "inventories and cash sum to 0 at every step",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "B_w19 full",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "BOOK",
+      "config": "B_w19 full",
+      "statistic": "steps with best_bid >= best_ask when both exist",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CAP",
+      "config": "B_w19 full",
+      "statistic": "informed |inventory| above inventory_cap",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "INF-PX",
+      "config": "B_w19 full",
+      "statistic": "informed trades outside s +/- exit",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "PAR",
+      "config": "B_w19 full",
+      "statistic": "parent identity and schedule",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "B_w19 full",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-POST",
+      "config": "B_w19 full",
+      "statistic": "trades whose incoming account is a dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "B_w19 full",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "B_w19 full",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "FULL-EQ",
+      "config": "B_w19",
+      "statistic": "summary.csv rows of the full-log run equal the summary-log run's byte for byte",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DIVERGED-AGREE",
+      "config": "B_w19",
+      "statistic": "diverged runs named or recomputed agree with the recorded counts",
+      "status": "pass",
+      "note": "2 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "B_w16 summary",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "B_w16 summary",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "B_w16 summary",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "B_w16 summary",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "B_w16 summary",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "B_w16 summary",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "B_w16 full",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "B_w16 full",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS",
+      "config": "B_w16 full",
+      "statistic": "inventories and cash sum to 0 at every step",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "B_w16 full",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "BOOK",
+      "config": "B_w16 full",
+      "statistic": "steps with best_bid >= best_ask when both exist",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CAP",
+      "config": "B_w16 full",
+      "statistic": "informed |inventory| above inventory_cap",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "INF-PX",
+      "config": "B_w16 full",
+      "statistic": "informed trades outside s +/- exit",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "PAR",
+      "config": "B_w16 full",
+      "statistic": "parent identity and schedule",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "B_w16 full",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-POST",
+      "config": "B_w16 full",
+      "statistic": "trades whose incoming account is a dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "B_w16 full",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "B_w16 full",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "FULL-EQ",
+      "config": "B_w16",
+      "statistic": "summary.csv rows of the full-log run equal the summary-log run's byte for byte",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DIVERGED-AGREE",
+      "config": "B_w16",
+      "statistic": "diverged runs named or recomputed agree with the recorded counts",
+      "status": "pass",
+      "note": "2 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "C_adaptive summary",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "C_adaptive summary",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "C_adaptive summary",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "C_adaptive summary",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "C_adaptive summary",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "C_adaptive summary",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "C_adaptive full",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "C_adaptive full",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS",
+      "config": "C_adaptive full",
+      "statistic": "inventories and cash sum to 0 at every step",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "C_adaptive full",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "BOOK",
+      "config": "C_adaptive full",
+      "statistic": "steps with best_bid >= best_ask when both exist",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CAP",
+      "config": "C_adaptive full",
+      "statistic": "informed |inventory| above inventory_cap",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "INF-PX",
+      "config": "C_adaptive full",
+      "statistic": "informed trades outside s +/- exit",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "PAR",
+      "config": "C_adaptive full",
+      "statistic": "parent identity and schedule",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "C_adaptive full",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-POST",
+      "config": "C_adaptive full",
+      "statistic": "trades whose incoming account is a dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "C_adaptive full",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "C_adaptive full",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "FULL-EQ",
+      "config": "C_adaptive",
+      "statistic": "summary.csv rows of the full-log run equal the summary-log run's byte for byte",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DIVERGED-AGREE",
+      "config": "C_adaptive",
+      "statistic": "diverged runs named or recomputed agree with the recorded counts",
+      "status": "pass",
+      "note": "2 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "C_w64 summary",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "C_w64 summary",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "C_w64 summary",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "C_w64 summary",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "C_w64 summary",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "C_w64 summary",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "C_w64 full",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "C_w64 full",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS",
+      "config": "C_w64 full",
+      "statistic": "inventories and cash sum to 0 at every step",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "C_w64 full",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "BOOK",
+      "config": "C_w64 full",
+      "statistic": "steps with best_bid >= best_ask when both exist",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CAP",
+      "config": "C_w64 full",
+      "statistic": "informed |inventory| above inventory_cap",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "INF-PX",
+      "config": "C_w64 full",
+      "statistic": "informed trades outside s +/- exit",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "PAR",
+      "config": "C_w64 full",
+      "statistic": "parent identity and schedule",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "C_w64 full",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-POST",
+      "config": "C_w64 full",
+      "statistic": "trades whose incoming account is a dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "C_w64 full",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "C_w64 full",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "FULL-EQ",
+      "config": "C_w64",
+      "statistic": "summary.csv rows of the full-log run equal the summary-log run's byte for byte",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DIVERGED-AGREE",
+      "config": "C_w64",
+      "statistic": "diverged runs named or recomputed agree with the recorded counts",
+      "status": "pass",
+      "note": "2 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "D_adaptive summary",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "D_adaptive summary",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "D_adaptive summary",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "D_adaptive summary",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "D_adaptive summary",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "D_adaptive summary",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "D_adaptive full",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "D_adaptive full",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS",
+      "config": "D_adaptive full",
+      "statistic": "inventories and cash sum to 0 at every step",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "D_adaptive full",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "BOOK",
+      "config": "D_adaptive full",
+      "statistic": "steps with best_bid >= best_ask when both exist",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CAP",
+      "config": "D_adaptive full",
+      "statistic": "informed |inventory| above inventory_cap",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "INF-PX",
+      "config": "D_adaptive full",
+      "statistic": "informed trades outside s +/- exit",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "PAR",
+      "config": "D_adaptive full",
+      "statistic": "parent identity and schedule",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "D_adaptive full",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-POST",
+      "config": "D_adaptive full",
+      "statistic": "trades whose incoming account is a dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "D_adaptive full",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "D_adaptive full",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "FULL-EQ",
+      "config": "D_adaptive",
+      "statistic": "summary.csv rows of the full-log run equal the summary-log run's byte for byte",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DIVERGED-AGREE",
+      "config": "D_adaptive",
+      "statistic": "diverged runs named or recomputed agree with the recorded counts",
+      "status": "pass",
+      "note": "2 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "D_w64 summary",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "D_w64 summary",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "D_w64 summary",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "D_w64 summary",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "D_w64 summary",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "D_w64 summary",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "OUTPUT",
+      "config": "D_w64 full",
+      "statistic": "seeds missing or unreadable",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "MK4",
+      "config": "D_w64 full",
+      "statistic": "status running, all steps completed, expected-zero counters",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS",
+      "config": "D_w64 full",
+      "statistic": "inventories and cash sum to 0 at every step",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CONS-T",
+      "config": "D_w64 full",
+      "statistic": "final inventories and cash each sum to 0 (summary.csv)",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "BOOK",
+      "config": "D_w64 full",
+      "statistic": "steps with best_bid >= best_ask when both exist",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "CAP",
+      "config": "D_w64 full",
+      "statistic": "informed |inventory| above inventory_cap",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "INF-PX",
+      "config": "D_w64 full",
+      "statistic": "informed trades outside s +/- exit",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "PAR",
+      "config": "D_w64 full",
+      "statistic": "parent identity and schedule",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "ACCT",
+      "config": "D_w64 full",
+      "statistic": "accounting identities",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-POST",
+      "config": "D_w64 full",
+      "statistic": "trades whose incoming account is a dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-FLOOR",
+      "config": "D_w64 full",
+      "statistic": "floor_violations and builder_violations of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DL-EST",
+      "config": "D_w64 full",
+      "statistic": "estimators_consistent of every dealer",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "FULL-EQ",
+      "config": "D_w64",
+      "statistic": "summary.csv rows of the full-log run equal the summary-log run's byte for byte",
+      "status": "pass",
+      "note": "200 seeds pass, 0 fail"
+    },
+    {
+      "id": "DIVERGED-AGREE",
+      "config": "D_w64",
+      "statistic": "diverged runs named or recomputed agree with the recorded counts",
+      "status": "pass",
+      "note": "2 seeds pass, 0 fail"
+    },
+    {
+      "id": "PAIR",
+      "config": "cell A",
+      "statistic": "the other dealers' drawn strategies are the same in every arm of the cell",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "PAIR",
+      "config": "cell B",
+      "statistic": "the other dealers' drawn strategies are the same in every arm of the cell",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "PAIR",
+      "config": "cell C",
+      "statistic": "the other dealers' drawn strategies are the same in every arm of the cell",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    },
+    {
+      "id": "PAIR",
+      "config": "cell D",
+      "statistic": "the other dealers' drawn strategies are the same in every arm of the cell",
+      "status": "pass",
+      "note": "39700 seeds pass, 0 fail"
+    }
+  ]
+}

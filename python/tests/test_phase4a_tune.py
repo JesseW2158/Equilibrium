@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -600,3 +601,279 @@ def test_run_jobs_runs_every_job_when_none_fails(tmp_path: Path, monkeypatch) ->
     jobs = pt.plan_matrix(tmp_path, (1, 2, 3), kind="matrix")
     pt.run_jobs(["r"], jobs, seeds=(901, 902), use="plumbing", processes=4)
     assert sorted(launched) == sorted(j.name for j in jobs)
+
+
+# ---- the light regime (ADR-012 Decision 2, step 1) -------------------------------------
+
+
+def threshold_changes(light: dict, heavy: dict) -> list[tuple[int, str, object, object]]:
+    """Every difference between two configs, as (seat, key, heavy value, light value)."""
+    assert list(light) == list(heavy)
+    assert all(light[k] == heavy[k] for k in heavy if k != "seats")
+    assert len(light["seats"]) == len(heavy["seats"])
+    out = []
+    for i, (a, b) in enumerate(zip(light["seats"], heavy["seats"], strict=True)):
+        assert list(a) == list(b)
+        out += [(i, k, b[k], a[k]) for k in a if a[k] != b[k]]
+    return out
+
+
+THRESHOLDS_ONLY = [(i, "entry_threshold_ticks", 3.0, 12.0) for i in (0, 1, 2)]
+
+
+def test_light_plans_differ_from_heavy_in_the_informed_entry_threshold_only(tmp_path: Path) -> None:
+    for name, plan in (("matrix", pt.plan_matrix), ("n1", pt.plan_n1)):
+        grid = pt.EXTENDED_GRID if name == "matrix" else pt.GRID
+        heavy = plan(tmp_path / name / "heavy", grid)
+        light = plan(tmp_path / name / "light", grid, regime="light")
+        assert [j.name for j in light] == [j.name for j in heavy]
+        for a, b in zip(light, heavy, strict=True):
+            got = json.loads(a.config_path.read_text(encoding="utf-8"))
+            want = json.loads(b.config_path.read_text(encoding="utf-8"))
+            assert threshold_changes(got, want) == THRESHOLDS_ONLY, a.name
+
+
+@pytest.mark.parametrize("use", ["matrix", "n1"])
+def test_seed_guard_light_tuning_accepts_2200_2399_only(use: str) -> None:
+    pt.check_seed_range(use, 2200, 2399, "light")
+    for lo, hi in [(701, 900), (901, 999), (2199, 2399), (2200, 2400), (900, 2200), (701, 2399)]:
+        with pytest.raises(pt.SeedRangeError):
+            pt.check_seed_range(use, lo, hi, "light")
+    for lo, hi in [(2200, 2399), (900, 2200)]:  # the heavy guard refuses the light block
+        with pytest.raises(pt.SeedRangeError):
+            pt.check_seed_range(use, lo, hi)
+
+
+@pytest.mark.parametrize("use", ["timing", "plumbing"])
+def test_plumbing_block_is_901_999_in_both_regimes(use: str) -> None:
+    pt.check_seed_range(use, 901, 999, "light")
+    with pytest.raises(pt.SeedRangeError):
+        pt.check_seed_range(use, 2200, 2399, "light")
+
+
+def test_unknown_regime_is_refused() -> None:
+    with pytest.raises(ValueError, match="regime"):
+        pt.check_seed_range("matrix", 701, 900, "medium")
+
+
+def test_run_jobs_applies_the_regimes_seed_block(tmp_path: Path, monkeypatch) -> None:
+    launched: list[str] = []
+    monkeypatch.setattr(pt, "_run_one", lambda runner, job, seeds: launched.append(job.name))
+    jobs = pt.plan_matrix(tmp_path, (1,), regime="light")
+    with pytest.raises(pt.SeedRangeError):
+        pt.run_jobs(["r"], jobs, seeds=(701, 900), use="matrix", processes=1, regime="light")
+    with pytest.raises(pt.SeedRangeError):
+        pt.run_jobs(["r"], jobs, seeds=(2200, 2399), use="matrix", processes=1)
+    assert launched == []
+    pt.run_jobs(["r"], jobs, seeds=(2200, 2399), use="matrix", processes=1, regime="light")
+    assert launched == ["m_1_1"]
+
+
+def build_cells(root: Path, seeds: list[int], regime: str, grid=(1, 2)) -> None:
+    base = pc.regime_base(regime)
+    for a in grid:
+        for b in grid:
+            write_run(root / pt.matrix_name(a, b), seeds, config=pc.matrix_cell(a, b, base=base))
+    for w in grid:
+        write_run(root / pt.n1_name(w), seeds, config=pc.N1(w, base=base))
+
+
+def test_cross_regime_analysis_is_refused(tmp_path: Path) -> None:
+    grid = (1, 2)
+    build_cells(tmp_path / "light", [2200, 2201], "light")
+    build_cells(tmp_path / "heavy", [701, 702], "heavy")
+    assert pt.analyze_dir(tmp_path / "light", grid, regime="light")["regime"] == "light"
+    assert pt.analyze_n1_dir(tmp_path / "light", grid, regime="light")["regime"] == "light"
+    assert "regime" not in pt.analyze_dir(tmp_path / "heavy", grid)
+    assert "regime" not in pt.analyze_n1_dir(tmp_path / "heavy", grid)
+    for analyse in (pt.analyze_dir, pt.analyze_n1_dir):
+        with pytest.raises(pt.SeedRangeError):
+            analyse(tmp_path / "light", grid)
+        with pytest.raises(pt.SeedRangeError):
+            analyse(tmp_path / "heavy", grid, regime="light")
+
+
+def test_a_cell_of_the_other_regimes_config_is_refused_whatever_its_seeds(tmp_path: Path) -> None:
+    grid = (1, 2)
+    build_cells(tmp_path / "a", [701, 702], "light")  # light market on the heavy seeds
+    build_cells(tmp_path / "b", [2200, 2201], "heavy")
+    for analyse in (pt.analyze_dir, pt.analyze_n1_dir):
+        with pytest.raises(pt.RefusedError, match="config"):
+            analyse(tmp_path / "a", grid)
+        with pytest.raises(pt.RefusedError, match="config"):
+            analyse(tmp_path / "b", grid, regime="light")
+
+
+def test_analysis_refuses_a_mix_of_the_two_seed_blocks(tmp_path: Path) -> None:
+    build_cells(tmp_path, [900, 2200], "light")
+    for regime in ("heavy", "light"):
+        with pytest.raises(pt.SeedRangeError):
+            pt.analyze_dir(tmp_path, (1, 2), regime=regime)
+
+
+def test_cli_light_report_names_the_regime(tmp_path: Path) -> None:
+    build_cells(tmp_path / "cells", [2200, 2201], "light", grid=pt.GRID)
+    for kind in ("matrix", "n1"):
+        report = tmp_path / kind
+        args = ["analyze", kind, "--dir", str(tmp_path / "cells"), "--report", str(report)]
+        assert pt.main(args) == 2  # the heavy guard
+        assert pt.main([*args, "--regime", "light"]) == 0
+        assert json.loads(Path(f"{report}.json").read_text(encoding="utf-8"))["regime"] == "light"
+    assert "light regime" in (tmp_path / "matrix.md").read_text(encoding="utf-8").splitlines()[0]
+
+
+def test_cli_light_run_uses_its_own_default_directory(tmp_path: Path, monkeypatch) -> None:
+    seen: list[tuple[Path, tuple[int, int], str]] = []
+
+    def fake(runner, jobs, *, seeds, use, processes, regime="heavy") -> None:
+        seen.append((jobs[0].out_dir.parent, seeds, regime))
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(pt, "run_jobs", fake)
+    args = ["run", "n1", "--runner", "r", "--processes", "1", "--seeds"]
+    assert pt.main([*args, "701..900"]) == 0
+    assert pt.main([*args, "2200..2399", "--regime", "light"]) == 0
+    sim = Path("data") / "sim_results"
+    assert seen == [
+        (sim / "phase4a_tune" / "n1", (701, 900), "heavy"),
+        (sim / "phase4a_tune_light" / "n1", (2200, 2399), "light"),
+    ]
+
+
+# ---- ADR-012 step 1c: the focal baseline's grid gap, and the cost C of step 1b -----------
+
+
+def focal_cells(root: Path, edges: dict[int, float], *, w_star: int = 20) -> None:
+    base = pc.regime_base("light")
+    for w, e in edges.items():
+        part = "focal" if w in pt.FOCAL_GAP else "extension"
+        cfg = pc.matrix_cell(w, w_star, base=base)
+        write_run(root / part / pt.matrix_name(w, w_star), [2200, 2201], maker_edge=e, config=cfg)
+
+
+def test_plan_focal_varies_the_first_maker_against_three_at_w_star(tmp_path: Path) -> None:
+    jobs = pt.plan_focal(tmp_path, 20, regime="light")
+    assert [j.name for j in jobs] == ["m_17_20", "m_18_20", "m_19_20", "m_64_20"]
+    for job, w in zip(jobs, (17, 18, 19, 64), strict=True):
+        cfg = json.loads(job.config_path.read_text(encoding="utf-8"))
+        assert cfg == pc.matrix_cell(w, 20, base=pc.regime_base("light"))
+
+
+def test_focal_baseline_is_the_largest_mean_edge_over_both_directories(tmp_path: Path) -> None:
+    edges = {w: float(-w) for w in (*pt.EXTENDED_GRID, *pt.FOCAL_GAP)}
+    focal_cells(tmp_path, {**edges, 18: 7.0, 48: 7.0})
+    out = pt.analyze_focal_dir(tmp_path, 20, regime="light")
+    assert out["focal"] == 18  # a tie goes to the smaller width
+    assert out["w_star"] == 20 and out["regime"] == "light" and out["n_seeds"] == 2
+    assert list(out["edge"]) == sorted(edges)
+    assert out["edge"][48]["estimate"] == 7.0 and out["edge"][1]["estimate"] == -1.0
+
+
+def test_focal_analysis_accepts_an_edge_winner_and_refuses_a_missing_cell(tmp_path: Path) -> None:
+    edges = {w: float(w) for w in (*pt.EXTENDED_GRID, *pt.FOCAL_GAP)}
+    focal_cells(tmp_path / "all", edges)
+    assert pt.analyze_focal_dir(tmp_path / "all", 20, regime="light")["focal"] == 64
+    focal_cells(tmp_path / "gap", {w: e for w, e in edges.items() if w != 19})
+    with pytest.raises(pt.RefusedError, match="m_19_20"):
+        pt.analyze_focal_dir(tmp_path / "gap", 20, regime="light")
+
+
+def test_focal_cli(tmp_path: Path, capsys) -> None:
+    focal_cells(tmp_path, {w: 1.0 for w in (*pt.EXTENDED_GRID, *pt.FOCAL_GAP)})
+    args = ["analyze", "focal", "--dir", str(tmp_path), "--report", str(tmp_path / "f")]
+    assert pt.main([*args, "--regime", "light"]) == 2  # needs --w-star
+    assert pt.main([*args, "--regime", "light", "--w-star", "20"]) == 0
+    assert json.loads((tmp_path / "f.json").read_text(encoding="utf-8"))["focal"] == 1
+    assert "focal baseline = 1" in (tmp_path / "f.md").read_text(encoding="utf-8")
+
+
+# ---- Phase 6 headline plan: every baseline on one 24-width grid ----------------------------
+
+
+def grid24_cells(root: Path, edges: dict[int, float], *, regime: str, w_star: int) -> None:
+    base = pc.regime_base(regime)
+    seeds = {"light": [2200, 2201], "heavy": [701, 702]}[regime]
+    have = {w: part for part, widths in pt.GRID24_HAVE[regime].items() for w in widths}
+    for w, e in edges.items():
+        path = root / have.get(w, "grid24") / pt.matrix_name(w, w_star)
+        cfg = pc.matrix_cell(w, w_star, base=base)
+        write_run(path, seeds, maker_edge=e, config=cfg)
+
+
+def test_grid24_plans_only_the_widths_not_yet_run(tmp_path: Path) -> None:
+    assert pt.GRID24 == (*range(1, 21), 24, 32, 48, 64)
+    for regime, w_star, missing in (
+        ("light", 20, (7, 9, 11, 13, 14, 15)),
+        ("heavy", 16, (7, 9, 11, 13, 14, 15, 17, 18, 19, 24, 32, 48, 64)),
+    ):
+        jobs = pt.plan_grid24(tmp_path / regime, w_star, regime=regime)
+        assert [j.name for j in jobs] == [f"m_{w}_{w_star}" for w in missing]
+        cfg = json.loads(jobs[0].config_path.read_text(encoding="utf-8"))
+        assert cfg == pc.matrix_cell(7, w_star, base=pc.regime_base(regime))
+
+
+@pytest.mark.parametrize("regime, w_star", [("light", 20), ("heavy", 16)])
+def test_grid24_baseline_over_every_directory(tmp_path: Path, regime: str, w_star: int) -> None:
+    edges = {w: float(-w) for w in pt.GRID24} | {14: 7.0, 48: 7.0}
+    grid24_cells(tmp_path, edges, regime=regime, w_star=w_star)
+    args = ["analyze", "grid24", "--dir", str(tmp_path), "--report", str(tmp_path / "g")]
+    args += ["--regime", regime]
+    assert pt.main(args) == 2  # needs --w-star
+    assert pt.main([*args, "--w-star", str(w_star)]) == 0
+    out = json.loads((tmp_path / "g.json").read_text(encoding="utf-8"))
+    assert out["focal"] == 14 and len(out["edge"]) == 24  # a tie goes to the smaller width
+    assert "24-width grid" in (tmp_path / "g.md").read_text(encoding="utf-8")
+    shutil.rmtree(tmp_path / "grid24" / pt.matrix_name(15, w_star))
+    with pytest.raises(pt.RefusedError, match="m_15_"):
+        pt.analyze_grid24_dir(tmp_path, w_star, regime=regime)
+
+
+def cost_runs(root: Path, arms: dict[str, tuple[dict, dict[int, float]]], seeds=(3300, 3301)):
+    """Runs whose informed accounts 1-3 have the given edges; account 0 takes the other side."""
+    for arm, (cfg, by_agent) in arms.items():
+        write_run(root / arm, list(seeds), maker_edge=0.0, maker_h=0.0, config=cfg)
+        lines = [SUMMARY_HEADER]
+        for s in seeds:
+            for agent in range(6):
+                e = -sum(by_agent.values()) if agent == 0 else by_agent.get(agent, 0.0)
+                lines.append(f"{s},{agent},0,{e},{e},{e},0,0,0,0,10000,running,{e},0.0")
+        (root / arm / "summary.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_informed_cost_is_the_paired_ratio_of_summed_informed_edge(tmp_path: Path) -> None:
+    t = json.loads(pt.T_CONFIG.read_text(encoding="utf-8"))
+    light = pc.field([20] * 4, base=pc.regime_base("light"))
+    cost_runs(
+        tmp_path,
+        {
+            "T": (t, {1: 300.0, 2: 200.0, 3: -100.0}),
+            "recheck": (light, {1: 330.0, 2: 160.0, 3: 10.0}),
+        },
+    )
+    out = pt.informed_cost(tmp_path, light)
+    assert out["by_seat"] == {
+        "T": {1: 300.0, 2: 200.0, 3: -100.0},
+        "recheck": {1: 330.0, 2: 160.0, 3: 10.0},
+    }
+    assert out["C"] == {"T": 400.0, "recheck": 500.0}
+    assert out["ratio"]["estimate"] == pytest.approx(1.25)
+    with pytest.raises(pt.RefusedError, match="config"):
+        pt.informed_cost(tmp_path, pc.field([16] * 4, base=pc.regime_base("light")))
+
+
+def test_informed_cost_takes_the_recheck_block_only(tmp_path: Path) -> None:
+    t = json.loads(pt.T_CONFIG.read_text(encoding="utf-8"))
+    cost_runs(tmp_path, {"T": (t, {1: 1.0}), "recheck": (t, {1: 1.0})}, seeds=(2200, 2201))
+    with pytest.raises(pt.SeedRangeError):
+        pt.informed_cost(tmp_path, t)
+
+
+@pytest.mark.parametrize(
+    "use, low, high", [("field7", 2_900, 3_299), ("field7_plumbing", 1_600, 1_699)]
+)
+def test_seed_guard_step_7_uses(use: str, low: int, high: int) -> None:
+    for regime in ("heavy", "light"):
+        pt.check_seed_range(use, low, high, regime)
+        for lo, hi in ((low - 1, high), (low, high + 1)):
+            with pytest.raises(pt.SeedRangeError):
+                pt.check_seed_range(use, lo, hi, regime)
