@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 8 (the demo) is next. Phase 7 (packaging) is approved and merged to master (2026-12-26), and the repo is public. Phases 5 and 6 are approved and merged to master (2026-12-26). The headline test, the sensitivity grid and the charts are done (2026-12-26; `.10x/reviews/phase-6-walkthrough.md`). Phase 4c is merged to master.
+**Current Phase:** Phase 8a (demo bindings) is approved and merged to master (2026-12-26). 8b (the page) is not started. Phase 7 (packaging) is approved and merged to master (2026-12-26), and the repo is public. Phases 5 and 6 are approved and merged to master (2026-12-26). The headline test, the sensitivity grid and the charts are done (2026-12-26; `.10x/reviews/phase-6-walkthrough.md`). Phase 4c is merged to master.
 **Last Updated:** 2026-12-26 by orchestrator (Opus)
 **Health:** On Track.
 
@@ -147,6 +147,17 @@
 - [x] Local Python suite on the merged branch, 2026-12-26: 1,992 passed, 7 skipped (no built runner or old data in this worktree)
 - [x] CI run 51993766149 green on all 7 jobs (2026-12-26); its code equals master's, so the owed run is done
 - [x] User approved the merge and made the repo public (2026-12-26)
+
+### Phase 8a (branch `phase-8a-wasm`)
+- [x] ADR-013, interfaces and demo seed range; advisor review 1 (8 blocking, all applied); demo seeds 100,000-999,999 approved by the user
+- [x] Frozen data file, `equilibrium_web` library, WebAssembly module, worker host and client, batch, `npm run dist`
+- [x] Fixed-seed golden test under Node, exact; passes on Windows and on CI's Linux
+- [x] Release check, once: 0 halted and 0 diverged of 200 in all 12 combinations (decisions.md)
+- [x] Advisor exit review: APPROVE; final review: 1 medium and small items, fixed
+- [x] Local: GCC release and MSVC 664 of 664; wrapper 39 of 39; module 6 of 6
+- [x] CI run 52004980107 green on all 7 jobs at e53dbd2, before the review fixes
+- [x] CI run 52010935083 green on all 7 jobs at 0d3ab8f, the final code
+- [x] User approval of 8a and of the merge (2026-12-26)
 
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)

@@ -16,6 +16,9 @@ things stand).
 | `io/include/equilibrium_io/`, `io/src/` | `equilibrium_io`: JSON <-> `Config` (nlohmann/json). |
 | `apps/runner/` | `runner` executable. File I/O and CLI live here. |
 | `tests/` | Catch2 v3 tests, registered with CTest. |
+| `web/bindings/` | `equilibrium_web`: snapshot, live run and batch run for the demo, plus the WebAssembly exports. ADR-013. |
+| `web/wrapper/`, `web/scripts/`, `web/test/` | TypeScript worker host and client, data and release scripts, module test. |
+| `web/data/strategies.json` | The demo's frozen markets. Written by `web/scripts/build-data.mjs`, never by hand. |
 | `cmake/` | Build helpers, including the core dependency guard. |
 | `scripts/` | Developer helpers (e.g. the MSVC environment wrapper). |
 | `python/` | `uv` project: analysis, metrics, plots, pytest. |
@@ -37,6 +40,10 @@ scripts\msvc.cmd ctest --preset msvc
 
 # Runner
 build/gcc/apps/runner/runner --help
+
+# Demo module and wrapper (Emscripten 6.0.13, Node 24; emsdk_env.sh sourced)
+emcmake cmake --preset web && cmake --build --preset web
+cd web && npm ci && npm run check && npm test && npm run test:module && npm run dist
 
 # Python
 cd python && uv sync && uv run ruff check . && uv run ruff format --check . && uv run pytest

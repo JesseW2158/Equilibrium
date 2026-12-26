@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "noEmitOnError": true,
+    "declaration": true,
+    "types": [],
+    "rootDir": "wrapper/src",
+    "outDir": "dist"
+  },
+  "include": ["wrapper/src"]
+}

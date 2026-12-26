@@ -2,27 +2,49 @@
 
 > Each session overwrites "Current Handoff". Earlier handoffs are kept in the History section.
 
-## From: Orchestrator (Opus), Phase 7 session → To: Phase 8 session
+## From: Orchestrator (Opus), Phase 8a session → To: Phase 8b session
+**Date:** 2026-12-26
+**Phase:** 8a (demo bindings) is complete on branch `phase-8a-wasm`. It waits for the user's approval and merge.
+
+### Where things stand
+- **Read first:** `.10x/reviews/phase-8a-walkthrough.md` (section 6 is written for 8b), ADR-013, and spec 4.12.
+- **What 8b takes:** the files in `web/dist`, made by `npm run dist` after the `web` preset is built. `DemoClient` in `client.js` is the page's whole interface; its types are in `protocol.d.ts`.
+- **Not tested yet:** anything in a real browser, including worker loading and the Content-Security-Policy.
+
+### Next steps, in order
+1. User's approval of 8a and the merge to master, if not done.
+2. Phase 8b, the page in `RevisedPortfolioWebsite`, only after the user confirms.
+
+### Rules that still apply
+- The headline test and the grid are run once. No rerun, no retuning, no new test seeds.
+- The release check is run once per shipped `.wasm`. Demo seeds are 100,000-999,999 and are never used for a reported result.
+- Every statement of cell D's result says that its market failed its spread check on 200 seeds and passed one approved repeat on 1,000. The page shows every caveat it receives.
+- `web/test/golden_summary.json` changes only with a reason in the commit message.
+
+### Confirm with the user before doing
+- Any merge to `master`. Any change to `RevisedPortfolioWebsite`, and deploying.
+
+## Handoff History
+
+### Orchestrator (Opus), Phase 7 session → To: Phase 8 session (full text, 2026-12-26)
 **Date:** 2026-12-26
 **Phase:** 7 (packaging), approved and merged to master (user, 2026-12-26).
 
-### Where things stand
+#### Where things stand
 - **README, `docs/writeup.md` and the MIT license are complete**, with the Phase 6 results filled in. The advisor checked every number against the reports: no wrong figure, 7 wording items, all applied.
 - **CI is green again.** The repo is public since 2026-12-26 (user), and run 51993766149 on `phase-7-docs` passed all 7 jobs, Clang with ASan and WebAssembly included. Its code equals master's, so the run owed since 3724fca is done.
 - **Charts:** five are committed in `docs/figures/` (user, 2026-12-26): `seat_swap` (README and write-up), `pnl_hist_A`, `pnl_hist_C`, `spread_n`, `regret` (write-up). They are copies of the files in `phase6_charts`.
 
-### Next steps, in order
+#### Next steps, in order
 1. Phase 8, the demo.
 
-### Rules that still apply
+#### Rules that still apply
 - The headline test and the grid are run once. No rerun, no retuning, no new test seeds.
 - Every statement of cell D's result says that its market failed its spread check on 200 seeds and passed one approved repeat on 1,000.
 - Raw outputs are gitignored in the main checkout's `data/sim_results/`; the 12 charts are in `phase6_charts`.
 
-### Confirm with the user before doing
+#### Confirm with the user before doing
 - Any later merge to `master`. Any change to `RevisedPortfolioWebsite`, and deploying (Phase 8).
-
-## Handoff History
 
 ### Orchestrator (Opus), Phase 6 session → To: Phase 7 session (full text, 2026-12-26)
 **Date:** 2026-12-26

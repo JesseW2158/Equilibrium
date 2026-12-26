@@ -122,3 +122,9 @@ the next free block.
 - **Number of seeds:** `n = max(200, n_power)` is now capped at 50,000. The target is a 95% half-width of 2,000 tick-shares in `pnl_fund`.
 - **Diverged runs with no defect behind them** stay in the headline, which is labelled and shown beside the interval without them.
 - Details: `.10x/sanity/phase-6-headline-plan.md`.
+
+## Note, 2026-12-26 (Phase 8a, ADR-013; approved by the user): demo seeds
+
+- **Seeds 100,000 to 999,999 are assigned to the browser demo.** They are in neither the training range (1-99,999) nor the test range (1,000,000 up), and are never used for tuning, learning or a reported result. The demo module refuses any other seed.
+- **100,000-100,199** are used once for the demo's release check, which prints counts of halted and diverged runs and nothing else (ADR-013 item 4). The demo's tests also run on seeds of this range.
+- No market was run on this range before. The order-book fuzz test uses numbers from 100,000 as its own stream seeds, and a tool test uses 999,999 as a label; neither runs a market.

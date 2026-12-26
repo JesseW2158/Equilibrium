@@ -46,14 +46,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Ninja
         run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       # One step, one shell: the emsdk environment is sourced and used here only.
       - name: Build the core with Emscripten and run it under Node
         run: |
           set -euo pipefail
           git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
           cd "$RUNNER_TEMP/emsdk"
-          ./emsdk install 3.1.74
-          ./emsdk activate 3.1.74
+          ./emsdk install 6.0.13
+          ./emsdk activate 6.0.13
           source ./emsdk_env.sh
           cd "$GITHUB_WORKSPACE"
           emcc --version
@@ -65,6 +68,17 @@ jobs:
           test -n "$smoke"
           node "$smoke" | tee wasm-smoke.log
           grep -qx "core_smoke: OK" wasm-smoke.log
+          # The demo module and its worker wrapper (ADR-013).
+          emcmake cmake --preset web
+          cmake --build --preset web
+      - name: Check and test the demo wrapper and module
+        working-directory: web
+        run: |
+          npm ci
+          npm run check
+          npm test
+          npm run test:module
+          npm run dist
 
   linux-clang-sanitizers:
     name: Linux Clang (ASan + UBSan)
