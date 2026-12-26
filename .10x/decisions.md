@@ -1147,3 +1147,6 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 
 ### 2026-12-26 — Phase 8a: a `dead` event added after the header review
 - The reviewed protocol told the page that the module had died only in answer to a command. If it died while playing, the page would have shown a frozen market with no reason. The worker now also posts one `dead` event, and the client has `onDead`.
+
+### 2026-12-26 — User approves the merge of Phase 8a
+- "yes", to "do you approve merging `phase-8a-wasm` into Equilibrium's `master` and pushing it?". The merge runs CI.

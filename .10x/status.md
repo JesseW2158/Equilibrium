@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 8a (demo bindings, branch `phase-8a-wasm`) is complete and waits for the user's approval and merge. 8b (the page) is not started. Phase 7 (packaging) is approved and merged to master (2026-12-26), and the repo is public. Phases 5 and 6 are approved and merged to master (2026-12-26). The headline test, the sensitivity grid and the charts are done (2026-12-26; `.10x/reviews/phase-6-walkthrough.md`). Phase 4c is merged to master.
+**Current Phase:** Phase 8a (demo bindings) is approved and merged to master (2026-12-26). 8b (the page) is not started. Phase 7 (packaging) is approved and merged to master (2026-12-26), and the repo is public. Phases 5 and 6 are approved and merged to master (2026-12-26). The headline test, the sensitivity grid and the charts are done (2026-12-26; `.10x/reviews/phase-6-walkthrough.md`). Phase 4c is merged to master.
 **Last Updated:** 2026-12-26 by orchestrator (Opus)
 **Health:** On Track.
 
@@ -157,7 +157,7 @@
 - [x] Local: GCC release and MSVC 664 of 664; wrapper 39 of 39; module 6 of 6
 - [x] CI run 52004980107 green on all 7 jobs at e53dbd2, before the review fixes
 - [x] CI run 52010935083 green on all 7 jobs at 0d3ab8f, the final code
-- [ ] User approval of 8a and of the merge
+- [x] User approval of 8a and of the merge (2026-12-26)
 
 ### Awaiting (Phase 0)
 - [x] Advisor re-review of the exit fixes: APPROVE (non-blocking wording notes applied)
