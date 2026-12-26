@@ -1084,3 +1084,6 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 - **Cost:** 6.1 to 10.3 s per 1,000 seeds and arm on 4,100-5,099 (timings only), so about 55 minutes and 16 GB. 515 GB free.
 - **Waiting for the user's go-ahead.** Commit nothing under `python/` between the run and the reading.
 - **How the REPRO verdict was reached:** the comparison script itself printed FAIL, because its list of keys to ignore (`git_commit`, `wall_time_seconds`) does not include `seed_manifest_hash`. The script was not edited to pass. The advisor confirmed the explanation above and accepted REPRO as passed. No blocker remains except the user's approval.
+
+### 2026-12-25 20:18 — User approves the headline test
+- "yes", to "Do you approve running the one-time Phase 6 headline test now, on test seeds 1,000,000 to 1,039,699?", after the points of the advisor's review were put to them (one attempt; expected signs; D's failed and repeated check; trigger (b) may pause the reading; one learning run per population; run time).
