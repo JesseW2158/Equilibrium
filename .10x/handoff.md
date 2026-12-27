@@ -2,29 +2,52 @@
 
 > Each session overwrites "Current Handoff". Earlier handoffs are kept in the History section.
 
-## From: Orchestrator (Opus), Phase 8a session → To: Phase 8b session
+## From: Orchestrator (Opus), Phase 8b session → To: next session
+**Date:** 2026-12-26
+**Phase:** 8b (the demo page) is approved, merged and live at https://jesse-h-wang.vercel.app/play/equilibrium/. All planned phases are built.
+
+### Where things stand
+- **Read first:** `.10x/reviews/phase-8b-walkthrough.md`.
+- **The page:** `RevisedPortfolioWebsite`, on `main` (merge 7879962). Its own `.10x/handoff.md` has the site's side.
+- Checked on the preview and on the live site (portfolio merge 7879962): one policy on every page and file, `wasm-unsafe-eval` only under `/engines/equilibrium/`, `application/wasm`, 404 for missing URLs, and the `.wasm` SHA-256 915d2dbd...4d17. On the live site the learned, selective market and a 200-market batch ran in Chromium at desktop and phone size with no errors.
+- **Not tested:** Firefox, Safari, a real phone, a screen reader.
+- **These notes:** branch `phase-8b`, approved and merged to `master` on 2026-12-26.
+
+### Next steps, in order
+1. No phase is left. Optional: try the page in Firefox, Safari, on a real phone and with a screen reader.
+2. The portfolio has one unpushed notes commit (5f716bb, branch `feature/equilibrium-demo`). It goes out with the next site update.
+
+### Rules that still apply
+- The headline test and the grid are run once. No rerun, no retuning, no new test seeds.
+- A new `.wasm` needs its release check, run once, and the golden test before it is copied.
+- Every statement of cell D's result says that its market failed its spread check on 200 seeds and passed one approved repeat on 1,000. The page shows every caveat it receives.
+
+### Confirm with the user before doing
+- Any merge to `master`. Any push, merge or deploy in `RevisedPortfolioWebsite`.
+
+## Handoff History
+
+### Orchestrator (Opus), Phase 8a session → To: Phase 8b session (full text, 2026-12-26)
 **Date:** 2026-12-26
 **Phase:** 8a (demo bindings) is complete on branch `phase-8a-wasm`. It waits for the user's approval and merge.
 
-### Where things stand
+#### Where things stand
 - **Read first:** `.10x/reviews/phase-8a-walkthrough.md` (section 6 is written for 8b), ADR-013, and spec 4.12.
 - **What 8b takes:** the files in `web/dist`, made by `npm run dist` after the `web` preset is built. `DemoClient` in `client.js` is the page's whole interface; its types are in `protocol.d.ts`.
 - **Not tested yet:** anything in a real browser, including worker loading and the Content-Security-Policy.
 
-### Next steps, in order
+#### Next steps, in order
 1. User's approval of 8a and the merge to master, if not done.
 2. Phase 8b, the page in `RevisedPortfolioWebsite`, only after the user confirms.
 
-### Rules that still apply
+#### Rules that still apply
 - The headline test and the grid are run once. No rerun, no retuning, no new test seeds.
 - The release check is run once per shipped `.wasm`. Demo seeds are 100,000-999,999 and are never used for a reported result.
 - Every statement of cell D's result says that its market failed its spread check on 200 seeds and passed one approved repeat on 1,000. The page shows every caveat it receives.
 - `web/test/golden_summary.json` changes only with a reason in the commit message.
 
-### Confirm with the user before doing
+#### Confirm with the user before doing
 - Any merge to `master`. Any change to `RevisedPortfolioWebsite`, and deploying.
-
-## Handoff History
 
 ### Orchestrator (Opus), Phase 7 session → To: Phase 8 session (full text, 2026-12-26)
 **Date:** 2026-12-26

@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 8a (demo bindings) is approved and merged to master (2026-12-26). 8b (the page) is not started. Phase 7 (packaging) is approved and merged to master (2026-12-26), and the repo is public. Phases 5 and 6 are approved and merged to master (2026-12-26). The headline test, the sensitivity grid and the charts are done (2026-12-26; `.10x/reviews/phase-6-walkthrough.md`). Phase 4c is merged to master.
+**Current Phase:** Phase 8a (demo bindings) is approved and merged to master (2026-12-26). 8b (the page) is live at https://jesse-h-wang.vercel.app/play/equilibrium/ (2026-12-26; `.10x/reviews/phase-8b-walkthrough.md`). Branch `phase-8b`, with these notes, is approved and merged to master. Phase 7 (packaging) is approved and merged to master (2026-12-26), and the repo is public. Phases 5 and 6 are approved and merged to master (2026-12-26). The headline test, the sensitivity grid and the charts are done (2026-12-26; `.10x/reviews/phase-6-walkthrough.md`). Phase 4c is merged to master.
 **Last Updated:** 2026-12-26 by orchestrator (Opus)
 **Health:** On Track.
 
@@ -174,7 +174,7 @@
 - [x] Phase 5 — Stylized facts (approved 2026-12-24, without the SPY comparison; merged with Phase 6 on 2026-12-26)
 - [x] Phase 6 — Analysis (approved and merged 2026-12-26)
 - [x] Phase 7 — Packaging (approved and merged 2026-12-26; repo public)
-- [ ] Phase 8 — Watch-only demo (8a bindings in this repo, 8b page in `RevisedPortfolioWebsite`)
+- [x] Phase 8 — Watch-only demo (8a bindings in this repo, 8b page in `RevisedPortfolioWebsite`)
 
 ### Not applicable (lean process)
 - DBA: no database

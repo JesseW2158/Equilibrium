@@ -101,7 +101,7 @@ uv run pytest
 
 ## Status
 
-The simulator, the learner and the analysis are done. The watch-only browser demo has its WebAssembly module and worker (`web/`). Its page is not built yet.
+The simulator, the learner and the analysis are done. The simulator also runs in the browser: [watch a market live](https://jesse-h-wang.vercel.app/play/equilibrium/). The demo is watch-only. Its WebAssembly module and worker are in `web/`.
 
 CI builds and tests every push with GCC, Clang with sanitizers, MSVC, WebAssembly and Python. The WebAssembly job runs a smoke test and the demo module's own tests, not the full test suite.
 
