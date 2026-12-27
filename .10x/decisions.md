@@ -1157,3 +1157,7 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 - **Linked from the Equilibrium card,** beside a GitHub link, and not from a `Demo` entry: Equilibrium has no case-study page there.
 - **Search engines may index the page.** Playwright's Firefox and WebKit were not downloaded, so those browsers are untested.
 - **The file shipped:** `equilibrium.wasm` built from master 775b828, SHA-256 915d2dbd10aee109cfb9f815050743698981396cae3406762aa0da8ba8124d17. It is the file of the 8a release check, so that check was not repeated. The golden test passed on it.
+
+### 2026-12-26 — User approves the push, the merge and the deployment of the demo page
+- "yes" to pushing `feature/equilibrium-demo`, then "yes" to merging it into `main` in `RevisedPortfolioWebsite`, which deploys it.
+- Checked on the preview and on the live site (portfolio merge 7879962): one policy on every page and file, `wasm-unsafe-eval` only under `/engines/equilibrium/`, `application/wasm`, 404 for missing URLs, and the `.wasm` SHA-256 915d2dbd...4d17. On the live site the learned, selective market and a 200-market batch ran in Chromium at desktop and phone size with no errors.

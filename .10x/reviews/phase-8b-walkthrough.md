@@ -1,12 +1,12 @@
 # Phase 8b walkthrough: the demo page
 
-**Date:** 2026-12-26. **Code:** branch `feature/equilibrium-demo` in `RevisedPortfolioWebsite`, local only. **Simulator:** Equilibrium 775b828.
+**Date:** 2026-12-26. **Code:** `RevisedPortfolioWebsite`, merged to `main` in 7879962. **Simulator:** Equilibrium 775b828.
 
 ## 1. The answer
 
 The page is built. At `/play/equilibrium/` a visitor watches one live market, follows any trader, and can run 200 markets beside it. The simulator runs in the visitor's browser from the same C++ core, with no server.
 
-It is not deployed. The page makes no new claim about who earns more. The headline test and the grid were not rerun, and no test seed was used.
+It is live at https://jesse-h-wang.vercel.app/play/equilibrium/. The page makes no new claim about who earns more. The headline test and the grid were not rerun, and no test seed was used.
 
 ## 2. What was built
 
@@ -50,7 +50,7 @@ Paths are in `RevisedPortfolioWebsite`.
 ## 5. Limits
 
 - **Tested in Chromium and Edge only.** Firefox, Safari, a real phone and a screen reader are untested.
-- **Vercel's headers are untested.** The tests use a local server that applies `vercel.json`. The first preview must confirm one policy per path and `application/wasm`.
+- **Vercel's headers were checked by hand, once.** The automated tests use a local server that applies `vercel.json`. Checked on the preview and on the live site (portfolio merge 7879962): one policy on every page and file, `wasm-unsafe-eval` only under `/engines/equilibrium/`, `application/wasm`, 404 for missing URLs, and the `.wasm` SHA-256 915d2dbd...4d17. On the live site the learned, selective market and a 200-market batch ran in Chromium at desktop and phone size with no errors.
 - A halted or diverged market was shown in unit tests, never met in a browser.
 - The chart thins the followed trader's marks, and the legend says so.
 - Following "Adaptive maker" and "Fixed-spread maker" side by side is not the headline comparison. The caveats say this.

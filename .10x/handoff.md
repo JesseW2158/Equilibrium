@@ -4,18 +4,17 @@
 
 ## From: Orchestrator (Opus), Phase 8b session → To: next session
 **Date:** 2026-12-26
-**Phase:** 8b (the demo page) is built and reviewed. It waits for the user's approval. Nothing is pushed, merged or deployed.
+**Phase:** 8b (the demo page) is approved, merged and live at https://jesse-h-wang.vercel.app/play/equilibrium/. All planned phases are built.
 
 ### Where things stand
 - **Read first:** `.10x/reviews/phase-8b-walkthrough.md`.
-- **The page:** `RevisedPortfolioWebsite`, branch `feature/equilibrium-demo`, worktree `.claude/worktrees/equilibrium-demo`. Its own `.10x/handoff.md` has the site's side.
+- **The page:** `RevisedPortfolioWebsite`, on `main` (merge 7879962). Its own `.10x/handoff.md` has the site's side.
+- Checked on the preview and on the live site (portfolio merge 7879962): one policy on every page and file, `wasm-unsafe-eval` only under `/engines/equilibrium/`, `application/wasm`, 404 for missing URLs, and the `.wasm` SHA-256 915d2dbd...4d17. On the live site the learned, selective market and a 200-market batch ran in Chromium at desktop and phone size with no errors.
+- **Not tested:** Firefox, Safari, a real phone, a screen reader.
 - **These notes:** branch `phase-8b` here, local only.
 
 ### Next steps, in order
-1. User's approval to push the portfolio branch. That may start a Vercel preview.
-2. On the preview: exactly one policy per path, `.wasm` served as `application/wasm`, then Safari or Firefox and a real phone.
-3. User's approval to merge the portfolio branch, which deploys it.
-4. Then change the README line that says the page is not built yet, tick Phase 8 in `status.md`, and merge `phase-8b`.
+1. User's approval to merge `phase-8b` to `master` and push it. It changes the README and `.10x/` only.
 
 ### Rules that still apply
 - The headline test and the grid are run once. No rerun, no retuning, no new test seeds.
