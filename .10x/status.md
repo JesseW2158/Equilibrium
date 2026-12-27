@@ -1,7 +1,7 @@
 # Project Status
 
 ## Project: Equilibrium
-**Current Phase:** Phase 8a (demo bindings) is approved and merged to master (2026-12-26). 8b (the page) is live at https://jesse-h-wang.vercel.app/play/equilibrium/ (2026-12-26; `.10x/reviews/phase-8b-walkthrough.md`). Branch `phase-8b`, with these notes, waits for approval to merge. Phase 7 (packaging) is approved and merged to master (2026-12-26), and the repo is public. Phases 5 and 6 are approved and merged to master (2026-12-26). The headline test, the sensitivity grid and the charts are done (2026-12-26; `.10x/reviews/phase-6-walkthrough.md`). Phase 4c is merged to master.
+**Current Phase:** Phase 8a (demo bindings) is approved and merged to master (2026-12-26). 8b (the page) is live at https://jesse-h-wang.vercel.app/play/equilibrium/ (2026-12-26; `.10x/reviews/phase-8b-walkthrough.md`). Branch `phase-8b`, with these notes, is approved and merged to master. Phase 7 (packaging) is approved and merged to master (2026-12-26), and the repo is public. Phases 5 and 6 are approved and merged to master (2026-12-26). The headline test, the sensitivity grid and the charts are done (2026-12-26; `.10x/reviews/phase-6-walkthrough.md`). Phase 4c is merged to master.
 **Last Updated:** 2026-12-26 by orchestrator (Opus)
 **Health:** On Track.
 

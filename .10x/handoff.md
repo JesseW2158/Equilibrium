@@ -11,10 +11,11 @@
 - **The page:** `RevisedPortfolioWebsite`, on `main` (merge 7879962). Its own `.10x/handoff.md` has the site's side.
 - Checked on the preview and on the live site (portfolio merge 7879962): one policy on every page and file, `wasm-unsafe-eval` only under `/engines/equilibrium/`, `application/wasm`, 404 for missing URLs, and the `.wasm` SHA-256 915d2dbd...4d17. On the live site the learned, selective market and a 200-market batch ran in Chromium at desktop and phone size with no errors.
 - **Not tested:** Firefox, Safari, a real phone, a screen reader.
-- **These notes:** branch `phase-8b` here, local only.
+- **These notes:** branch `phase-8b`, approved and merged to `master` on 2026-12-26.
 
 ### Next steps, in order
-1. User's approval to merge `phase-8b` to `master` and push it. It changes the README and `.10x/` only.
+1. No phase is left. Optional: try the page in Firefox, Safari, on a real phone and with a screen reader.
+2. The portfolio has one unpushed notes commit (5f716bb, branch `feature/equilibrium-demo`). It goes out with the next site update.
 
 ### Rules that still apply
 - The headline test and the grid are run once. No rerun, no retuning, no new test seeds.

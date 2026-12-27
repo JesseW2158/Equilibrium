@@ -1161,3 +1161,6 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 ### 2026-12-26 — User approves the push, the merge and the deployment of the demo page
 - "yes" to pushing `feature/equilibrium-demo`, then "yes" to merging it into `main` in `RevisedPortfolioWebsite`, which deploys it.
 - Checked on the preview and on the live site (portfolio merge 7879962): one policy on every page and file, `wasm-unsafe-eval` only under `/engines/equilibrium/`, `application/wasm`, 404 for missing URLs, and the `.wasm` SHA-256 915d2dbd...4d17. On the live site the learned, selective market and a 200-market batch ran in Chromium at desktop and phone size with no errors.
+
+### 2026-12-26 — User approves the merge of Phase 8b
+- "yes", to "Do you want me to merge `phase-8b` into Equilibrium's `master` and push it to GitHub?".
