@@ -1150,3 +1150,10 @@ Written after the thresholds file (b20c0ce) and before any learning run. They ar
 
 ### 2026-12-26 — User approves the merge of Phase 8a
 - "yes", to "do you approve merging `phase-8a-wasm` into Equilibrium's `master` and pushing it?". The merge runs CI.
+
+### 2026-12-26 — Phase 8b: plan approved by the user, and what differs from spec 4.12
+- "ye", to the plan for the page: a local branch in `RevisedPortfolioWebsite`, with nothing pushed or deployed.
+- **The policy exception is on `/engines/equilibrium/`, not `/play/equilibrium/`.** A worker follows its own response's policy. The page keeps the site's strict one.
+- **Linked from the Equilibrium card,** beside a GitHub link, and not from a `Demo` entry: Equilibrium has no case-study page there.
+- **Search engines may index the page.** Playwright's Firefox and WebKit were not downloaded, so those browsers are untested.
+- **The file shipped:** `equilibrium.wasm` built from master 775b828, SHA-256 915d2dbd10aee109cfb9f815050743698981396cae3406762aa0da8ba8124d17. It is the file of the 8a release check, so that check was not repeated. The golden test passed on it.

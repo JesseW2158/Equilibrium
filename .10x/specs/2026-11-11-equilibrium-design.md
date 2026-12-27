@@ -194,7 +194,7 @@ The portfolio site (`RevisedPortfolioWebsite`) is a static, prerendered Vite + R
 
 **Constraints the portfolio site imposes** (found by reading that repo on 2026-11-11):
 
-- Its Content-Security-Policy is `default-src 'self'` with no `script-src`. Browsers refuse to compile WebAssembly under that policy. The demo needs `script-src 'self' 'wasm-unsafe-eval'`, scoped to the `/play/equilibrium/` route in `vercel.json` rather than site-wide.
+- Its Content-Security-Policy is `default-src 'self'` with no `script-src`. Browsers refuse to compile WebAssembly under that policy. The demo needs `script-src 'self' 'wasm-unsafe-eval'`, scoped to the `/play/equilibrium/` route in `vercel.json` rather than site-wide. *(Corrected in Phase 8b: a worker follows its own response's policy, so the exception is on `/engines/equilibrium/`; decisions.md 2026-12-26.)*
 - Its build fails if the entry bundle exceeds 150 KB gzipped. The demo page must be a lazily loaded route, and the WebAssembly must load only after the visitor presses start.
 - It prerenders every route. The demo page must render a static shell on the server and touch the worker only inside an effect.
 - It runs Playwright with axe accessibility checks. Controls must be keyboard-operable, and the state shown on canvas needs a text equivalent.
